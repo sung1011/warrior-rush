@@ -687,8 +687,8 @@ func _build_title_overlay(root: Control) -> void:
 
 func _build_anima_modal() -> void:
 	_anima_panel = PanelContainer.new()
-	_anima_panel.position = Vector2(26, 150)
-	_anima_panel.size = Vector2(488, 620)
+	_anima_panel.position = Vector2(26, 174)
+	_anima_panel.size = Vector2(488, 566)
 	_anima_panel.visible = false
 	_anima_panel.add_theme_stylebox_override("panel", _make_box_style(Color(0.11, 0.10, 0.15, 0.98), Color(0.95, 0.74, 0.28), 16))
 	_modal_backdrop.add_child(_anima_panel)
