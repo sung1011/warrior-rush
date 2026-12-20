@@ -59,6 +59,13 @@ var volcanic_timer: float = 3.0
 # v0.2 一次性轻引导标记
 var _seen_tips: Dictionary = {}
 
+# v0.5 连击与战斗评价系统 (D -> C -> B -> A -> S -> SS)
+var combo_count: int = 0
+var max_combo: int = 0
+var combo_timer: float = 0.0
+var style_score: float = 0.0
+var max_style_grade: String = "D"
+
 # 本局高光数据统计
 var stat_kills: int = 0
 var stat_interrupts: int = 0
@@ -91,6 +98,11 @@ func start_new_run(p_key_level: int) -> void:
 	vfx_items.clear()
 	floating_texts.clear()
 
+	combo_count = 0
+	max_combo = 0
+	combo_timer = 0.0
+	style_score = 0.0
+	max_style_grade = "D"
 	stat_kills = 0
 	stat_interrupts = 0
 	stat_perfect_reflects = 0
@@ -108,6 +120,7 @@ func start_new_run(p_key_level: int) -> void:
 	warrior.reset_for_run(Vector2(0.0, 220.0), false)
 	cam_pos = warrior.pos + Vector2(0.0, -90.0)
 	_spawn_room_contents(1)
+	SfxManager.play_bgm("dungeon")
 	var spec_name: String = str(GameData.get_spec_by_id(warrior.spec_id).get("name", "武器战"))
 	_spawn_floating_text(warrior.pos + Vector2(0, -40), "M+%d · %s (%s)" % [key_level, current_affix["name"], spec_name], current_affix["color"], 21, 1.4, 1.3)
 
@@ -214,6 +227,14 @@ func _update_simulation(dt: float) -> void:
 		if buffer_timer <= 0.0:
 			buffered_action = ""
 
+	if combo_timer > 0.0:
+		combo_timer -= dt
+		if combo_timer <= 0.0:
+			combo_count = 0
+			style_score = maxf(0.0, style_score - 35.0)
+	else:
+		style_score = maxf(0.0, style_score - dt * 6.0)
+
 	if phase == RunPhase.TRANSITIONING:
 		_update_transition(dt)
 	elif phase == RunPhase.FIGHTING:
@@ -228,6 +249,29 @@ func _update_simulation(dt: float) -> void:
 		_check_room_completion()
 
 	_update_vfx_and_text(dt)
+
+func add_combo_hit(hits: int = 1, style_pts: float = 3.5) -> void:
+	combo_count += hits
+	max_combo = maxi(max_combo, combo_count)
+	combo_timer = 3.8
+	style_score = clampf(style_score + style_pts, 0.0, 100.0)
+	var g := str(get_style_rank()["grade"])
+	var order := ["D", "C", "B", "A", "S", "SS"]
+	if order.find(g) > order.find(max_style_grade):
+		max_style_grade = g
+
+func get_style_rank() -> Dictionary:
+	if style_score >= 92.0:
+		return {"grade": "SS", "title": "战神降临", "color": Color(1.0, 0.24, 0.30)}
+	elif style_score >= 75.0:
+		return {"grade": "S", "title": "嗜血狂战", "color": Color(1.0, 0.78, 0.20)}
+	elif style_score >= 56.0:
+		return {"grade": "A", "title": "无畏督军", "color": Color(1.0, 0.56, 0.22)}
+	elif style_score >= 36.0:
+		return {"grade": "B", "title": "铁血勇士", "color": Color(0.45, 0.88, 1.0)}
+	elif style_score >= 16.0:
+		return {"grade": "C", "title": "战场斗士", "color": Color(0.55, 0.92, 0.55)}
+	return {"grade": "D", "title": "初阵新兵", "color": Color(0.75, 0.76, 0.84)}
 
 func _tick_volcanic_affix(dt: float, alive_enemies: Array[EnemyEntity]) -> void:
 	if str(current_affix.get("id", "")) != "volcanic" or alive_enemies.is_empty():
@@ -302,6 +346,8 @@ func _update_transition(dt: float) -> void:
 	if to_dest.length() <= 14.0:
 		warrior.pos = dest
 		phase = RunPhase.FIGHTING
+		if current_room == 4:
+			SfxManager.play_bgm("boss")
 		var boss_info := GameData.get_boss_variant_for_key(key_level)
 		var label := "Boss 战 · %s" % str(boss_info["name"]) if current_room == 4 else "第 %d 房 · 迎敌！" % current_room
 		_spawn_floating_text(warrior.pos + Vector2(0, -45), label, Color(1.0, 0.82, 0.35), 22, 1.3, 1.35)
@@ -598,6 +644,7 @@ func _on_charge_impact() -> void:
 
 	if interrupted:
 		stat_interrupts += 1
+		add_combo_hit(2, 18.0)
 		warrior.add_rage(GameData.CHARGE_INTERRUPT_BONUS_RAGE)
 		warrior.refund_charge_cd_half()
 		_gain_fury(16.0)
@@ -916,6 +963,7 @@ func try_reflect(allow_buffer: bool = true) -> bool:
 
 func _trigger_perfect_reflect_bonus() -> void:
 	stat_perfect_reflects += 1
+	add_combo_hit(2, 18.0)
 	warrior.add_rage(GameData.REFLECT_PERFECT_RAGE)
 	warrior.forced_mortal_strike = true
 	warrior.recent_perfect_reflect_flash = 0.85
@@ -1036,6 +1084,9 @@ func _deal_warrior_damage(target: EnemyEntity, base_dmg: float, force_crit: bool
 	var raw := base_dmg * (warrior.get_crit_mult() if is_crit else 1.0)
 	var final_dmg := target.apply_damage(raw)
 
+	var style_gain := 14.0 if is_execute else (5.5 if is_crit else 2.8)
+	add_combo_hit(1, style_gain)
+
 	var txt := str(int(round(final_dmg)))
 	if is_execute:
 		_spawn_floating_text(target.pos + Vector2(0, -24), "斩杀 " + txt + "!", Color(1.0, 0.18, 0.26), 27, 1.05, 1.65)
@@ -1085,7 +1136,8 @@ func _on_enemy_killed(e: EnemyEntity, suppress_shadowmourne: bool = false) -> vo
 				_spawn_floating_text(ally.pos + Vector2(0, -26), "激励!", Color(1.0, 0.68, 0.22), 14, 0.7, 1.2)
 
 func _gain_fury(amount: float) -> void:
-	var proc := warrior.add_fury(amount)
+	var rank_bonus := 1.16 if style_score >= 92.0 else (1.08 if style_score >= 75.0 else 1.0)
+	var proc := warrior.add_fury(amount * rank_bonus)
 	if proc:
 		SfxManager.play("avatar", 0.02, 3.0)
 		_add_shake(14.0)
@@ -1545,6 +1597,8 @@ func _check_room_completion() -> void:
 			"valor_total": GameData.valor_points,
 			"highest_key": GameData.highest_key_cleared,
 			"boss_name": str(boss_info["name"]),
+			"max_combo": max_combo,
+			"max_style_grade": max_style_grade,
 		})
 	else:
 		phase = RunPhase.ANIMA_SELECT
@@ -1568,6 +1622,8 @@ func _trigger_defeat() -> void:
 		"valor_earned": valor_earned,
 		"valor_total": GameData.valor_points,
 		"highest_key": GameData.highest_key_cleared,
+		"max_combo": max_combo,
+		"max_style_grade": max_style_grade,
 	})
 
 # ======================== 镜头与特效辅助 ========================
@@ -1667,49 +1723,91 @@ func _draw() -> void:
 
 func _draw_dungeon_floor() -> void:
 	var vp := Vector2(GameData.VIEWPORT_WIDTH, GameData.VIEWPORT_HEIGHT)
-	draw_rect(Rect2(Vector2.ZERO, vp), Color(0.08, 0.07, 0.10))
+	draw_rect(Rect2(Vector2.ZERO, vp), Color(0.05, 0.04, 0.07))
 
 	for r_idx in range(1, 5):
 		var cy := -float(r_idx - 1) * GameData.ROOM_LENGTH
-		var tl := _world_to_screen(Vector2(-GameData.ARENA_HALF_WIDTH, cy - GameData.ROOM_LENGTH * 0.5))
-		var br := _world_to_screen(Vector2(GameData.ARENA_HALF_WIDTH, cy + GameData.ROOM_LENGTH * 0.5))
+		var y_top := cy - GameData.ROOM_LENGTH * 0.5
+		var y_bot := cy + GameData.ROOM_LENGTH * 0.5
+		var tl := _world_to_screen(Vector2(-GameData.ARENA_HALF_WIDTH, y_top))
+		var br := _world_to_screen(Vector2(GameData.ARENA_HALF_WIDTH, y_bot))
 		var rect := Rect2(tl, br - tl)
-		if rect.end.y < -60 or rect.position.y > vp.y + 60:
+		if rect.end.y < -80 or rect.position.y > vp.y + 80:
 			continue
 
-		var floor_col := Color(0.16, 0.13, 0.16) if r_idx == 4 else Color(0.14, 0.13, 0.16)
-		draw_rect(rect, floor_col)
-		draw_line(rect.position, Vector2(rect.position.x, rect.end.y), Color(0.32, 0.27, 0.34), 6.0)
-		draw_line(Vector2(rect.end.x, rect.position.y), rect.end, Color(0.32, 0.27, 0.34), 6.0)
+		# 底层石板基底
+		var base_col := Color(0.14, 0.11, 0.14) if r_idx == 4 else Color(0.12, 0.11, 0.14)
+		draw_rect(rect, base_col)
 
-		var grid_step := 64.0
-		var gx := -GameData.ARENA_HALF_WIDTH + grid_step
+		# 确定性石砖明暗拼接纹理（无闪烁）
+		var tile_sz := 64.0
+		var cols := int(ceil((GameData.ARENA_HALF_WIDTH * 2.0) / tile_sz))
+		var rows := int(ceil(GameData.ROOM_LENGTH / tile_sz))
+		for row in range(rows):
+			for col_i in range(cols):
+				var tx := -GameData.ARENA_HALF_WIDTH + float(col_i) * tile_sz
+				var ty := y_top + float(row) * tile_sz
+				var h := fmod(absf(sin(float(col_i * 19 + row * 37 + r_idx * 53)) * 43758.5), 1.0)
+				if h > 0.55:
+					var t_tl := _world_to_screen(Vector2(tx + 2.0, ty + 2.0))
+					var t_br := _world_to_screen(Vector2(minf(tx + tile_sz - 2.0, GameData.ARENA_HALF_WIDTH), minf(ty + tile_sz - 2.0, y_bot)))
+					draw_rect(Rect2(t_tl, t_br - t_tl), Color(1.0, 0.96, 0.92, (h - 0.55) * 0.07))
+
+		# 石砖缝隙线
+		var gx := -GameData.ARENA_HALF_WIDTH + tile_sz
 		while gx < GameData.ARENA_HALF_WIDTH:
-			var p1 := _world_to_screen(Vector2(gx, cy - GameData.ROOM_LENGTH * 0.5))
-			var p2 := _world_to_screen(Vector2(gx, cy + GameData.ROOM_LENGTH * 0.5))
-			draw_line(p1, p2, Color(0.19, 0.18, 0.22, 0.55), 1.5)
-			gx += grid_step
+			draw_line(_world_to_screen(Vector2(gx, y_top)), _world_to_screen(Vector2(gx, y_bot)), Color(0.07, 0.06, 0.09, 0.72), 1.5)
+			gx += tile_sz
+		var gy := y_top
+		while gy <= y_bot:
+			draw_line(_world_to_screen(Vector2(-GameData.ARENA_HALF_WIDTH, gy)), _world_to_screen(Vector2(GameData.ARENA_HALF_WIDTH, gy)), Color(0.07, 0.06, 0.09, 0.72), 1.5)
+			gy += tile_sz
 
-		var gy := cy - GameData.ROOM_LENGTH * 0.5
-		while gy <= cy + GameData.ROOM_LENGTH * 0.5:
-			var p1 := _world_to_screen(Vector2(-GameData.ARENA_HALF_WIDTH, gy))
-			var p2 := _world_to_screen(Vector2(GameData.ARENA_HALF_WIDTH, gy))
-			draw_line(p1, p2, Color(0.19, 0.18, 0.22, 0.55), 1.5)
-			gy += grid_step
+		# Boss 房中央皇家猩红地毯 + 金边纹饰
+		if r_idx == 4:
+			var c_tl := _world_to_screen(Vector2(-58.0, y_top + 60.0))
+			var c_br := _world_to_screen(Vector2(58.0, y_bot - 40.0))
+			draw_rect(Rect2(c_tl, c_br - c_tl), Color(0.36, 0.08, 0.12, 0.78))
+			draw_rect(Rect2(c_tl, c_br - c_tl), Color(0.88, 0.68, 0.24, 0.65), false, 3.0)
+			var boss_ring := _world_to_screen(Vector2(0.0, cy - 80.0))
+			draw_arc(boss_ring, 96.0 * cam_zoom, 0.0, TAU, 36, Color(0.92, 0.24, 0.28, 0.28), 3.0)
 
-		var flicker := 1.0 + sin(_torch_phase + float(r_idx)) * 0.12
+		# 立体石墙垛（左右厚重护墙）
+		var wall_w := 18.0 * cam_zoom
+		draw_rect(Rect2(Vector2(rect.position.x - wall_w, rect.position.y), Vector2(wall_w, rect.size.y)), Color(0.22, 0.19, 0.25))
+		draw_rect(Rect2(Vector2(rect.end.x, rect.position.y), Vector2(wall_w, rect.size.y)), Color(0.22, 0.19, 0.25))
+		draw_line(rect.position, Vector2(rect.position.x, rect.end.y), Color(0.42, 0.36, 0.46), 3.5)
+		draw_line(Vector2(rect.end.x, rect.position.y), rect.end, Color(0.42, 0.36, 0.46), 3.5)
+
+		# 动态火把柱 + 多层暖色摇曳光晕 + 上升火星
+		var flicker := 1.0 + sin(_torch_phase * 1.3 + float(r_idx)) * 0.13
 		for side in [-1.0, 1.0]:
-			for ty_off in [-160.0, 140.0]:
-				var tp := _world_to_screen(Vector2(side * (GameData.ARENA_HALF_WIDTH - 4.0), cy + ty_off))
-				draw_circle(tp, 34.0 * cam_zoom * flicker, Color(1.0, 0.55, 0.18, 0.11))
-				draw_circle(tp, 7.0 * cam_zoom, Color(1.0, 0.76, 0.28))
+			for ty_off in [-180.0, 0.0, 180.0]:
+				var tp := _world_to_screen(Vector2(side * (GameData.ARENA_HALF_WIDTH - 2.0), cy + ty_off))
+				draw_circle(tp, 74.0 * cam_zoom * flicker, Color(1.0, 0.46, 0.14, 0.06))
+				draw_circle(tp, 42.0 * cam_zoom * flicker, Color(1.0, 0.58, 0.18, 0.12))
+				draw_circle(tp, 11.0 * cam_zoom, Color(0.28, 0.22, 0.26))
+				draw_circle(tp, 7.5 * cam_zoom * flicker, Color(1.0, 0.58, 0.16))
+				draw_circle(tp, 3.8 * cam_zoom, Color(1.0, 0.94, 0.65))
+				# 缓慢飘升的火星粒子
+				var ember_t := fmod(_torch_phase * 0.22 + absf(ty_off) * 0.01 + (0.4 if side > 0 else 0.0), 1.0)
+				var ember_pos := tp + Vector2(sin(_torch_phase + ty_off) * 7.0, -ember_t * 36.0 * cam_zoom)
+				draw_circle(ember_pos, 2.2 * cam_zoom, Color(1.0, 0.78, 0.28, (1.0 - ember_t) * 0.85))
 
+		# 房间北侧铁栅门（通关亮起翡翠符文敞开）
 		if r_idx < 4:
-			var gate_y := cy - GameData.ROOM_LENGTH * 0.5
-			var g1 := _world_to_screen(Vector2(-68.0, gate_y))
-			var g2 := _world_to_screen(Vector2(68.0, gate_y))
+			var g1 := _world_to_screen(Vector2(-74.0, y_top))
+			var g2 := _world_to_screen(Vector2(74.0, y_top))
 			var gate_open := r_idx < current_room
-			draw_line(g1, g2, Color(0.32, 0.85, 0.55, 0.65) if gate_open else Color(0.65, 0.22, 0.24, 0.9), 8.0 * cam_zoom)
+			draw_circle(g1, 9.0 * cam_zoom, Color(0.32, 0.28, 0.36))
+			draw_circle(g2, 9.0 * cam_zoom, Color(0.32, 0.28, 0.36))
+			if gate_open:
+				draw_line(g1, g2, Color(0.30, 0.92, 0.58, 0.45), 6.0 * cam_zoom)
+			else:
+				draw_line(g1, g2, Color(0.75, 0.22, 0.24, 0.92), 8.0 * cam_zoom)
+				for bar_i in range(5):
+					var bp := g1.lerp(g2, float(bar_i + 1) / 6.0)
+					draw_circle(bp, 3.5 * cam_zoom, Color(0.95, 0.72, 0.30))
 
 func _draw_transition_arrows() -> void:
 	if phase != RunPhase.TRANSITIONING:
@@ -1797,54 +1895,89 @@ func _draw_enemies() -> void:
 	var threshold := warrior.get_execute_threshold()
 	var free_exec := warrior.free_execute_timer > 0.0
 	for e in _get_alive_enemies():
-		var sp := _world_to_screen(e.pos)
+		var bob := sin(_torch_phase * 2.0 + float(e.id)) * 2.2 * cam_zoom
+		var sp := _world_to_screen(e.pos) + Vector2(0.0, bob)
+		var ground_sp := _world_to_screen(e.pos)
 		var r := e.radius * cam_zoom
 
-		draw_circle(sp + Vector2(0, 7.0 * cam_zoom), r * 0.95, Color(0, 0, 0, 0.4))
+		# 地面阴影
+		draw_circle(ground_sp + Vector2(0, 7.0 * cam_zoom), r * 0.96, Color(0, 0, 0, 0.44))
+
+		# 法师读条脚下旋转符文法阵
+		if e.is_casting and e.cast_interruptible:
+			var c_ang := _torch_phase * 1.4
+			draw_arc(ground_sp, r * 1.55, c_ang, c_ang + 4.4, 24, Color(1.0, 0.84, 0.16, 0.78), 2.8)
 
 		if free_exec or e.is_executable(threshold):
 			var pulse := 1.0 + sin(_torch_phase * 2.0) * 0.12
-			draw_arc(sp, (r + 8.0 * cam_zoom) * pulse, 0.0, TAU, 24, Color(1.0, 0.16, 0.24, 0.95), 3.0)
+			draw_arc(ground_sp, (r + 8.0 * cam_zoom) * pulse, 0.0, TAU, 24, Color(1.0, 0.16, 0.24, 0.95), 3.0)
 
 		if e.bolster_stacks > 0:
-			draw_arc(sp, r + 6.0 * cam_zoom, 0.0, TAU, 20, Color(1.0, 0.62, 0.16, 0.85), 2.5)
-
+			draw_arc(ground_sp, r + 6.0 * cam_zoom, 0.0, TAU, 20, Color(1.0, 0.62, 0.16, 0.85), 2.5)
 		if e.sunder_timer > 0.0:
-			draw_arc(sp, r + 4.0 * cam_zoom, 0.0, TAU, 20, Color(1.0, 0.72, 0.20, 0.85), 2.2)
-
+			draw_arc(ground_sp, r + 4.0 * cam_zoom, 0.0, TAU, 20, Color(1.0, 0.72, 0.20, 0.85), 2.2)
 		if e.slow_timer > 0.0:
-			draw_arc(sp, r + 2.0 * cam_zoom, 0.0, TAU, 18, Color(0.38, 0.88, 1.0, 0.85), 2.0)
+			draw_arc(ground_sp, r + 2.0 * cam_zoom, 0.0, TAU, 18, Color(0.38, 0.88, 1.0, 0.85), 2.0)
 
 		var body_col := Color.WHITE if e.hit_flash > 0.0 else e.get_body_color()
-		draw_circle(sp, r, body_col)
-		draw_arc(sp, r, 0.0, TAU, 24, Color(0.12, 0.08, 0.10), 2.5)
-
 		var dir := Vector2(cos(e.facing_angle), sin(e.facing_angle))
-		if e.archetype == EnemyEntity.Archetype.BOSS:
-			var perp := Vector2(-dir.y, dir.x)
-			match e.boss_variant:
-				"flame_weaver":
-					# 烈焰织法者：金冠 + 3 颗环绕烈焰宝珠
-					draw_arc(sp, r * 0.65, 0.0, TAU, 20, Color(1.0, 0.88, 0.30), 3.0)
-					for orb_i in range(3):
-						var oa := _torch_phase * 0.8 + float(orb_i) * (TAU / 3.0)
-						var op := sp + Vector2(cos(oa), sin(oa)) * (r * 1.42)
-						draw_circle(op, 7.0 * cam_zoom, Color(1.0, 0.56, 0.14))
-						draw_circle(op, 3.5 * cam_zoom, Color(1.0, 0.94, 0.62))
-				"patchwerk":
-					# 血肉缝合怪：双持巨型屠刀 + 毒绿肩甲
-					draw_circle(sp + perp * r * 0.76, r * 0.38, Color(0.42, 0.82, 0.34))
-					draw_circle(sp - perp * r * 0.76, r * 0.38, Color(0.42, 0.82, 0.34))
-					draw_line(sp + perp * r * 0.5, sp + perp * r * 0.5 + dir * r * 1.45, Color(0.84, 0.88, 0.82), 7.0 * cam_zoom)
-					draw_line(sp - perp * r * 0.5, sp - perp * r * 0.5 + dir * r * 1.45, Color(0.84, 0.88, 0.82), 7.0 * cam_zoom)
-				_:
-					draw_circle(sp + perp * r * 0.75, r * 0.34, Color(0.95, 0.78, 0.32))
-					draw_circle(sp - perp * r * 0.75, r * 0.34, Color(0.95, 0.78, 0.32))
-					draw_line(sp, sp + dir * r * 1.45, Color(0.90, 0.25, 0.30), 6.0 * cam_zoom)
-		elif e.archetype == EnemyEntity.Archetype.CASTER:
-			draw_circle(sp + dir * r * 0.95, 6.0 * cam_zoom, Color(1.0, 0.78, 0.20) if e.is_casting else Color(0.72, 0.45, 1.0))
-		else:
-			draw_line(sp, sp + dir * r * 1.25, Color(0.86, 0.82, 0.78), 4.0 * cam_zoom)
+		var perp := Vector2(-dir.y, dir.x)
+
+		# 身体与装甲细节
+		draw_circle(sp, r, body_col)
+		draw_circle(sp + Vector2(-r * 0.24, -r * 0.24), r * 0.42, Color(1, 1, 1, 0.14))
+		draw_arc(sp, r, 0.0, TAU, 24, Color(0.10, 0.07, 0.10), 2.5)
+
+		match e.archetype:
+			EnemyEntity.Archetype.BOSS:
+				# Boss 脚下威压光环 + 专属形态
+				draw_arc(ground_sp, r * 1.25, 0.0, TAU, 28, Color(body_col.r, body_col.g, body_col.b, 0.38), 3.0)
+				match e.boss_variant:
+					"flame_weaver":
+						draw_circle(sp, r * 0.56, Color(0.28, 0.10, 0.14))
+						draw_arc(sp, r * 0.65, 0.0, TAU, 20, Color(1.0, 0.88, 0.30), 3.2)
+						for orb_i in range(3):
+							var oa := _torch_phase * 0.9 + float(orb_i) * (TAU / 3.0)
+							var op := sp + Vector2(cos(oa), sin(oa)) * (r * 1.45)
+							draw_circle(op, 12.0 * cam_zoom, Color(1.0, 0.48, 0.12, 0.28))
+							draw_circle(op, 7.0 * cam_zoom, Color(1.0, 0.56, 0.14))
+							draw_circle(op, 3.5 * cam_zoom, Color(1.0, 0.96, 0.72))
+					"patchwerk":
+						draw_circle(sp + perp * r * 0.76, r * 0.40, Color(0.42, 0.82, 0.34))
+						draw_circle(sp - perp * r * 0.76, r * 0.40, Color(0.42, 0.82, 0.34))
+						draw_line(sp - perp * r * 0.4, sp + perp * r * 0.4, Color(0.14, 0.22, 0.12), 3.0)
+						draw_line(sp + perp * r * 0.5, sp + perp * r * 0.5 + dir * r * 1.50, Color(0.84, 0.88, 0.82), 8.0 * cam_zoom)
+						draw_line(sp - perp * r * 0.5, sp - perp * r * 0.5 + dir * r * 1.50, Color(0.84, 0.88, 0.82), 8.0 * cam_zoom)
+					_:
+						draw_circle(sp + perp * r * 0.75, r * 0.38, Color(0.95, 0.78, 0.32))
+						draw_circle(sp - perp * r * 0.75, r * 0.38, Color(0.95, 0.78, 0.32))
+						# 黑曜王冠双角
+						draw_line(sp + perp * r * 0.32, sp + perp * r * 0.72 - dir * r * 0.55, Color(0.95, 0.88, 0.70), 4.0 * cam_zoom)
+						draw_line(sp - perp * r * 0.32, sp - perp * r * 0.72 - dir * r * 0.55, Color(0.95, 0.88, 0.70), 4.0 * cam_zoom)
+						draw_line(sp, sp + dir * r * 1.55, Color(0.92, 0.25, 0.32), 7.5 * cam_zoom)
+			EnemyEntity.Archetype.ELITE:
+				draw_circle(sp + perp * r * 0.74, r * 0.38, Color(0.42, 0.22, 0.18))
+				draw_circle(sp - perp * r * 0.74, r * 0.38, Color(0.42, 0.22, 0.18))
+				var maul_tip := sp + dir * r * 1.45
+				draw_line(sp, maul_tip, Color(0.68, 0.62, 0.58), 5.0 * cam_zoom)
+				draw_circle(maul_tip, 8.5 * cam_zoom, Color(1.0, 0.38, 0.22) if e.is_telegraphing else Color(0.56, 0.52, 0.56))
+			EnemyEntity.Archetype.CASTER:
+				# 尖顶兜帽 + 发光法杖
+				draw_circle(sp, r * 0.62, Color(0.26, 0.14, 0.44))
+				var staff_tip := sp + dir * r * 1.15
+				draw_line(sp + perp * r * 0.4, staff_tip, Color(0.55, 0.38, 0.24), 3.2 * cam_zoom)
+				draw_circle(staff_tip, 9.5 * cam_zoom, Color(1.0, 0.78, 0.20, 0.30) if e.is_casting else Color(0.72, 0.45, 1.0, 0.25))
+				draw_circle(staff_tip, 5.5 * cam_zoom, Color(1.0, 0.86, 0.26) if e.is_casting else Color(0.76, 0.52, 1.0))
+			_:
+				# 兽人小兵双肩与锯齿斧
+				draw_circle(sp + perp * r * 0.65, r * 0.30, Color(0.36, 0.46, 0.22))
+				draw_circle(sp - perp * r * 0.65, r * 0.30, Color(0.36, 0.46, 0.22))
+				draw_line(sp, sp + dir * r * 1.28, Color(0.84, 0.82, 0.78), 4.0 * cam_zoom)
+
+		# 发光双眼
+		var eye_col := Color(1.0, 0.88, 0.24) if e.archetype == EnemyEntity.Archetype.BOSS else Color(1.0, 0.36, 0.26)
+		draw_circle(sp + dir * r * 0.42 + perp * r * 0.22, 2.2 * cam_zoom, eye_col)
+		draw_circle(sp + dir * r * 0.42 - perp * r * 0.22, 2.2 * cam_zoom, eye_col)
 
 		if e.stun_timer > 0.0:
 			draw_arc(sp + Vector2(0, -r - 8.0), 8.0, 0.0, TAU, 12, Color(1.0, 0.92, 0.25), 2.5)
@@ -1855,69 +1988,92 @@ func _draw_warrior() -> void:
 	if warrior.state == WarriorEntity.State.DEAD:
 		return
 	var ground_sp := _world_to_screen(warrior.pos)
-	var sp := ground_sp + Vector2(0.0, -warrior.leap_height * cam_zoom)
+	var walk_bob := (sin(_torch_phase * 2.6) * 2.5 * cam_zoom) if (warrior.state == WarriorEntity.State.AUTO_ADVANCE or phase == RunPhase.TRANSITIONING) else 0.0
+	var sp := ground_sp + Vector2(0.0, -warrior.leap_height * cam_zoom + walk_bob)
 	var r := warrior.get_current_radius() * cam_zoom
 
 	var shadow_scale := clampf(1.0 - warrior.leap_height / 240.0, 0.45, 1.0)
-	draw_circle(ground_sp + Vector2(0, 7.0 * cam_zoom), r * shadow_scale, Color(0, 0, 0, 0.48))
+	draw_circle(ground_sp + Vector2(0, 7.0 * cam_zoom), r * shadow_scale, Color(0, 0, 0, 0.50))
 
 	# 影之哀伤环绕灵魂碎片
 	if warrior.weapon_id == "shadowmourne" and warrior.shadowmourne_stacks > 0:
 		for i in range(warrior.shadowmourne_stacks):
 			var ang := _torch_phase * 0.7 + float(i) * (TAU / 10.0)
-			var orb := sp + Vector2(cos(ang), sin(ang)) * (r * 1.65)
-			draw_circle(orb, 4.0 * cam_zoom, Color(0.82, 0.36, 1.0, 0.92))
+			var orb := sp + Vector2(cos(ang), sin(ang)) * (r * 1.68)
+			draw_circle(orb, 7.5 * cam_zoom, Color(0.78, 0.30, 1.0, 0.25))
+			draw_circle(orb, 4.0 * cam_zoom, Color(0.86, 0.46, 1.0, 0.95))
 
 	if warrior.is_avatar_active():
 		var pulse := 1.0 + sin(_torch_phase * 2.5) * 0.08
-		draw_circle(sp, r * 1.55 * pulse, Color(1.0, 0.65, 0.16, 0.22))
-		draw_arc(sp, r * 1.45 * pulse, 0.0, TAU, 28, Color(1.0, 0.85, 0.25, 0.95), 3.5)
+		draw_circle(sp, r * 1.72 * pulse, Color(1.0, 0.62, 0.14, 0.24))
+		draw_arc(sp, r * 1.50 * pulse, 0.0, TAU, 28, Color(1.0, 0.88, 0.28, 0.95), 3.8)
 
 	if warrior.state == WarriorEntity.State.BLADESTORM:
 		var bs_r := warrior.get_bladestorm_radius() * cam_zoom
 		var bs_col := Color(1.0, 0.68, 0.16) if warrior.bladestorm_overloaded else Color(0.95, 0.88, 0.65)
-		draw_circle(sp, bs_r, Color(bs_col.r, bs_col.g, bs_col.b, 0.13))
+		draw_circle(sp, bs_r, Color(bs_col.r, bs_col.g, bs_col.b, 0.14))
 		for i in range(3):
 			var a0 := warrior.spin_angle + float(i) * (TAU / 3.0)
-			draw_arc(sp, bs_r * 0.88, a0, a0 + 1.35, 18, Color(bs_col.r, bs_col.g, bs_col.b, 0.92), 7.0 * cam_zoom)
-			draw_arc(sp, bs_r * 0.62, a0 + 0.4, a0 + 1.4, 14, Color(1.0, 0.95, 0.80, 0.65), 4.0 * cam_zoom)
+			draw_arc(sp, bs_r * 0.88, a0, a0 + 1.35, 18, Color(bs_col.r, bs_col.g, bs_col.b, 0.94), 7.5 * cam_zoom)
+			draw_arc(sp, bs_r * 0.62, a0 + 0.4, a0 + 1.4, 14, Color(1.0, 0.95, 0.82, 0.68), 4.2 * cam_zoom)
 
 	var dir := Vector2(cos(warrior.facing_angle), sin(warrior.facing_angle))
 	var perp := Vector2(-dir.y, dir.x)
 	var cape_col := Color(0.20, 0.46, 0.82) if warrior.spec_id == "prot" else (Color(0.86, 0.22, 0.14) if warrior.spec_id == "fury" else Color(0.75, 0.14, 0.18))
+	var sway := sin(_torch_phase * 2.1) * 4.5 * cam_zoom
 	var cape := PackedVector2Array([
-		sp + perp * r * 0.65,
-		sp - perp * r * 0.65,
-		sp - dir * r * 1.55 - perp * r * 0.35,
-		sp - dir * r * 1.55 + perp * r * 0.35,
+		sp + perp * r * 0.68,
+		sp - perp * r * 0.68,
+		sp - dir * r * 1.62 - perp * (r * 0.38 - sway),
+		sp - dir * r * 1.62 + perp * (r * 0.38 + sway),
 	])
-	draw_colored_polygon(cape, cape_col)
+	draw_colored_polygon(cape, cape_col.darkened(0.25))
+	var inner_cape := PackedVector2Array([
+		sp + perp * r * 0.50,
+		sp - perp * r * 0.50,
+		sp - dir * r * 1.38 - perp * (r * 0.25 - sway * 0.7),
+		sp - dir * r * 1.38 + perp * (r * 0.25 + sway * 0.7),
+	])
+	draw_colored_polygon(inner_cape, cape_col)
 
 	var base_armor := Color(0.24, 0.36, 0.52) if warrior.spec_id == "prot" else (Color(0.38, 0.24, 0.24) if warrior.spec_id == "fury" else Color(0.28, 0.34, 0.44))
 	var body_col := Color.WHITE if warrior.hit_flash > 0.0 else (Color(0.95, 0.72, 0.28) if warrior.is_avatar_active() else base_armor)
 	var trim_col := Color(0.45, 0.85, 1.0) if warrior.spec_id == "prot" else Color(0.92, 0.74, 0.32)
-	draw_circle(sp, r, body_col)
-	draw_arc(sp, r, 0.0, TAU, 24, trim_col, 3.0)
-	draw_circle(sp + perp * r * 0.78, r * 0.40, cape_col.lightened(0.1))
-	draw_circle(sp - perp * r * 0.78, r * 0.40, cape_col.lightened(0.1))
 
-	# 三系专属武器外观：武器巨剑 / 狂暴双持 / 防战剑盾
-	var blade_col := Color(0.55, 0.94, 1.0) if warrior.weapon_id == "thunderfury" else (Color(0.82, 0.48, 1.0) if warrior.weapon_id == "shadowmourne" else (Color(1.0, 0.62, 0.26) if warrior.weapon_id == "earthshaker" else Color(0.92, 0.94, 0.98)))
+	# 立体肩甲 + 主战甲 + 金属高光
+	draw_circle(sp + perp * r * 0.82, r * 0.44, cape_col.lightened(0.08))
+	draw_arc(sp + perp * r * 0.82, r * 0.44, 0.0, TAU, 16, trim_col, 2.2)
+	draw_circle(sp - perp * r * 0.82, r * 0.44, cape_col.lightened(0.08))
+	draw_arc(sp - perp * r * 0.82, r * 0.44, 0.0, TAU, 16, trim_col, 2.2)
+
+	draw_circle(sp, r, body_col)
+	draw_circle(sp + Vector2(-r * 0.24, -r * 0.24), r * 0.46, Color(1, 1, 1, 0.16))
+	draw_arc(sp, r, 0.0, TAU, 24, trim_col, 3.0)
+
+	# 三系战盔双角 / 骑士羽饰与目镜光
+	draw_circle(sp, r * 0.58, body_col.darkened(0.18))
+	draw_line(sp + dir * r * 0.38 - perp * r * 0.28, sp + dir * r * 0.38 + perp * r * 0.28, Color(1.0, 0.90, 0.45) if warrior.is_avatar_active() else Color(0.55, 0.94, 1.0), 3.0 * cam_zoom)
+	if warrior.spec_id == "arms" or warrior.spec_id == "fury":
+		var horn_col := Color(1.0, 0.62, 0.20) if warrior.spec_id == "fury" else Color(0.95, 0.88, 0.68)
+		draw_line(sp + perp * r * 0.35, sp + perp * r * 0.78 - dir * r * 0.35, horn_col, 3.5 * cam_zoom)
+		draw_line(sp - perp * r * 0.35, sp - perp * r * 0.78 - dir * r * 0.35, horn_col, 3.5 * cam_zoom)
+
+	# 三系专属武器 + 传奇武器精细轮廓（风剑双叉 / 橙斧巨斧 / 裂地熔岩锤）
+	var blade_col := Color(0.55, 0.94, 1.0) if warrior.weapon_id == "thunderfury" else (Color(0.84, 0.48, 1.0) if warrior.weapon_id == "shadowmourne" else (Color(1.0, 0.62, 0.26) if warrior.weapon_id == "earthshaker" else Color(0.92, 0.94, 0.98)))
 	var sword_angle := warrior.spin_angle if warrior.state == WarriorEntity.State.BLADESTORM else (warrior.facing_angle + (0.65 if warrior.swing_anim_timer > 0.0 else -0.45))
 	var sdir := Vector2(cos(sword_angle), sin(sword_angle))
 	if warrior.spec_id == "fury":
 		var sdir2 := Vector2(cos(sword_angle + 1.15), sin(sword_angle + 1.15))
-		draw_line(sp + sdir * r * 0.35, sp + sdir * r * 1.95, blade_col, 5.5 * cam_zoom)
-		draw_line(sp + sdir2 * r * 0.35, sp + sdir2 * r * 1.95, blade_col, 5.5 * cam_zoom)
+		_draw_sculpted_weapon(sp, sdir, r * 1.98, blade_col, 5.5 * cam_zoom)
+		_draw_sculpted_weapon(sp, sdir2, r * 1.98, blade_col, 5.5 * cam_zoom)
 	elif warrior.spec_id == "prot":
-		draw_line(sp + sdir * r * 0.35, sp + sdir * r * 1.85, blade_col, 5.5 * cam_zoom)
-		# 左手巨型塔盾
-		var shield_c := sp + dir * r * 0.88 - perp * r * 0.65
-		draw_circle(shield_c, r * 0.56, Color(0.22, 0.50, 0.82))
-		draw_arc(shield_c, r * 0.56, 0.0, TAU, 16, Color(0.95, 0.80, 0.32), 3.0)
+		_draw_sculpted_weapon(sp, sdir, r * 1.88, blade_col, 5.5 * cam_zoom)
+		var shield_c := sp + dir * r * 0.88 - perp * r * 0.68
+		draw_circle(shield_c, r * 0.60, Color(0.18, 0.44, 0.78))
+		draw_circle(shield_c, r * 0.30, Color(0.95, 0.80, 0.32))
+		draw_arc(shield_c, r * 0.60, 0.0, TAU, 16, Color(0.95, 0.82, 0.36), 3.2)
 	else:
-		draw_line(sp + sdir * r * 0.4, sp + sdir * r * 2.25, blade_col, 7.0 * cam_zoom)
-		draw_line(sp + sdir * r * 0.55 - Vector2(-sdir.y, sdir.x) * 9.5, sp + sdir * r * 0.55 + Vector2(-sdir.y, sdir.x) * 9.5, Color(0.95, 0.76, 0.28), 4.0)
+		_draw_sculpted_weapon(sp, sdir, r * 2.30, blade_col, 7.2 * cam_zoom)
 
 	if warrior.shield_hp > 0.0:
 		draw_arc(sp, r * 1.28, 0.0, TAU, 24, Color(0.45, 0.85, 1.0, 0.85), 3.0)
@@ -1927,6 +2083,29 @@ func _draw_warrior() -> void:
 		var s_col := Color(0.45, 0.98, 1.0, 0.95) if perfect else Color(0.35, 0.72, 1.0, 0.65)
 		draw_circle(sp, r * 1.48, Color(s_col.r, s_col.g, s_col.b, 0.16))
 		draw_arc(sp, r * 1.48, 0.0, TAU, 28, s_col, (5.5 if perfect else 3.0) * cam_zoom)
+
+func _draw_sculpted_weapon(sp: Vector2, sdir: Vector2, length: float, blade_col: Color, width: float) -> void:
+	var sperp := Vector2(-sdir.y, sdir.x)
+	var base := sp + sdir * (length * 0.18)
+	var tip := sp + sdir * length
+	draw_line(base, tip, blade_col, width)
+	# 护手
+	var guard := sp + sdir * (length * 0.28)
+	draw_line(guard - sperp * 9.5, guard + sperp * 9.5, Color(0.95, 0.78, 0.30), 4.0)
+	if warrior.weapon_id == "thunderfury":
+		# 风剑标志性分叉电光双刃
+		var mid := sp + sdir * (length * 0.65)
+		draw_line(mid, tip + sperp * 6.5, Color(0.68, 0.98, 1.0), 3.0)
+		draw_line(mid, tip - sperp * 6.5, Color(0.68, 0.98, 1.0), 3.0)
+	elif warrior.weapon_id == "shadowmourne":
+		# 影之哀伤宽阔紫黑双刃斧头
+		var head := sp + sdir * (length * 0.82)
+		draw_circle(head + sperp * 8.0, 7.5 * cam_zoom, Color(0.72, 0.32, 0.98))
+		draw_circle(head - sperp * 8.0, 7.5 * cam_zoom, Color(0.72, 0.32, 0.98))
+	elif warrior.weapon_id == "earthshaker":
+		# 裂地战锤炽热锤头
+		var head := sp + sdir * (length * 0.86)
+		draw_line(head - sperp * 12.0, head + sperp * 12.0, Color(1.0, 0.56, 0.18), 9.0 * cam_zoom)
 
 func _draw_leap_aim_guide() -> void:
 	if not is_aiming_leap:

@@ -1,11 +1,23 @@
 extends Node
 
-## 程序化合成打击感音效（零外部音频依赖，开箱即响）
+## 程序化合成打击感音效 + 双轨暗黑地牢/Boss 燃向循环 BGM（零外部音频依赖）
 
+enum AudioMode {
+	ALL,      # 音效 + BGM 全开
+	SFX_ONLY, # 仅音效（静音 BGM）
+	MUTE_ALL, # 全静音
+}
+
+var audio_mode: AudioMode = AudioMode.ALL
 var muted := false
+
 var _streams: Dictionary = {}
+var _bgm_streams: Dictionary = {}
 var _players: Array[AudioStreamPlayer] = []
+var _bgm_player: AudioStreamPlayer
+var _current_bgm: String = ""
 var _next_player := 0
+
 const PLAYER_POOL_SIZE := 12
 const SAMPLE_RATE := 22050
 
@@ -15,38 +27,170 @@ func _ready() -> void:
 		p.volume_db = -6.0
 		add_child(p)
 		_players.append(p)
+
+	_bgm_player = AudioStreamPlayer.new()
+	_bgm_player.volume_db = -14.0
+	add_child(_bgm_player)
+
 	_build_all_sfx()
+	_build_bgm_tracks()
+
+func cycle_audio_mode() -> String:
+	match audio_mode:
+		AudioMode.ALL:
+			audio_mode = AudioMode.SFX_ONLY
+			muted = false
+			_bgm_player.stop()
+			return "仅效"
+		AudioMode.SFX_ONLY:
+			audio_mode = AudioMode.MUTE_ALL
+			muted = true
+			_bgm_player.stop()
+			return "静音"
+		_:
+			audio_mode = AudioMode.ALL
+			muted = false
+			if _current_bgm != "":
+				var target := _current_bgm
+				_current_bgm = ""
+				play_bgm(target)
+			return "全开"
+
+func get_audio_mode_label() -> String:
+	match audio_mode:
+		AudioMode.ALL:
+			return "全开"
+		AudioMode.SFX_ONLY:
+			return "仅效"
+		_:
+			return "静音"
+
+func play_bgm(track_name: String) -> void:
+	if track_name == "":
+		_current_bgm = ""
+		_bgm_player.stop()
+		return
+	if _current_bgm == track_name and _bgm_player.playing:
+		return
+	_current_bgm = track_name
+	if audio_mode != AudioMode.ALL:
+		_bgm_player.stop()
+		return
+	if _bgm_streams.has(track_name):
+		_bgm_player.stream = _bgm_streams[track_name]
+		_bgm_player.volume_db = -12.5 if track_name == "boss" else -14.5
+		_bgm_player.play()
 
 func play(sfx_name: String, pitch_jitter: float = 0.08, volume_offset_db: float = 0.0) -> void:
-	if muted or not _streams.has(sfx_name):
+	if muted or audio_mode == AudioMode.MUTE_ALL or not _streams.has(sfx_name):
 		return
 	var p := _players[_next_player]
 	_next_player = (_next_player + 1) % PLAYER_POOL_SIZE
 	p.stream = _streams[sfx_name]
 	p.pitch_scale = randf_range(1.0 - pitch_jitter, 1.0 + pitch_jitter)
-	p.volume_db = -7.0 + volume_offset_db
+	p.volume_db = -6.5 + volume_offset_db
 	p.play()
 
 func _build_all_sfx() -> void:
-	_streams["slash"] = _make_sweep(0.09, 520.0, 170.0, 0.35, 0.25)
-	_streams["cleave"] = _make_sweep(0.16, 360.0, 95.0, 0.55, 0.40)
-	_streams["charge"] = _make_sweep(0.18, 180.0, 620.0, 0.45, 0.30)
-	_streams["charge_hit"] = _make_impact(0.22, 160.0, 55.0, 0.65)
-	_streams["interrupt"] = _make_bell(0.26, 820.0, 1240.0, 0.55)
-	_streams["whirlwind"] = _make_sweep(0.13, 290.0, 460.0, 0.28, 0.42)
-	_streams["leap_jump"] = _make_sweep(0.15, 160.0, 440.0, 0.32, 0.15)
-	_streams["leap_land"] = _make_impact(0.30, 140.0, 38.0, 0.78)
-	_streams["reflect_up"] = _make_bell(0.14, 600.0, 920.0, 0.35)
-	_streams["reflect_perfect"] = _make_bell(0.34, 1080.0, 1620.0, 0.70)
-	_streams["execute"] = _make_impact(0.28, 320.0, 62.0, 0.80)
-	_streams["avatar"] = _make_chord(0.45, [130.8, 196.0, 261.6, 392.0], 0.60)
+	_streams["slash"] = _make_sweep(0.09, 540.0, 165.0, 0.36, 0.25)
+	_streams["cleave"] = _make_sweep(0.18, 340.0, 82.0, 0.60, 0.42)
+	_streams["charge"] = _make_sweep(0.18, 175.0, 640.0, 0.48, 0.30)
+	_streams["charge_hit"] = _make_impact(0.26, 150.0, 44.0, 0.76)
+	_streams["interrupt"] = _make_bell(0.28, 840.0, 1280.0, 0.60)
+	_streams["whirlwind"] = _make_sweep(0.13, 290.0, 470.0, 0.29, 0.42)
+	_streams["leap_jump"] = _make_sweep(0.15, 160.0, 440.0, 0.34, 0.15)
+	_streams["leap_land"] = _make_impact(0.34, 130.0, 34.0, 0.85)
+	_streams["reflect_up"] = _make_bell(0.14, 620.0, 940.0, 0.38)
+	_streams["reflect_perfect"] = _make_bell(0.36, 1100.0, 1650.0, 0.76)
+	_streams["execute"] = _make_impact(0.32, 310.0, 48.0, 0.88)
+	_streams["avatar"] = _make_chord(0.48, [130.8, 196.0, 261.6, 392.0], 0.64)
 	_streams["heal"] = _make_bell(0.18, 520.0, 780.0, 0.32)
-	_streams["hurt"] = _make_sweep(0.11, 180.0, 75.0, 0.40, 0.35)
-	_streams["anima"] = _make_chord(0.30, [440.0, 554.3, 659.2], 0.42)
-	_streams["break"] = _make_impact(0.14, 240.0, 90.0, 0.48)
-	_streams["lightning"] = _make_sweep(0.14, 1480.0, 420.0, 0.42, 0.55)
-	_streams["shadow_burst"] = _make_impact(0.38, 120.0, 32.0, 0.82)
-	_streams["legendary_drop"] = _make_chord(0.55, [293.6, 369.9, 440.0, 587.3], 0.58)
+	_streams["hurt"] = _make_sweep(0.12, 175.0, 70.0, 0.44, 0.36)
+	_streams["anima"] = _make_chord(0.30, [440.0, 554.3, 659.2], 0.45)
+	_streams["break"] = _make_impact(0.15, 240.0, 88.0, 0.50)
+	_streams["lightning"] = _make_sweep(0.15, 1520.0, 400.0, 0.45, 0.55)
+	_streams["shadow_burst"] = _make_impact(0.40, 115.0, 30.0, 0.85)
+	_streams["legendary_drop"] = _make_chord(0.58, [293.6, 369.9, 440.0, 587.3], 0.62)
+
+func _build_bgm_tracks() -> void:
+	# 地牢推进进行曲（D 小调 120 BPM，16 拍 = 8 秒无缝循环）
+	_bgm_streams["dungeon"] = _make_bgm_loop(120.0, 16, false)
+	# Boss 燃向决战曲（D 弗里吉亚 150 BPM，16 拍 = 6.4 秒无缝循环）
+	_bgm_streams["boss"] = _make_bgm_loop(150.0, 16, true)
+
+func _make_bgm_loop(bpm: float, beats: int, intense: bool) -> AudioStreamWAV:
+	var sec_per_beat := 60.0 / bpm
+	var duration := sec_per_beat * float(beats)
+	var total_samples := int(duration * SAMPLE_RATE)
+	var buf := PackedFloat32Array()
+	buf.resize(total_samples)
+
+	# 4 小节低音根音进行（D2=73.42, Eb2=77.78, F2=87.31, G2=98.0, A2=110.0, Bb2=116.54）
+	var bass_roots := [73.42, 77.78, 87.31, 73.42] if intense else [73.42, 87.31, 98.0, 110.0]
+	# 史诗暗黑主旋律音符（每半拍一步，共 32 步）
+	var lead_notes := [
+		293.66, 0.0, 311.13, 293.66, 349.23, 0.0, 311.13, 293.66,
+		220.00, 0.0, 293.66, 349.23, 440.00, 349.23, 311.13, 293.66,
+		293.66, 349.23, 440.00, 0.0, 466.16, 440.00, 349.23, 311.13,
+		293.66, 0.0, 220.00, 233.08, 293.66, 0.0, 0.0, 0.0,
+	] if intense else [
+		293.66, 0.0, 0.0, 349.23, 440.00, 0.0, 349.23, 0.0,
+		329.63, 0.0, 293.66, 0.0, 220.00, 0.0, 0.0, 0.0,
+		293.66, 0.0, 349.23, 392.00, 440.00, 0.0, 392.00, 349.23,
+		329.63, 0.0, 293.66, 261.63, 293.66, 0.0, 0.0, 0.0,
+	]
+
+	for i in range(total_samples):
+		var t: float = float(i) / float(SAMPLE_RATE)
+		var beat_f: float = t / sec_per_beat
+		var beat_idx: int = int(floorf(beat_f))
+		var beat_frac: float = beat_f - floorf(beat_f)
+		var bar_idx: int = (beat_idx / 4) % 4
+		var sub_step: int = int(floorf(beat_f * 2.0)) % 32
+		var sub_frac: float = (beat_f * 2.0) - floorf(beat_f * 2.0)
+
+		var root_freq: float = bass_roots[bar_idx]
+
+		# 1. 沉重战鼓底鼓（Kick）
+		var kick: float = 0.0
+		var do_kick: bool = (beat_idx % 2 == 0) or (intense and beat_frac >= 0.5 and beat_idx % 4 == 3)
+		if do_kick:
+			var kf: float = beat_frac if (beat_idx % 2 == 0) else (beat_frac - 0.5)
+			if kf >= 0.0 and kf < 0.35:
+				var k_pitch: float = lerpf(115.0, 42.0, minf(1.0, kf * 6.0))
+				kick = sin(TAU * k_pitch * kf) * exp(-kf * 13.0) * (0.45 if intense else 0.36)
+
+		# 2. 金属军鼓/拍点（Snare）
+		var snare: float = 0.0
+		if beat_idx % 2 == 1 and beat_frac < 0.24:
+			var n: float = sin(float(i) * 12.9898) * 43758.5453
+			var pseudo_noise: float = (n - floorf(n)) * 2.0 - 1.0
+			snare = pseudo_noise * exp(-beat_frac * 18.0) * (0.20 if intense else 0.12)
+
+		# 3. 脉动低音贝斯（锯齿+正弦混合）
+		var bass_env := exp(-sub_frac * (3.2 if intense else 2.2))
+		var bass_phase := fmod(t * root_freq, 1.0)
+		var bass_saw := (bass_phase * 2.0 - 1.0) * 0.45 + sin(TAU * root_freq * t) * 0.55
+		var bass := bass_saw * bass_env * (0.24 if intense else 0.20)
+
+		# 4. 暗黑主旋律拨弦 / 铜管
+		var lead := 0.0
+		var lf: float = lead_notes[sub_step]
+		if lf > 0.0:
+			var l_env := minf(1.0, sub_frac * 14.0) * exp(-sub_frac * 2.6)
+			var tri := absf(fmod(t * lf, 1.0) * 4.0 - 2.0) - 1.0
+			lead = (tri * 0.6 + sin(TAU * lf * t) * 0.4) * l_env * (0.19 if intense else 0.15)
+
+		# 5. 五度氛围和弦垫底
+		var pad := (sin(TAU * root_freq * 2.0 * t) * 0.5 + sin(TAU * root_freq * 3.0 * t) * 0.5) * 0.07
+
+		buf[i] = clampf(kick + snare + bass + lead + pad, -0.92, 0.92)
+
+	var wav := _pack_wav(buf)
+	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	wav.loop_begin = 0
+	wav.loop_end = total_samples
+	return wav
 
 func _pack_wav(samples: PackedFloat32Array) -> AudioStreamWAV:
 	var bytes := PackedByteArray()
@@ -84,11 +228,12 @@ func _make_impact(duration: float, f0: float, f1: float, amp: float) -> AudioStr
 	var phase := 0.0
 	for i in range(n):
 		var t := float(i) / float(n)
-		var freq := lerpf(f0, f1, pow(t, 0.45))
+		var freq := lerpf(f0, f1, pow(t, 0.42))
 		phase += TAU * freq / float(SAMPLE_RATE)
-		var body := sin(phase) * pow(1.0 - t, 1.9)
-		var crack := randf_range(-1.0, 1.0) * pow(1.0 - t, 4.5) * 0.65
-		buf[i] = clampf((body + crack) * amp, -1.0, 1.0)
+		var body := sin(phase) * pow(1.0 - t, 1.75)
+		var sub := sin(phase * 0.5) * pow(1.0 - t, 2.2) * 0.45
+		var crack := randf_range(-1.0, 1.0) * pow(1.0 - t, 4.2) * 0.62
+		buf[i] = clampf((body + sub + crack) * amp, -1.0, 1.0)
 	return _pack_wav(buf)
 
 func _make_bell(duration: float, f0: float, f1: float, amp: float) -> AudioStreamWAV:

@@ -25,6 +25,12 @@ var _tip_panel: PanelContainer
 var _tip_label: Label
 var _tip_timer: float = 0.0
 
+# v0.5 右上角连击与战斗评价角标 (D -> SS)
+var _combo_panel: PanelContainer
+var _combo_grade_lbl: Label
+var _combo_count_lbl: Label
+var _combo_bar: ProgressBar
+
 # Boss 顶部血条 & 大号施法条
 var _boss_box: VBoxContainer
 var _boss_name_lbl: Label
@@ -142,7 +148,7 @@ func _build_ui() -> void:
 	_btn_hand.pressed.connect(_toggle_hand_mode)
 	top_hbox.add_child(_btn_hand)
 
-	_btn_mute = _make_small_icon_btn("音效")
+	_btn_mute = _make_small_icon_btn("全开")
 	_btn_mute.pressed.connect(_toggle_mute)
 	top_hbox.add_child(_btn_mute)
 
@@ -215,6 +221,38 @@ func _build_ui() -> void:
 	_tip_label.add_theme_color_override("font_color", Color(1.0, 0.94, 0.65))
 	_tip_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_tip_panel.add_child(_tip_label)
+
+	# v0.5 右侧连击与战斗评价角标 (非阻挡)
+	_combo_panel = PanelContainer.new()
+	_combo_panel.position = Vector2(372, 228)
+	_combo_panel.size = Vector2(156, 72)
+	_combo_panel.visible = false
+	_combo_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_combo_panel.add_theme_stylebox_override("panel", _make_box_style(Color(0.09, 0.08, 0.13, 0.84), Color(1.0, 0.78, 0.24), 10))
+	root.add_child(_combo_panel)
+
+	var combo_v := VBoxContainer.new()
+	combo_v.add_theme_constant_override("separation", 2)
+	combo_v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_combo_panel.add_child(combo_v)
+
+	_combo_grade_lbl = Label.new()
+	_combo_grade_lbl.text = "S · 嗜血狂战"
+	_combo_grade_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_combo_grade_lbl.add_theme_font_size_override("font_size", 15)
+	_combo_grade_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	combo_v.add_child(_combo_grade_lbl)
+
+	_combo_count_lbl = Label.new()
+	_combo_count_lbl.text = "12 连击"
+	_combo_count_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_combo_count_lbl.add_theme_font_size_override("font_size", 13)
+	_combo_count_lbl.add_theme_color_override("font_color", Color(0.95, 0.95, 0.98))
+	_combo_count_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	combo_v.add_child(_combo_count_lbl)
+
+	_combo_bar = _make_bar(Color(1.0, 0.78, 0.22), Color(0.14, 0.12, 0.18), 6)
+	combo_v.add_child(_combo_bar)
 
 	# ==================== 动态弹出第 5 键：【斩杀】 ====================
 	_btn_execute = Button.new()
@@ -713,8 +751,7 @@ func _toggle_hand_mode() -> void:
 	_layout_skill_arc()
 
 func _toggle_mute() -> void:
-	SfxManager.muted = not SfxManager.muted
-	_btn_mute.text = "静音" if SfxManager.muted else "音效"
+	_btn_mute.text = SfxManager.cycle_audio_mode()
 
 # ======================== 大跳点按 / 拖拽防遮挡 / 拖回取消 ========================
 
@@ -818,6 +855,7 @@ func show_victory(summary: Dictionary) -> void:
 	_result_title.add_theme_color_override("font_color", Color(1.0, 0.86, 0.26))
 	_result_stats.text = (
 		"击败首领：%s  |  耗时：%s\n" +
+		"最高评价：%s  |  最高连击：%d\n" +
 		"奖励勇气：+%d（当前 %d） | 历史最高：M+%d\n" +
 		"下层预告：M+%d · %s（%s）" +
 		"%s\n" +
@@ -825,6 +863,8 @@ func show_victory(summary: Dictionary) -> void:
 	) % [
 		str(summary.get("boss_name", "守关 Boss")),
 		_format_time(float(summary["elapsed"])),
+		str(summary.get("max_style_grade", "D")),
+		int(summary.get("max_combo", 0)),
 		int(summary.get("valor_earned", 0)),
 		int(summary.get("valor_total", GameData.valor_points)),
 		int(summary.get("highest_key", GameData.highest_key_cleared)),
@@ -854,12 +894,14 @@ func show_defeat(summary: Dictionary) -> void:
 	_result_title.text = "战死于 M+%d · 房 %d" % [key_lv, int(summary["room"])]
 	_result_title.add_theme_color_override("font_color", Color(1.0, 0.32, 0.34))
 	_result_stats.text = (
-		"坚持时间：%s\n" +
+		"坚持时间：%s  |  最高评价：%s（%d 连击）\n" +
 		"获得勇气：+%d（当前 %d）\n\n" +
 		"击杀：%d  |  打断：%d  |  盾反：%d  |  斩杀：%d\n\n" +
 		"提示：可点下方【战备库 & 天赋树】强化天赋或切防战再战！"
 	) % [
 		_format_time(float(summary["elapsed"])),
+		str(summary.get("max_style_grade", "D")),
+		int(summary.get("max_combo", 0)),
 		int(summary.get("valor_earned", 0)),
 		int(summary.get("valor_total", GameData.valor_points)),
 		int(summary["kills"]),
@@ -934,6 +976,37 @@ func _process(delta: float) -> void:
 			_boss_cast_bar.visible = false
 	else:
 		_boss_box.visible = false
+
+	# v0.5 右侧连击与战斗评价刷新
+	if arena.combo_count >= 2 and arena.phase == CombatArena.RunPhase.FIGHTING:
+		_combo_panel.visible = true
+		var rank: Dictionary = arena.get_style_rank()
+		var rank_grade: String = str(rank["grade"])
+		var rank_title: String = str(rank["title"])
+		var rank_color: Color = rank["color"]
+		_combo_grade_lbl.text = "%s · %s" % [rank_grade, rank_title]
+		_combo_grade_lbl.add_theme_color_override("font_color", rank_color)
+		var fury_bonus_tag := ""
+		if rank_grade == "SS":
+			fury_bonus_tag = " (+16%战意)"
+		elif rank_grade == "S":
+			fury_bonus_tag = " (+8%战意)"
+		_combo_count_lbl.text = "%d 连击%s" % [arena.combo_count, fury_bonus_tag]
+		_combo_bar.value = arena.style_score
+		var combo_sb := _combo_panel.get_theme_stylebox("panel") as StyleBoxFlat
+		if combo_sb != null:
+			combo_sb.border_color = rank_color
+		var combo_fill := _combo_bar.get_theme_stylebox("fill") as StyleBoxFlat
+		if combo_fill != null:
+			combo_fill.bg_color = rank_color
+		if rank_grade == "S" or rank_grade == "SS":
+			var c_pulse := 1.0 + sin(_pulse_t * 2.2) * 0.04
+			_combo_panel.scale = Vector2(c_pulse, c_pulse)
+			_combo_panel.pivot_offset = _combo_panel.size * 0.5
+		else:
+			_combo_panel.scale = Vector2.ONE
+	else:
+		_combo_panel.visible = false
 
 	_hp_bar.value = (w.hp / w.max_hp) * 100.0
 	if w.shield_hp > 1.0:
