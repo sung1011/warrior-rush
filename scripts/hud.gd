@@ -1,7 +1,7 @@
 class_name CombatHud
 extends CanvasLayer
 
-## 9:16 竖屏单手拇指热区 HUD：v0.2 拖拽取消区/轻引导浮条 + v0.3 三系专精与 2 格传奇战备库
+## 9:16 竖屏单手拇指热区 HUD：v0.2 拖拽取消/轻引导 + v0.3 三系/传奇 + v0.4 战士天赋树(12节点/洗点/勇气存档)
 
 signal anima_picked(anima_id: String)
 signal restart_requested(next_key: int)
@@ -20,7 +20,7 @@ var _btn_restart: Button
 var _lbl_loadout: Label
 var _anima_strip: HBoxContainer
 
-# v0.2 轻量新手引导浮条（不阻挡触控）
+# 非阻挡轻量引导浮条
 var _tip_panel: PanelContainer
 var _tip_label: Label
 var _tip_timer: float = 0.0
@@ -57,15 +57,24 @@ var _leap_in_cancel: bool = false
 var _leap_press_pos: Vector2 = Vector2.ZERO
 var _leap_press_elapsed: float = 0.0
 
-# 弹窗层：心能 3 选 1 / 战备库 / 结算
+# 弹窗层：心能 3 选 1 / 双页签战备库(专精传奇 + 战士天赋树) / 结算
 var _modal_backdrop: ColorRect
 var _anima_panel: PanelContainer
 var _anima_cards_box: VBoxContainer
+
 var _armory_panel: PanelContainer
+var _armory_tab: String = "loadout" # "loadout" | "talents"
+var _btn_tab_loadout: Button
+var _btn_tab_talents: Button
+var _armory_loadout_scroll: ScrollContainer
+var _armory_talent_scroll: ScrollContainer
 var _armory_spec_desc: Label
 var _armory_spec_btns: Dictionary = {}
 var _armory_weapons_box: VBoxContainer
 var _armory_trinkets_box: VBoxContainer
+var _talent_header_lbl: Label
+var _talent_list_box: VBoxContainer
+
 var _result_panel: PanelContainer
 var _result_title: Label
 var _result_stats: Label
@@ -88,7 +97,7 @@ func _build_ui() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
 
-	# ==================== 顶部信息栏（留足刘海屏安全区） ====================
+	# ==================== 顶部信息栏 ====================
 	var top_bg := PanelContainer.new()
 	top_bg.position = Vector2(10, 12)
 	top_bg.size = Vector2(520, 56)
@@ -119,13 +128,14 @@ func _build_ui() -> void:
 	_lbl_timer.text = "00:00"
 	_lbl_timer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_lbl_timer.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_lbl_timer.custom_minimum_size = Vector2(78, 38)
+	_lbl_timer.custom_minimum_size = Vector2(74, 38)
 	_lbl_timer.add_theme_font_size_override("font_size", 20)
 	_lbl_timer.add_theme_color_override("font_color", Color(0.38, 0.96, 0.56))
 	top_hbox.add_child(_lbl_timer)
 
 	_btn_armory = _make_small_icon_btn("战备", Color(0.38, 0.24, 0.14), Color(0.98, 0.74, 0.26))
-	_btn_armory.pressed.connect(func(): open_armory(false))
+	_btn_armory.custom_minimum_size = Vector2(54, 36)
+	_btn_armory.pressed.connect(func(): open_armory(false, "loadout"))
 	top_hbox.add_child(_btn_armory)
 
 	_btn_hand = _make_small_icon_btn("右手")
@@ -143,7 +153,6 @@ func _build_ui() -> void:
 	)
 	top_hbox.add_child(_btn_restart)
 
-	# 当前专精 + 传奇装备摘要条
 	_lbl_loadout = Label.new()
 	_lbl_loadout.position = Vector2(14, 72)
 	_lbl_loadout.size = Vector2(512, 20)
@@ -153,7 +162,6 @@ func _build_ui() -> void:
 	_lbl_loadout.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_lbl_loadout)
 
-	# 已选心能条
 	_anima_strip = HBoxContainer.new()
 	_anima_strip.position = Vector2(12, 92)
 	_anima_strip.size = Vector2(516, 22)
@@ -191,7 +199,7 @@ func _build_ui() -> void:
 	_boss_cast_lbl.add_theme_color_override("font_color", Color(0.12, 0.08, 0.02))
 	_boss_cast_bar.add_child(_boss_cast_lbl)
 
-	# v0.2 非阻挡轻量引导提示条
+	# 非阻挡轻量引导提示条
 	_tip_panel = PanelContainer.new()
 	_tip_panel.position = Vector2(24, 184)
 	_tip_panel.size = Vector2(492, 38)
@@ -336,8 +344,8 @@ func _build_anima_modal() -> void:
 
 func _build_armory_modal() -> void:
 	_armory_panel = PanelContainer.new()
-	_armory_panel.position = Vector2(18, 64)
-	_armory_panel.size = Vector2(504, 832)
+	_armory_panel.position = Vector2(16, 48)
+	_armory_panel.size = Vector2(508, 864)
 	_armory_panel.visible = false
 	_armory_panel.add_theme_stylebox_override("panel", _make_box_style(Color(0.10, 0.09, 0.14, 0.98), Color(0.96, 0.74, 0.28), 16))
 	_modal_backdrop.add_child(_armory_panel)
@@ -347,21 +355,61 @@ func _build_armory_modal() -> void:
 	_armory_panel.add_child(vbox)
 
 	var title := Label.new()
-	title.text = "⚔ 战士战备库 · 专精 & 传奇装备"
+	title.text = "⚔ 战士战备库 · 专精 / 传奇 / 天赋树"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 20)
+	title.add_theme_font_size_override("font_size", 19)
 	title.add_theme_color_override("font_color", Color(1.0, 0.86, 0.34))
 	vbox.add_child(title)
+
+	# 顶部双页签
+	var tab_row := HBoxContainer.new()
+	tab_row.add_theme_constant_override("separation", 8)
+	vbox.add_child(tab_row)
+
+	_btn_tab_loadout = Button.new()
+	_btn_tab_loadout.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_btn_tab_loadout.custom_minimum_size = Vector2(0, 42)
+	_btn_tab_loadout.focus_mode = Control.FOCUS_NONE
+	_btn_tab_loadout.text = "专精 & 传奇装备"
+	_btn_tab_loadout.add_theme_font_size_override("font_size", 15)
+	_btn_tab_loadout.pressed.connect(func():
+		_armory_tab = "loadout"
+		_refresh_armory_ui()
+	)
+	tab_row.add_child(_btn_tab_loadout)
+
+	_btn_tab_talents = Button.new()
+	_btn_tab_talents.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_btn_tab_talents.custom_minimum_size = Vector2(0, 42)
+	_btn_tab_talents.focus_mode = Control.FOCUS_NONE
+	_btn_tab_talents.text = "战士天赋树"
+	_btn_tab_talents.add_theme_font_size_override("font_size", 15)
+	_btn_tab_talents.pressed.connect(func():
+		_armory_tab = "talents"
+		_refresh_armory_ui()
+	)
+	tab_row.add_child(_btn_tab_talents)
+
+	# --- 页签 1：专精 & 传奇装备 ---
+	_armory_loadout_scroll = ScrollContainer.new()
+	_armory_loadout_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_armory_loadout_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	vbox.add_child(_armory_loadout_scroll)
+
+	var loadout_box := VBoxContainer.new()
+	loadout_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	loadout_box.add_theme_constant_override("separation", 9)
+	_armory_loadout_scroll.add_child(loadout_box)
 
 	var spec_header := Label.new()
 	spec_header.text = "一、选择战士专精（随时切换、立即生效）"
 	spec_header.add_theme_font_size_override("font_size", 14)
 	spec_header.add_theme_color_override("font_color", Color(0.84, 0.84, 0.92))
-	vbox.add_child(spec_header)
+	loadout_box.add_child(spec_header)
 
 	var spec_row := HBoxContainer.new()
 	spec_row.add_theme_constant_override("separation", 8)
-	vbox.add_child(spec_row)
+	loadout_box.add_child(spec_row)
 
 	for s in GameData.SPECS:
 		var sid: String = s["id"]
@@ -373,6 +421,7 @@ func _build_armory_modal() -> void:
 		sb.add_theme_font_size_override("font_size", 15)
 		sb.pressed.connect(func():
 			GameData.selected_spec_id = sid
+			GameData.save_progress()
 			_refresh_armory_ui()
 		)
 		spec_row.add_child(sb)
@@ -382,32 +431,71 @@ func _build_armory_modal() -> void:
 	_armory_spec_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_armory_spec_desc.add_theme_font_size_override("font_size", 13)
 	_armory_spec_desc.add_theme_color_override("font_color", Color(1.0, 0.90, 0.58))
-	vbox.add_child(_armory_spec_desc)
+	loadout_box.add_child(_armory_spec_desc)
 
 	var w_header := Label.new()
-	w_header.text = "二、传奇武器槽（击败守关 Boss 随机解锁更多传奇）"
+	w_header.text = "二、传奇武器槽（击败守关 Boss 解锁更多）"
 	w_header.add_theme_font_size_override("font_size", 14)
 	w_header.add_theme_color_override("font_color", Color(0.84, 0.84, 0.92))
-	vbox.add_child(w_header)
+	loadout_box.add_child(w_header)
 
 	_armory_weapons_box = VBoxContainer.new()
 	_armory_weapons_box.add_theme_constant_override("separation", 7)
-	vbox.add_child(_armory_weapons_box)
+	loadout_box.add_child(_armory_weapons_box)
 
 	var t_header := Label.new()
 	t_header.text = "三、传奇饰品槽"
 	t_header.add_theme_font_size_override("font_size", 14)
 	t_header.add_theme_color_override("font_color", Color(0.84, 0.84, 0.92))
-	vbox.add_child(t_header)
+	loadout_box.add_child(t_header)
 
 	_armory_trinkets_box = VBoxContainer.new()
 	_armory_trinkets_box.add_theme_constant_override("separation", 7)
-	vbox.add_child(_armory_trinkets_box)
+	loadout_box.add_child(_armory_trinkets_box)
+
+	# --- 页签 2：战士天赋树（12 节点 + 免费洗点） ---
+	_armory_talent_scroll = ScrollContainer.new()
+	_armory_talent_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_armory_talent_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_armory_talent_scroll.visible = false
+	vbox.add_child(_armory_talent_scroll)
+
+	var talent_root := VBoxContainer.new()
+	talent_root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	talent_root.add_theme_constant_override("separation", 8)
+	_armory_talent_scroll.add_child(talent_root)
+
+	var talent_top := HBoxContainer.new()
+	talent_top.add_theme_constant_override("separation", 8)
+	talent_root.add_child(talent_top)
+
+	_talent_header_lbl = Label.new()
+	_talent_header_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_talent_header_lbl.add_theme_font_size_override("font_size", 14)
+	_talent_header_lbl.add_theme_color_override("font_color", Color(1.0, 0.86, 0.36))
+	talent_top.add_child(_talent_header_lbl)
+
+	var refund_btn := Button.new()
+	refund_btn.text = "免费洗点"
+	refund_btn.custom_minimum_size = Vector2(92, 34)
+	refund_btn.focus_mode = Control.FOCUS_NONE
+	refund_btn.add_theme_font_size_override("font_size", 13)
+	_apply_btn_style(refund_btn, Color(0.24, 0.18, 0.30), Color(0.72, 0.56, 0.90), 8)
+	refund_btn.pressed.connect(func():
+		GameData.refund_all_talents()
+		SfxManager.play("anima", 0.06, -1.0)
+		_refresh_armory_ui()
+	)
+	talent_top.add_child(refund_btn)
+
+	_talent_list_box = VBoxContainer.new()
+	_talent_list_box.add_theme_constant_override("separation", 7)
+	talent_root.add_child(_talent_list_box)
 
 	var close_btn := Button.new()
 	close_btn.custom_minimum_size = Vector2(0, 50)
 	close_btn.focus_mode = Control.FOCUS_NONE
-	close_btn.text = "确认换装 · 返回战斗"
+	close_btn.text = "确认生效 · 返回战斗"
 	close_btn.add_theme_font_size_override("font_size", 18)
 	_apply_btn_style(close_btn, Color(0.72, 0.34, 0.12), Color(1.0, 0.80, 0.30), 12)
 	close_btn.pressed.connect(_close_armory)
@@ -415,8 +503,8 @@ func _build_armory_modal() -> void:
 
 func _build_result_modal() -> void:
 	_result_panel = PanelContainer.new()
-	_result_panel.position = Vector2(36, 195)
-	_result_panel.size = Vector2(468, 520)
+	_result_panel.position = Vector2(32, 175)
+	_result_panel.size = Vector2(476, 560)
 	_result_panel.visible = false
 	_result_panel.add_theme_stylebox_override("panel", _make_box_style(Color(0.11, 0.10, 0.15, 0.98), Color(0.95, 0.74, 0.28), 16))
 	_modal_backdrop.add_child(_result_panel)
@@ -427,7 +515,7 @@ func _build_result_modal() -> void:
 
 	_result_title = Label.new()
 	_result_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_result_title.add_theme_font_size_override("font_size", 25)
+	_result_title.add_theme_font_size_override("font_size", 24)
 	vbox.add_child(_result_title)
 
 	_result_stats = Label.new()
@@ -452,10 +540,10 @@ func _build_result_modal() -> void:
 	_result_armory_btn = Button.new()
 	_result_armory_btn.custom_minimum_size = Vector2(0, 46)
 	_result_armory_btn.focus_mode = Control.FOCUS_NONE
-	_result_armory_btn.text = "⚔ 打开战备库（切专精 / 换传奇）"
+	_result_armory_btn.text = "⚔ 战备库 & 天赋树（点天赋 / 换传奇）"
 	_result_armory_btn.add_theme_font_size_override("font_size", 16)
 	_apply_btn_style(_result_armory_btn, Color(0.28, 0.20, 0.42), Color(0.78, 0.54, 1.0), 10)
-	_result_armory_btn.pressed.connect(func(): open_armory(true))
+	_result_armory_btn.pressed.connect(func(): open_armory(true, "talents"))
 	vbox.add_child(_result_armory_btn)
 
 	_result_secondary_btn = Button.new()
@@ -469,12 +557,13 @@ func _build_result_modal() -> void:
 	)
 	vbox.add_child(_result_secondary_btn)
 
-func open_armory(from_result: bool = false) -> void:
+func open_armory(from_result: bool = false, default_tab: String = "loadout") -> void:
 	if arena == null:
 		return
 	if arena.phase == CombatArena.RunPhase.ANIMA_SELECT:
 		return
 	_reopen_result_after_armory = from_result
+	_armory_tab = default_tab
 	if not from_result:
 		arena.open_armory_pause()
 	_modal_backdrop.visible = true
@@ -494,17 +583,79 @@ func _close_armory() -> void:
 		_modal_backdrop.visible = false
 
 func _refresh_armory_ui() -> void:
-	var cur_spec := GameData.get_spec_by_id(GameData.selected_spec_id)
-	_armory_spec_desc.text = "当前专精被动：%s" % str(cur_spec.get("summary", ""))
-	for s in GameData.SPECS:
-		var sid: String = s["id"]
-		var btn: Button = _armory_spec_btns[sid]
-		var selected := (sid == GameData.selected_spec_id)
-		var col: Color = s["color"]
-		_apply_btn_style(btn, col.darkened(0.55) if selected else Color(0.16, 0.15, 0.22), col if selected else Color(0.36, 0.34, 0.44), 10)
+	var is_loadout := (_armory_tab == "loadout")
+	_armory_loadout_scroll.visible = is_loadout
+	_armory_talent_scroll.visible = not is_loadout
 
-	_rebuild_legendary_slot_list(_armory_weapons_box, "weapon", GameData.equipped_weapon_id)
-	_rebuild_legendary_slot_list(_armory_trinkets_box, "trinket", GameData.equipped_trinket_id)
+	_btn_tab_talents.text = "战士天赋树 (勇气 %d)" % GameData.valor_points
+	_apply_btn_style(_btn_tab_loadout, Color(0.45, 0.28, 0.14) if is_loadout else Color(0.16, 0.15, 0.22), Color(1.0, 0.80, 0.30) if is_loadout else Color(0.35, 0.34, 0.44), 10)
+	_apply_btn_style(_btn_tab_talents, Color(0.45, 0.28, 0.14) if not is_loadout else Color(0.16, 0.15, 0.22), Color(1.0, 0.80, 0.30) if not is_loadout else Color(0.35, 0.34, 0.44), 10)
+
+	if is_loadout:
+		var cur_spec := GameData.get_spec_by_id(GameData.selected_spec_id)
+		_armory_spec_desc.text = "当前专精被动：%s" % str(cur_spec.get("summary", ""))
+		for s in GameData.SPECS:
+			var sid: String = s["id"]
+			var btn: Button = _armory_spec_btns[sid]
+			var selected := (sid == GameData.selected_spec_id)
+			var col: Color = s["color"]
+			_apply_btn_style(btn, col.darkened(0.55) if selected else Color(0.16, 0.15, 0.22), col if selected else Color(0.36, 0.34, 0.44), 10)
+		_rebuild_legendary_slot_list(_armory_weapons_box, "weapon", GameData.equipped_weapon_id)
+		_rebuild_legendary_slot_list(_armory_trinkets_box, "trinket", GameData.equipped_trinket_id)
+	else:
+		_rebuild_talent_tree_ui()
+
+func _rebuild_talent_tree_ui() -> void:
+	var best_txt := ("M+%d" % GameData.highest_key_cleared) if GameData.highest_key_cleared > 0 else "未通关"
+	_talent_header_lbl.text = "勇气点数：%d  |  最高记录：%s" % [GameData.valor_points, best_txt]
+
+	for c in _talent_list_box.get_children():
+		c.queue_free()
+
+	for tree_id in ["arms", "fury", "prot"]:
+		var meta: Dictionary = GameData.TALENT_TREES[tree_id]
+		var col: Color = meta["color"]
+		var hdr := Label.new()
+		hdr.text = "—— %s ——" % str(meta["label"])
+		hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		hdr.add_theme_font_size_override("font_size", 14)
+		hdr.add_theme_color_override("font_color", col)
+		_talent_list_box.add_child(hdr)
+
+		for t in GameData.TALENTS:
+			if t["tree"] != tree_id:
+				continue
+			var tid: String = t["id"]
+			var rank := GameData.get_talent_rank(tid)
+			var max_r: int = t["max_rank"]
+			var cost := GameData.get_talent_next_cost(tid)
+			var maxed := (rank >= max_r)
+			var can_buy := (not maxed and cost > 0 and GameData.valor_points >= cost)
+
+			var btn := Button.new()
+			btn.custom_minimum_size = Vector2(0, 68)
+			btn.focus_mode = Control.FOCUS_NONE
+			btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			btn.add_theme_font_size_override("font_size", 13)
+			var cost_tag := "【已满级】" if maxed else ("【点击升级 · %d勇气】" % cost)
+			btn.text = "%s (%d/%d)   %s\n%s" % [t["name"], rank, max_r, cost_tag, t["desc"]]
+			btn.disabled = maxed or not can_buy
+			if maxed:
+				btn.add_theme_color_override("font_color", Color(1.0, 0.92, 0.62))
+				_apply_btn_style(btn, col.darkened(0.68), col, 10)
+			elif can_buy:
+				btn.add_theme_color_override("font_color", Color(0.98, 0.97, 0.95))
+				_apply_btn_style(btn, Color(0.18, 0.17, 0.24), col, 10)
+			else:
+				btn.add_theme_color_override("font_color", Color(0.65, 0.65, 0.72))
+				_apply_btn_style(btn, Color(0.12, 0.11, 0.16), Color(0.28, 0.27, 0.34), 10)
+			btn.pressed.connect(func():
+				if GameData.try_upgrade_talent(tid):
+					SfxManager.play("anima", 0.04, 1.0)
+					_refresh_armory_ui()
+			)
+			_talent_list_box.add_child(btn)
 
 func _rebuild_legendary_slot_list(container: VBoxContainer, slot_name: String, equipped_id: String) -> void:
 	for c in container.get_children():
@@ -531,6 +682,7 @@ func _rebuild_legendary_slot_list(container: VBoxContainer, slot_name: String, e
 					GameData.equipped_weapon_id = lid
 				else:
 					GameData.equipped_trinket_id = lid
+				GameData.save_progress()
 				_refresh_armory_ui()
 			)
 		else:
@@ -661,19 +813,24 @@ func show_victory(summary: Dictionary) -> void:
 	else:
 		drop_line = "\n（6 件传奇已全部收藏！）\n"
 
+	var next_boss := GameData.get_boss_variant_for_key(next_k)
 	_result_title.text = "★ M+%d 通关！钥匙 +%d ★" % [key_lv, up]
 	_result_title.add_theme_color_override("font_color", Color(1.0, 0.86, 0.26))
 	_result_stats.text = (
-		"通关耗时：%s  |  奖励宝箱：%d 个\n" +
-		"下层挑战：M+%d · %s" +
+		"击败首领：%s  |  耗时：%s\n" +
+		"奖励勇气：+%d（当前 %d） | 历史最高：M+%d\n" +
+		"下层预告：M+%d · %s（%s）" +
 		"%s\n" +
-		"击杀总数：%d   |   冲锋打断：%d 次\n" +
-		"精准盾反：%d 次   |   连环斩杀：%d 次"
+		"击杀：%d  |  打断：%d  |  盾反：%d  |  斩杀：%d"
 	) % [
+		str(summary.get("boss_name", "守关 Boss")),
 		_format_time(float(summary["elapsed"])),
-		up,
+		int(summary.get("valor_earned", 0)),
+		int(summary.get("valor_total", GameData.valor_points)),
+		int(summary.get("highest_key", GameData.highest_key_cleared)),
 		next_k,
 		GameData.get_affix_for_key(next_k)["name"],
+		str(next_boss["name"]),
 		drop_line,
 		int(summary["kills"]),
 		int(summary["interrupts"]),
@@ -697,12 +854,14 @@ func show_defeat(summary: Dictionary) -> void:
 	_result_title.text = "战死于 M+%d · 房 %d" % [key_lv, int(summary["room"])]
 	_result_title.add_theme_color_override("font_color", Color(1.0, 0.32, 0.34))
 	_result_stats.text = (
-		"坚持时间：%s\n\n" +
-		"击杀总数：%d   |   冲锋打断：%d 次\n" +
-		"精准盾反：%d 次   |   连环斩杀：%d 次\n\n" +
-		"提示：可点下方【战备库】切换防战或狂暴战再挑战！"
+		"坚持时间：%s\n" +
+		"获得勇气：+%d（当前 %d）\n\n" +
+		"击杀：%d  |  打断：%d  |  盾反：%d  |  斩杀：%d\n\n" +
+		"提示：可点下方【战备库 & 天赋树】强化天赋或切防战再战！"
 	) % [
 		_format_time(float(summary["elapsed"])),
+		int(summary.get("valor_earned", 0)),
+		int(summary.get("valor_total", GameData.valor_points)),
 		int(summary["kills"]),
 		int(summary["interrupts"]),
 		int(summary["perfect_reflects"]),
@@ -742,13 +901,13 @@ func _process(delta: float) -> void:
 	_lbl_key.text = "M+%d · %s" % [arena.key_level, arena.current_affix.get("name", "常规")]
 	_lbl_key.add_theme_color_override("font_color", arena.current_affix.get("color", Color.WHITE))
 	_lbl_room.text = "Boss 房 (4/4)" if arena.current_room == 4 else "房间 %d / 4" % arena.current_room
+	_btn_armory.text = "战备★" if GameData.can_upgrade_any_talent() else "战备"
 
-	# 专精 & 传奇摘要
 	var spec_name: String = str(GameData.get_spec_by_id(w.spec_id).get("name", "武器战"))
 	var w_short: String = str(GameData.get_legendary_by_id(w.weapon_id).get("short_name", "无武器"))
 	var t_short: String = str(GameData.get_legendary_by_id(w.trinket_id).get("short_name", "无饰品"))
-	var extra_stack := ("  |  灵魂 %d/10" % w.shadowmourne_stacks) if w.weapon_id == "shadowmourne" else ""
-	_lbl_loadout.text = "%s · %s + %s%s" % [spec_name, w_short, t_short, extra_stack]
+	var extra_stack := (" | 灵魂 %d/10" % w.shadowmourne_stacks) if w.weapon_id == "shadowmourne" else ""
+	_lbl_loadout.text = "%s · %s + %s%s  |  勇气 %d" % [spec_name, w_short, t_short, extra_stack, GameData.valor_points]
 
 	_lbl_timer.text = _format_time(arena.run_elapsed)
 	if arena.run_elapsed <= 150.0:
@@ -769,7 +928,7 @@ func _process(delta: float) -> void:
 		if boss.is_casting:
 			_boss_cast_bar.visible = true
 			_boss_cast_bar.value = clampf(boss.cast_elapsed / boss.cast_duration, 0.0, 1.0) * 100.0
-			var tip := "【冲锋打断!】" if boss.cast_kind != "boss_fireball" else "【盾反 / 打断!】"
+			var tip := "【盾反 / 打断!】" if (boss.cast_kind == "boss_fireball" or boss.cast_kind == "flame_volley" or boss.cast_kind == "poison_spit") else "【冲锋打断!】"
 			_boss_cast_lbl.text = "%s  %s" % [boss.cast_name, tip]
 		else:
 			_boss_cast_bar.visible = false
@@ -812,12 +971,18 @@ func _process(delta: float) -> void:
 	else:
 		_btn_execute.visible = false
 
-	_update_skill_button(_btn_charge, "冲锋", "聚怪/+25怒" if w.spec_id == "prot" else "+25怒/打断", w.charge_cd, false, _has_casting_enemy())
+	# 冲锋按钮（支持 2 层充能显示）
+	var max_chg := w.get_max_charge_charges()
+	var charge_title := ("冲锋 (%d/%d)" % [w.charge_charges, max_chg]) if max_chg > 1 else "冲锋"
+	var charge_sub := "聚怪/+25怒" if w.spec_id == "prot" else "+25怒/打断"
+	var charge_display_cd := w.charge_cd if w.charge_charges == 0 else 0.0
+	_update_skill_button(_btn_charge, charge_title, charge_sub, charge_display_cd, false, _has_casting_enemy())
+
 	var bs_overload := w.rage >= GameData.RAGE_OVERLOAD_THRESHOLD and w.bladestorm_cd <= 0.0
 	_update_skill_button(_btn_bladestorm, "大风车", "★过载!" if bs_overload else "耗30怒", w.bladestorm_cd, w.rage < GameData.BLADESTORM_RAGE_COST, bs_overload)
 	var leap_sub := "松手取消" if arena.leap_aim_canceled else ("慢动作瞄准" if arena.is_aiming_leap else "点按/拖拽")
 	_update_skill_button(_btn_leap, "大跳", leap_sub, w.leap_cd, false, _has_telegraph_enemy())
-	_update_skill_button(_btn_reflect, "盾反", "精准弹反" if w.is_perfect_reflect() else ("0.65s弹反" if w.spec_id == "prot" else "0.5s弹反"), w.reflect_cd, false, _has_incoming_enemy_spell())
+	_update_skill_button(_btn_reflect, "盾反", "精准弹反" if w.is_perfect_reflect() else ("%.2fs弹反" % w.get_reflect_perfect_window()), w.reflect_cd, false, _has_incoming_enemy_spell())
 
 func _update_skill_button(btn: Button, title: String, sub: String, cd: float, lacking_resource: bool, highlight: bool) -> void:
 	if cd > 0.0:
@@ -843,6 +1008,9 @@ func _has_casting_enemy() -> bool:
 func _has_telegraph_enemy() -> bool:
 	for e in arena.enemies:
 		if e.is_alive() and e.is_telegraphing:
+			return true
+	for h in arena.hazards:
+		if h.kind == HazardEntity.Kind.VOLCANO_PLUME:
 			return true
 	return false
 
@@ -871,7 +1039,7 @@ func _refresh_anima_strip(ids: Array[String]) -> void:
 func _make_small_icon_btn(txt: String, bg: Color = Color(0.18, 0.17, 0.24), border: Color = Color(0.45, 0.42, 0.56)) -> Button:
 	var b := Button.new()
 	b.text = txt
-	b.custom_minimum_size = Vector2(46, 36)
+	b.custom_minimum_size = Vector2(44, 36)
 	b.focus_mode = Control.FOCUS_NONE
 	b.add_theme_font_size_override("font_size", 12)
 	_apply_btn_style(b, bg, border, 8)
@@ -881,7 +1049,7 @@ func _make_skill_btn(txt: String, bg: Color, border: Color) -> Button:
 	var b := Button.new()
 	b.text = txt
 	b.focus_mode = Control.FOCUS_NONE
-	b.add_theme_font_size_override("font_size", 17)
+	b.add_theme_font_size_override("font_size", 16)
 	b.add_theme_color_override("font_color", Color(0.98, 0.96, 0.94))
 	_apply_btn_style(b, bg, border, 28)
 	return b

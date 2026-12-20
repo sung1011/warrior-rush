@@ -1,7 +1,7 @@
 class_name WarriorEntity
 extends RefCounted
 
-## 战士核心状态机：三系专精(武器/狂暴/防战) + 2格传奇装备 + 双资源系统 + 4+1 技能
+## 战士核心状态机：三系专精 + 2格传奇装备 + 12节点天赋树(2层冲锋/猝死/破釜沉舟) + 双资源
 
 enum State {
 	AUTO_ADVANCE,
@@ -18,7 +18,7 @@ var pos: Vector2 = Vector2.ZERO
 var facing_angle: float = -PI * 0.5
 var radius: float = 20.0
 
-# v0.3 专精与 2 格传奇装备
+# 专精与 2 格传奇装备
 var spec_id: String = "arms"
 var weapon_id: String = "thunderfury"
 var trinket_id: String = "bulwark_azzinoth"
@@ -33,7 +33,7 @@ var shield_timer: float = 0.0
 var atk: float = GameData.BASE_ATK
 
 # 双资源：怒气 (0~100) & 战意 (0~100 -> 天神下凡)
-var rage: float = 35.0
+var rage: float = 40.0
 var fury: float = 0.0
 var combat_idle_timer: float = 0.0
 var avatar_timer: float = 0.0
@@ -46,12 +46,18 @@ var swing_anim_timer: float = 0.0
 var forced_mortal_strike: bool = false
 var hit_flash: float = 0.0
 
-# 技能冷却
+# 技能冷却 & 2 层冲锋充能
+var charge_charges: int = 1
 var charge_cd: float = 0.0
 var bladestorm_cd: float = 0.0
 var leap_cd: float = 0.0
 var reflect_cd: float = 0.0
 var victory_rush_icd: float = 0.0
+
+# 天赋派生状态（腾跃步伐加速 / 破釜沉舟免死）
+var leap_haste_timer: float = 0.0
+var last_stand_used: bool = false
+var last_stand_just_triggered: bool = false
 
 # 冲锋状态
 var charge_target: EnemyEntity = null
@@ -86,7 +92,7 @@ var execute_chain_window: float = 0.0
 var execute_chain_stacks: int = 0
 var execute_anim_timer: float = 0.0
 
-# 已获得的肉鸽心能词条 ID
+# 局内心能词条 ID
 var anima_ids: Array[String] = []
 
 func reset_for_run(start_pos: Vector2, keep_anima: bool = false) -> void:
@@ -96,7 +102,8 @@ func reset_for_run(start_pos: Vector2, keep_anima: bool = false) -> void:
 	apply_loadout(GameData.selected_spec_id, GameData.equipped_weapon_id, GameData.equipped_trinket_id, true)
 	shield_hp = 0.0
 	shield_timer = 0.0
-	rage = 40.0
+	var war_ready_rank := GameData.get_talent_rank("war_ready")
+	rage = clampf(40.0 + float(war_ready_rank) * 25.0, 0.0, GameData.MAX_RAGE)
 	fury = 0.0
 	combat_idle_timer = 0.0
 	avatar_timer = 0.0
@@ -107,11 +114,15 @@ func reset_for_run(start_pos: Vector2, keep_anima: bool = false) -> void:
 	swing_anim_timer = 0.0
 	forced_mortal_strike = false
 	hit_flash = 0.0
+	charge_charges = get_max_charge_charges()
 	charge_cd = 0.0
 	bladestorm_cd = 0.0
 	leap_cd = 0.0
 	reflect_cd = 0.0
 	victory_rush_icd = 0.0
+	leap_haste_timer = 0.0
+	last_stand_used = false
+	last_stand_just_triggered = false
 	bladestorm_timer = 0.0
 	reflect_timer = 0.0
 	reflect_elapsed = 0.0
@@ -129,22 +140,64 @@ func apply_loadout(p_spec_id: String, p_weapon_id: String, p_trinket_id: String,
 	spec_id = p_spec_id
 	weapon_id = p_weapon_id
 	trinket_id = p_trinket_id
+	var hp_mult := 1.0 + float(GameData.get_talent_rank("toughness")) * 0.15
+	var atk_mult := 1.0 + float(GameData.get_talent_rank("mortal_mastery")) * 0.10
 	match spec_id:
 		"arms":
-			max_hp = GameData.BASE_MAX_HP
-			atk = GameData.BASE_ATK * 1.15
+			max_hp = GameData.BASE_MAX_HP * hp_mult
+			atk = GameData.BASE_ATK * 1.15 * atk_mult
 		"fury":
-			max_hp = GameData.BASE_MAX_HP * 0.96
-			atk = GameData.BASE_ATK * 0.96
+			max_hp = GameData.BASE_MAX_HP * 0.96 * hp_mult
+			atk = GameData.BASE_ATK * 0.96 * atk_mult
 		"prot":
-			max_hp = GameData.BASE_MAX_HP * 1.25
-			atk = GameData.BASE_ATK * 0.96
+			max_hp = GameData.BASE_MAX_HP * 1.25 * hp_mult
+			atk = GameData.BASE_ATK * 0.96 * atk_mult
 		_:
-			max_hp = GameData.BASE_MAX_HP
-			atk = GameData.BASE_ATK
+			max_hp = GameData.BASE_MAX_HP * hp_mult
+			atk = GameData.BASE_ATK * atk_mult
 	hp = max_hp if refill_hp else clampf(max_hp * old_ratio, 1.0, max_hp)
+	charge_charges = mini(charge_charges, get_max_charge_charges())
+	if charge_charges == 0 and charge_cd <= 0.0:
+		charge_charges = get_max_charge_charges()
 	if weapon_id != "shadowmourne":
 		shadowmourne_stacks = 0
+
+func get_max_charge_charges() -> int:
+	return 2 if GameData.get_talent_rank("double_time") > 0 else 1
+
+func can_charge() -> bool:
+	return charge_charges > 0
+
+func consume_charge() -> void:
+	charge_charges = maxi(0, charge_charges - 1)
+	if charge_cd <= 0.0:
+		charge_cd = GameData.CHARGE_CD
+
+func reset_charge() -> void:
+	charge_charges = get_max_charge_charges()
+	charge_cd = 0.0
+
+func refund_charge_cd_half() -> void:
+	if charge_charges < get_max_charge_charges():
+		charge_cd *= 0.5
+		if charge_cd <= 0.15:
+			charge_charges += 1
+			charge_cd = GameData.CHARGE_CD if charge_charges < get_max_charge_charges() else 0.0
+
+func get_bladestorm_cd_base() -> float:
+	return maxf(5.0, GameData.BLADESTORM_CD - float(GameData.get_talent_rank("whirlwind_fury")) * 1.2)
+
+func get_leap_cd_base() -> float:
+	return maxf(6.0, GameData.LEAP_CD - float(GameData.get_talent_rank("bounding_stride")) * 1.5)
+
+func get_victory_rush_heal_pct() -> float:
+	return GameData.VICTORY_RUSH_HEAL_PCT + float(GameData.get_talent_rank("enraged_regen")) * 0.05
+
+func get_victory_rush_icd() -> float:
+	return maxf(1.2, GameData.VICTORY_RUSH_ICD - float(GameData.get_talent_rank("enraged_regen")) * 0.75)
+
+func get_crit_mult() -> float:
+	return 2.15 if GameData.get_talent_rank("bloodbath") > 0 else GameData.BASE_CRIT_MULT
 
 func has_anima(anima_id: String) -> bool:
 	return anima_ids.has(anima_id)
@@ -163,7 +216,8 @@ func get_reflect_cd() -> float:
 	return 5.5 if spec_id == "prot" else GameData.REFLECT_CD
 
 func get_reflect_perfect_window() -> float:
-	return 0.65 if spec_id == "prot" else GameData.REFLECT_PERFECT_WINDOW
+	var base := 0.65 if spec_id == "prot" else GameData.REFLECT_PERFECT_WINDOW
+	return base + float(GameData.get_talent_rank("spell_mastery")) * 0.15
 
 func is_perfect_reflect() -> bool:
 	return reflect_timer > 0.0 and reflect_elapsed <= get_reflect_perfect_window()
@@ -190,7 +244,9 @@ func get_move_speed() -> float:
 	if spec_id == "fury":
 		spd *= 1.08
 	if state == State.BLADESTORM:
-		spd *= 0.92
+		spd *= 0.92 * (1.0 + float(GameData.get_talent_rank("whirlwind_fury")) * 0.15)
+	if leap_haste_timer > 0.0:
+		spd *= 1.35
 	if is_avatar_active():
 		spd *= GameData.AVATAR_HASTE_MULT
 	return spd
@@ -235,29 +291,44 @@ func spend_rage(amount: float) -> bool:
 func add_fury(amount: float) -> bool:
 	if is_avatar_active():
 		return false
-	var mult := 1.30 if trinket_id == "deathbringers_will" else 1.0
+	var mult := 1.0 + float(GameData.get_talent_rank("avatar_extend")) * 0.15
+	if trinket_id == "deathbringers_will":
+		mult += 0.30
 	fury = clampf(fury + amount * mult, 0.0, GameData.MAX_FURY)
 	if fury >= GameData.MAX_FURY:
 		fury = 0.0
-		avatar_max_duration = GameData.AVATAR_DURATION + (3.0 if trinket_id == "deathbringers_will" else 0.0)
+		avatar_max_duration = GameData.AVATAR_DURATION + float(GameData.get_talent_rank("avatar_extend")) * 1.5 + (3.0 if trinket_id == "deathbringers_will" else 0.0)
 		avatar_timer = avatar_max_duration
 		avatar_wave_acc = 0.0
 		return true
 	return false
 
 func reduce_all_cooldowns(sec: float) -> void:
-	charge_cd = maxf(0.0, charge_cd - sec)
+	if charge_charges < get_max_charge_charges():
+		charge_cd = maxf(0.0, charge_cd - sec)
+		if charge_cd <= 0.0:
+			charge_charges += 1
+			charge_cd = GameData.CHARGE_CD if charge_charges < get_max_charge_charges() else 0.0
 	bladestorm_cd = maxf(0.0, bladestorm_cd - sec)
 	leap_cd = maxf(0.0, leap_cd - sec)
 	reflect_cd = maxf(0.0, reflect_cd - sec)
 
 func tick_timers(dt: float, in_combat: bool) -> void:
 	var cdr_mult := GameData.AVATAR_CDR_MULT if is_avatar_active() else 1.0
-	charge_cd = maxf(0.0, charge_cd - dt * cdr_mult)
+	var max_chg := get_max_charge_charges()
+	if charge_charges < max_chg:
+		charge_cd = maxf(0.0, charge_cd - dt * cdr_mult)
+		if charge_cd <= 0.0:
+			charge_charges += 1
+			charge_cd = GameData.CHARGE_CD if charge_charges < max_chg else 0.0
+	else:
+		charge_cd = 0.0
+
 	bladestorm_cd = maxf(0.0, bladestorm_cd - dt * cdr_mult)
 	leap_cd = maxf(0.0, leap_cd - dt * cdr_mult)
 	reflect_cd = maxf(0.0, reflect_cd - dt * cdr_mult)
 	victory_rush_icd = maxf(0.0, victory_rush_icd - dt)
+	leap_haste_timer = maxf(0.0, leap_haste_timer - dt)
 	swing_anim_timer = maxf(0.0, swing_anim_timer - dt)
 	hit_flash = maxf(0.0, hit_flash - dt)
 	execute_anim_timer = maxf(0.0, execute_anim_timer - dt)
@@ -305,7 +376,15 @@ func apply_damage(raw_amount: float) -> float:
 		var rage_gain := clampf(4.0 + (dmg / max_hp) * 45.0, 4.0, 10.0)
 		add_rage(rage_gain)
 	if hp <= 0.0:
-		state = State.DEAD
+		if GameData.get_talent_rank("last_stand") > 0 and not last_stand_used:
+			last_stand_used = true
+			last_stand_just_triggered = true
+			hp = max_hp * 0.35
+			shield_hp = max_hp * 0.25
+			shield_timer = 3.0
+			rage = GameData.MAX_RAGE
+		else:
+			state = State.DEAD
 	return dmg
 
 func heal(amount: float) -> float:

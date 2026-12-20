@@ -1,11 +1,12 @@
 extends Node
 
-## Warrior Rush 全局数值配置：三系专精、6 件传奇装备、15 个肉鸽心能词条与大秘境词缀
+## Warrior Rush 全局数值配置：三系专精、6 件传奇、12 节点战士天赋树、15 心能、5 大秘境词缀与局外持久化存档
+
+const SAVE_PATH := "user://warrior_rush_save_v1.json"
 
 const VIEWPORT_WIDTH := 540.0
 const VIEWPORT_HEIGHT := 960.0
 
-# 战斗场地边界（以当前房间中心为参考）
 const ARENA_HALF_WIDTH := 215.0
 const ROOM_LENGTH := 760.0
 
@@ -31,7 +32,7 @@ const AVATAR_SCALE := 1.3
 const AVATAR_HASTE_MULT := 1.4
 const AVATAR_CDR_MULT := 1.5
 
-# 技能基线参数（严格对应 docs/combat-design.md）
+# 技能基线参数
 const CHARGE_CD := 7.0
 const CHARGE_RAGE_GAIN := 25.0
 const CHARGE_INTERRUPT_BONUS_RAGE := 25.0
@@ -104,10 +105,9 @@ const SPECS := [
 	},
 ]
 
-# ======================== v0.3 6 件传奇特效装备（极简 2 格：武器 + 饰品） ========================
+# ======================== v0.3 6 件传奇特效装备 ========================
 
 const LEGENDARIES := [
-	# 武器槽（3 件）
 	{
 		"id": "thunderfury",
 		"slot": "weapon",
@@ -135,7 +135,6 @@ const LEGENDARIES := [
 		"starter": false,
 		"desc": "【大跳】落地与【致死重劈】额外劈出前方熔岩裂隙，持续灼烧并眩晕路径敌人 0.8 秒。",
 	},
-	# 饰品槽（3 件）
 	{
 		"id": "bulwark_azzinoth",
 		"slot": "trinket",
@@ -165,124 +164,234 @@ const LEGENDARIES := [
 	},
 ]
 
-# 三大流派配色
-const ARCHETYPE_META := {
-	"whirlwind": {
-		"label": "旋风割草流",
-		"color": Color(0.98, 0.72, 0.22),
-	},
-	"slam": {
-		"label": "裂地轰炸流",
-		"color": Color(0.95, 0.38, 0.22),
-	},
-	"execute": {
-		"label": "处决弹反流",
-		"color": Color(0.88, 0.22, 0.36),
-	},
+# ======================== v0.4 经典缩略版 12 节点战士天赋树 ========================
+
+const TALENT_TREES := {
+	"arms": {"label": "武器系", "color": Color(0.98, 0.72, 0.22)},
+	"fury": {"label": "狂暴系", "color": Color(0.96, 0.36, 0.22)},
+	"prot": {"label": "防护系", "color": Color(0.36, 0.80, 1.0)},
 }
 
-# 首批 15 个局内肉鸽“心能”词条
-const ANIMA_POWERS := [
-	# 流派 A：旋风割草流
+const TALENTS := [
+	# 武器系
 	{
-		"id": "flying_axes",
-		"name": "飞斧风暴",
-		"archetype": "whirlwind",
-		"desc": "大风车每 0.5 秒向随机敌人甩出 2 把穿透飞斧。",
+		"id": "war_ready",
+		"tree": "arms",
+		"name": "战意初燃",
+		"max_rank": 2,
+		"costs": [20, 35],
+		"desc": "开局自带 +25 / +50 初始怒气，进房直接起爆。",
 	},
 	{
-		"id": "vortex_pull",
-		"name": "引力漩涡",
-		"archetype": "whirlwind",
-		"desc": "大风车期间持续将外围小怪向自身拉扯聚拢。",
+		"id": "double_time",
+		"tree": "arms",
+		"name": "再度冲锋",
+		"max_rank": 1,
+		"costs": [45],
+		"desc": "【冲锋】获得 2 层充能，连续打断与跨图赶路神器！",
 	},
 	{
-		"id": "endless_spin",
-		"name": "无尽狂转",
-		"archetype": "whirlwind",
-		"desc": "大风车每击杀 1 名敌人，持续时间 +0.4 秒（上限 +2.4 秒）。",
+		"id": "sudden_death",
+		"tree": "arms",
+		"name": "猝死",
+		"max_rank": 2,
+		"costs": [35, 55],
+		"desc": "普攻命中时 8% / 16% 概率立刻触发一次无视血线的免费【斩杀】。",
 	},
 	{
-		"id": "flame_blades",
-		"name": "烈焰刀锋",
-		"archetype": "whirlwind",
-		"desc": "大风车过载释放时在脚下留下灼烧火环，持续 3 秒。",
+		"id": "mortal_mastery",
+		"tree": "arms",
+		"name": "致死专精",
+		"max_rank": 2,
+		"costs": [30, 50],
+		"desc": "基础攻击力 +10% / +20%，流血伤害额外强化。",
+	},
+	# 狂暴系
+	{
+		"id": "enraged_regen",
+		"tree": "fury",
+		"name": "狂怒回复",
+		"max_rank": 2,
+		"costs": [25, 40],
+		"desc": "乘胜追击回血提至 15% / 20%，触发冷却缩短 0.8s / 1.5s。",
 	},
 	{
-		"id": "finale_blast",
-		"name": "终结震爆",
-		"archetype": "whirlwind",
-		"desc": "大风车结束瞬间自动释放一次大范围顺劈冲击波。",
-	},
-	# 流派 B：裂地轰炸流
-	{
-		"id": "unstoppable",
-		"name": "势不可挡",
-		"archetype": "slam",
-		"desc": "大跳落地命中 3 名以上敌人时，立刻重置【冲锋】冷却。",
+		"id": "avatar_extend",
+		"tree": "fury",
+		"name": "天神延绵",
+		"max_rank": 2,
+		"costs": [35, 55],
+		"desc": "【天神下凡】持续 +1.5s / +3.0s，战意获取 +15% / +30%。",
 	},
 	{
-		"id": "searing_path",
-		"name": "灼热路径",
-		"archetype": "slam",
-		"desc": "冲锋经过的地面点燃熔岩线；大跳砸中会引爆全路径。",
+		"id": "whirlwind_fury",
+		"tree": "fury",
+		"name": "旋风狂怒",
+		"max_rank": 2,
+		"costs": [30, 50],
+		"desc": "【大风车】冷却缩短 1.2s / 2.4s，旋转期间移速 +15% / +30%。",
 	},
 	{
-		"id": "triple_quake",
-		"name": "三连余震",
-		"archetype": "slam",
-		"desc": "大跳落地后每 0.6 秒额外触发 2 次范围递增的地震波。",
+		"id": "bloodbath",
+		"tree": "fury",
+		"name": "浴血奋战",
+		"max_rank": 1,
+		"costs": [50],
+		"desc": "全技能与普攻暴击伤害倍率从 185% 提高至 215%。",
+	},
+	# 防护系
+	{
+		"id": "toughness",
+		"tree": "prot",
+		"name": "钢铁之躯",
+		"max_rank": 2,
+		"costs": [20, 35],
+		"desc": "最大生命值永久 +15% / +30%。",
 	},
 	{
-		"id": "titan_landing",
-		"name": "泰坦落地",
-		"archetype": "slam",
-		"desc": "大跳落地获得相当于最大生命值 20% 的护盾，持续 4 秒。",
+		"id": "bounding_stride",
+		"tree": "prot",
+		"name": "腾跃步伐",
+		"max_rank": 2,
+		"costs": [30, 50],
+		"desc": "【大跳】冷却缩短 1.5s / 3.0s，落地获得 2 秒 +35% 移速爆发。",
 	},
 	{
-		"id": "meteor_drop",
-		"name": "陨石天降",
-		"archetype": "slam",
-		"desc": "大跳起跳与落点距离越远伤害越高，最高 +120% 且必定暴击。",
-	},
-	# 流派 C：处决弹反流
-	{
-		"id": "reaper_threshold",
-		"name": "死神降临",
-		"archetype": "execute",
-		"desc": "【斩杀】触发血线从 20% 提高至 35%。",
+		"id": "spell_mastery",
+		"tree": "prot",
+		"name": "反射大师",
+		"max_rank": 2,
+		"costs": [30, 50],
+		"desc": "精准盾反窗口 +0.15s / +0.30s，精准弹反额外回血 8% / 16%。",
 	},
 	{
-		"id": "bloodlust_chain",
-		"name": "嗜血连斩",
-		"archetype": "execute",
-		"desc": "连环斩杀每连续击杀 1 次，下次斩杀伤害 +30%（最多 5 层）。",
-	},
-	{
-		"id": "turn_the_tables",
-		"name": "反客为主",
-		"archetype": "execute",
-		"desc": "精准【盾反】成功后的 3 秒内，下次【斩杀】无视血线直接释放。",
-	},
-	{
-		"id": "intimidating_shout",
-		"name": "破胆怒吼",
-		"archetype": "execute",
-		"desc": "【冲锋】成功打断读条时，向周围发射冲击波恐惧小怪 2 秒。",
-	},
-	{
-		"id": "revenge_bash",
-		"name": "复仇反击",
-		"archetype": "execute",
-		"desc": "【盾反】持续期间每次受近战攻击，自动回敬一次扇形盾猛。",
+		"id": "last_stand",
+		"tree": "prot",
+		"name": "破釜沉舟",
+		"max_rank": 1,
+		"costs": [60],
+		"desc": "每局 1 次免死：受致命伤锁血并立刻回复 35% 生命 + 3 秒护盾 + 满怒！",
 	},
 ]
 
-# 玩家局外已解锁传奇库存（开局默认解锁风剑 + 蛋盾徽记，方便即刻体验；其余 4 件打 Boss 掉落解锁）
+# ======================== v0.4 三大守关 Boss 轮换 ========================
+
+const BOSS_VARIANTS := [
+	{
+		"id": "iron_lord",
+		"name": "铁棘领主 · 莫格",
+		"subtitle": "全能统帅 · 暗影火球 / 震地 / 愈合 / 召兵",
+		"color": Color(0.74, 0.14, 0.22),
+	},
+	{
+		"id": "flame_weaver",
+		"name": "烈焰织法者 · 凯尔",
+		"subtitle": "弹幕大法师 · 三连炎爆 / 双陨石红圈 / 火焰新星",
+		"color": Color(0.95, 0.42, 0.12),
+	},
+	{
+		"id": "patchwerk",
+		"name": "血肉缝合怪 · 帕奇维克",
+		"subtitle": "重压巨兽 · 憎恨重劈 / 剧毒喷吐 / 钩锁 / 食尸鬼潮",
+		"color": Color(0.28, 0.68, 0.28),
+	},
+]
+
+const ARCHETYPE_META := {
+	"whirlwind": {"label": "旋风割草流", "color": Color(0.98, 0.72, 0.22)},
+	"slam": {"label": "裂地轰炸流", "color": Color(0.95, 0.38, 0.22)},
+	"execute": {"label": "处决弹反流", "color": Color(0.88, 0.22, 0.36)},
+}
+
+const ANIMA_POWERS := [
+	{"id": "flying_axes", "name": "飞斧风暴", "archetype": "whirlwind", "desc": "大风车每 0.5 秒向随机敌人甩出 2 把穿透飞斧。"},
+	{"id": "vortex_pull", "name": "引力漩涡", "archetype": "whirlwind", "desc": "大风车期间持续将外围小怪向自身拉扯聚拢。"},
+	{"id": "endless_spin", "name": "无尽狂转", "archetype": "whirlwind", "desc": "大风车每击杀 1 名敌人，持续时间 +0.4 秒（上限 +2.4 秒）。"},
+	{"id": "flame_blades", "name": "烈焰刀锋", "archetype": "whirlwind", "desc": "大风车过载释放时在脚下留下灼烧火环，持续 3 秒。"},
+	{"id": "finale_blast", "name": "终结震爆", "archetype": "whirlwind", "desc": "大风车结束瞬间自动释放一次大范围顺劈冲击波。"},
+	{"id": "unstoppable", "name": "势不可挡", "archetype": "slam", "desc": "大跳落地命中 3 名以上敌人时，立刻重置【冲锋】冷却。"},
+	{"id": "searing_path", "name": "灼热路径", "archetype": "slam", "desc": "冲锋经过的地面点燃熔岩线；大跳砸中会引爆全路径。"},
+	{"id": "triple_quake", "name": "三连余震", "archetype": "slam", "desc": "大跳落地后每 0.6 秒额外触发 2 次范围递增的地震波。"},
+	{"id": "titan_landing", "name": "泰坦落地", "archetype": "slam", "desc": "大跳落地获得相当于最大生命值 20% 的护盾，持续 4 秒。"},
+	{"id": "meteor_drop", "name": "陨石天降", "archetype": "slam", "desc": "大跳起跳与落点距离越远伤害越高，最高 +120% 且必定暴击。"},
+	{"id": "reaper_threshold", "name": "死神降临", "archetype": "execute", "desc": "【斩杀】触发血线从 20% 提高至 35%。"},
+	{"id": "bloodlust_chain", "name": "嗜血连斩", "archetype": "execute", "desc": "连环斩杀每连续击杀 1 次，下次斩杀伤害 +30%（最多 5 层）。"},
+	{"id": "turn_the_tables", "name": "反客为主", "archetype": "execute", "desc": "精准【盾反】成功后的 3 秒内，下次【斩杀】无视血线直接释放。"},
+	{"id": "intimidating_shout", "name": "破胆怒吼", "archetype": "execute", "desc": "【冲锋】成功打断读条时，向周围发射冲击波恐惧小怪 2 秒。"},
+	{"id": "revenge_bash", "name": "复仇反击", "archetype": "execute", "desc": "【盾反】持续期间每次受近战攻击，自动回敬一次扇形盾猛。"},
+]
+
+# ======================== 局外持久化状态 ========================
+
 var unlocked_legendaries: Array[String] = ["thunderfury", "bulwark_azzinoth"]
 var selected_spec_id: String = "arms"
 var equipped_weapon_id: String = "thunderfury"
 var equipped_trinket_id: String = "bulwark_azzinoth"
+var valor_points: int = 30 # 开局赠送 30 勇气点，方便立即可点第 1 个天赋体验！
+var highest_key_cleared: int = 0
+var best_times: Dictionary = {}
+var talent_ranks: Dictionary = {}
+
+func _ready() -> void:
+	load_progress()
+
+func get_talent_rank(talent_id: String) -> int:
+	return int(talent_ranks.get(talent_id, 0))
+
+func get_talent_next_cost(talent_id: String) -> int:
+	var t := get_talent_by_id(talent_id)
+	if t.is_empty():
+		return -1
+	var rank := get_talent_rank(talent_id)
+	var max_r: int = t["max_rank"]
+	if rank >= max_r:
+		return -1
+	var costs: Array = t["costs"]
+	return int(costs[rank])
+
+func can_upgrade_any_talent() -> bool:
+	for t in TALENTS:
+		var cost := get_talent_next_cost(t["id"])
+		if cost > 0 and valor_points >= cost:
+			return true
+	return false
+
+func try_upgrade_talent(talent_id: String) -> bool:
+	var cost := get_talent_next_cost(talent_id)
+	if cost <= 0 or valor_points < cost:
+		return false
+	valor_points -= cost
+	talent_ranks[talent_id] = get_talent_rank(talent_id) + 1
+	save_progress()
+	return true
+
+func refund_all_talents() -> int:
+	var refunded := 0
+	for t in TALENTS:
+		var tid: String = t["id"]
+		var rank := get_talent_rank(tid)
+		var costs: Array = t["costs"]
+		for r in range(rank):
+			if r < costs.size():
+				refunded += int(costs[r])
+	talent_ranks.clear()
+	valor_points += refunded
+	save_progress()
+	return refunded
+
+func record_run_result(victory: bool, key_lv: int, upgrade: int, room_reached: int, elapsed: float) -> int:
+	var earned := 0
+	if victory:
+		earned = 25 + key_lv * 18 + upgrade * 12
+		highest_key_cleared = maxi(highest_key_cleared, key_lv)
+		var k := str(key_lv)
+		if not best_times.has(k) or elapsed < float(best_times[k]):
+			best_times[k] = elapsed
+	else:
+		earned = maxi(8, room_reached * 10 + key_lv * 4)
+	valor_points += earned
+	save_progress()
+	return earned
 
 func unlock_random_locked_legendary() -> Dictionary:
 	var locked: Array[Dictionary] = []
@@ -294,7 +403,63 @@ func unlock_random_locked_legendary() -> Dictionary:
 	locked.shuffle()
 	var drop: Dictionary = locked[0]
 	unlocked_legendaries.append(drop["id"])
+	save_progress()
 	return drop
+
+func save_progress() -> void:
+	var payload := {
+		"unlocked_legendaries": unlocked_legendaries,
+		"selected_spec_id": selected_spec_id,
+		"equipped_weapon_id": equipped_weapon_id,
+		"equipped_trinket_id": equipped_trinket_id,
+		"valor_points": valor_points,
+		"highest_key_cleared": highest_key_cleared,
+		"best_times": best_times,
+		"talent_ranks": talent_ranks,
+	}
+	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(payload, "\t"))
+		f.close()
+
+func load_progress() -> void:
+	if not FileAccess.file_exists(SAVE_PATH):
+		return
+	var f := FileAccess.open(SAVE_PATH, FileAccess.READ)
+	if f == null:
+		return
+	var raw := f.get_as_text()
+	f.close()
+	var parsed: Variant = JSON.parse_string(raw)
+	if not (parsed is Dictionary):
+		return
+	var data: Dictionary = parsed
+	if data.has("unlocked_legendaries") and data["unlocked_legendaries"] is Array:
+		unlocked_legendaries.clear()
+		for id_val in data["unlocked_legendaries"]:
+			unlocked_legendaries.append(str(id_val))
+		for starter in ["thunderfury", "bulwark_azzinoth"]:
+			if not unlocked_legendaries.has(starter):
+				unlocked_legendaries.append(starter)
+	selected_spec_id = str(data.get("selected_spec_id", selected_spec_id))
+	equipped_weapon_id = str(data.get("equipped_weapon_id", equipped_weapon_id))
+	equipped_trinket_id = str(data.get("equipped_trinket_id", equipped_trinket_id))
+	valor_points = int(data.get("valor_points", valor_points))
+	highest_key_cleared = int(data.get("highest_key_cleared", highest_key_cleared))
+	if data.has("best_times") and data["best_times"] is Dictionary:
+		best_times = data["best_times"]
+	if data.has("talent_ranks") and data["talent_ranks"] is Dictionary:
+		talent_ranks = data["talent_ranks"]
+
+static func get_boss_variant_for_key(key_level: int) -> Dictionary:
+	var idx := (maxi(1, key_level) - 1) % BOSS_VARIANTS.size()
+	return BOSS_VARIANTS[idx]
+
+static func get_talent_by_id(talent_id: String) -> Dictionary:
+	for t in TALENTS:
+		if t["id"] == talent_id:
+			return t
+	return {}
 
 static func get_spec_by_id(spec_id: String) -> Dictionary:
 	for s in SPECS:
@@ -323,7 +488,7 @@ static func get_affix_for_key(key_level: int) -> Dictionary:
 			"desc": "标准大秘境强度，熟悉战士循环。",
 			"color": Color(0.75, 0.80, 0.88),
 		}
-	var cycle := (key_level - 2) % 3
+	var cycle := (key_level - 2) % 5
 	match cycle:
 		0:
 			return {
@@ -338,6 +503,20 @@ static func get_affix_for_key(key_level: int) -> Dictionary:
 				"name": "血池",
 				"desc": "非 Boss 敌人死亡留下腐蚀血池，考验大跳带位。",
 				"color": Color(0.88, 0.22, 0.30),
+			}
+		2:
+			return {
+				"id": "volcanic",
+				"name": "火山",
+				"desc": "战斗中周期性在战士脚下生成火山红圈，逼迫走位或大跳。",
+				"color": Color(1.0, 0.45, 0.14),
+			}
+		3:
+			return {
+				"id": "bolstering",
+				"name": "激励",
+				"desc": "非 Boss 敌人阵亡会强化周围友军伤害与体型，推荐均匀群攻收割。",
+				"color": Color(0.96, 0.62, 0.20),
 			}
 		_:
 			return {

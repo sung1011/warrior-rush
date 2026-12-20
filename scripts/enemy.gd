@@ -1,7 +1,7 @@
 class_name EnemyEntity
 extends RefCounted
 
-## 4 种核心怪物原型：杂兵、黄色读条法师、红圈砸地精英、组合机制守关 Boss
+## 4 种核心怪物原型 + 3 大轮换守关 Boss(铁棘领主 / 烈焰织法者 / 血肉缝合怪) + 激励层数
 
 enum Archetype {
 	MELEE,
@@ -14,6 +14,7 @@ static var _next_id: int = 1
 
 var id: int
 var archetype: Archetype
+var boss_variant: String = "iron_lord"
 var display_name: String
 var pos: Vector2
 var vel: Vector2 = Vector2.ZERO
@@ -28,7 +29,7 @@ var attack_range: float = 52.0
 var attack_cd: float = 1.25
 var attack_timer: float = 0.6
 
-# 异常状态
+# 异常与增益状态
 var stun_timer: float = 0.0
 var root_timer: float = 0.0
 var fear_timer: float = 0.0
@@ -38,9 +39,8 @@ var bleed_timer: float = 0.0
 var bleed_dps: float = 0.0
 var bleed_acc: float = 0.0
 var hit_flash: float = 0.0
-
-func get_effective_speed() -> float:
-	return move_speed * (0.70 if slow_timer > 0.0 else 1.0)
+var bolster_stacks: int = 0
+var boss_haste_timer: float = 0.0
 
 # 黄色可打断施法条
 var is_casting: bool = false
@@ -51,7 +51,7 @@ var cast_duration: float = 1.8
 var cast_elapsed: float = 0.0
 var special_cd: float = 2.6
 
-# 地面红圈预警（精英 / Boss）
+# 地面红圈预警
 var is_telegraphing: bool = false
 var telegraph_pos: Vector2 = Vector2.ZERO
 var telegraph_radius: float = 95.0
@@ -59,9 +59,7 @@ var telegraph_duration: float = 1.35
 var telegraph_elapsed: float = 0.0
 var telegraph_dmg_mult: float = 2.4
 
-# Boss 技能轮转索引
 var boss_pattern_index: int = 0
-var boss_summoned_once: bool = false
 
 static func create(p_type: Archetype, p_pos: Vector2, key_level: int, tyrannical: bool = false) -> EnemyEntity:
 	var e := EnemyEntity.new()
@@ -70,7 +68,6 @@ static func create(p_type: Archetype, p_pos: Vector2, key_level: int, tyrannical
 	e.archetype = p_type
 	e.pos = p_pos
 
-	# 大秘境层数缩放（M+1 = 1.0x，每层温和增长）
 	var hp_scale := 1.0 + float(maxi(0, key_level - 1)) * 0.22
 	var dmg_scale := 1.0 + float(maxi(0, key_level - 1)) * 0.14
 
@@ -103,19 +100,57 @@ static func create(p_type: Archetype, p_pos: Vector2, key_level: int, tyrannical
 			e.attack_cd = 1.55
 			e.special_cd = 2.6
 		Archetype.BOSS:
-			e.display_name = "铁棘领主 · 莫格"
-			e.radius = 34.0
+			var variant := GameData.get_boss_variant_for_key(key_level)
+			e.boss_variant = str(variant["id"])
+			e.display_name = str(variant["name"])
 			var boss_hp_mult := 1.30 if tyrannical else 1.0
 			var boss_dmg_mult := 1.20 if tyrannical else 1.0
-			e.max_hp = 2350.0 * hp_scale * boss_hp_mult
-			e.atk = 82.0 * dmg_scale * boss_dmg_mult
-			e.move_speed = 102.0
-			e.attack_range = 72.0
-			e.attack_cd = 1.45
-			e.special_cd = 2.2
+			match e.boss_variant:
+				"flame_weaver":
+					e.radius = 30.0
+					e.max_hp = 2150.0 * hp_scale * boss_hp_mult
+					e.atk = 86.0 * dmg_scale * boss_dmg_mult
+					e.move_speed = 112.0
+					e.attack_range = 175.0
+					e.attack_cd = 1.6
+					e.special_cd = 1.8
+				"patchwerk":
+					e.radius = 38.0
+					e.max_hp = 2700.0 * hp_scale * boss_hp_mult
+					e.atk = 92.0 * dmg_scale * boss_dmg_mult
+					e.move_speed = 94.0
+					e.attack_range = 76.0
+					e.attack_cd = 1.4
+					e.special_cd = 2.1
+				_:
+					e.radius = 34.0
+					e.max_hp = 2350.0 * hp_scale * boss_hp_mult
+					e.atk = 82.0 * dmg_scale * boss_dmg_mult
+					e.move_speed = 102.0
+					e.attack_range = 72.0
+					e.attack_cd = 1.45
+					e.special_cd = 2.2
 
 	e.hp = e.max_hp
 	return e
+
+func get_effective_speed() -> float:
+	var spd := move_speed
+	if slow_timer > 0.0:
+		spd *= 0.70
+	if boss_haste_timer > 0.0:
+		spd *= 1.35
+	return spd
+
+func apply_bolster() -> void:
+	if bolster_stacks >= 5 or archetype == Archetype.BOSS:
+		return
+	bolster_stacks += 1
+	var extra_hp := max_hp * 0.12
+	max_hp += extra_hp
+	hp = minf(max_hp, hp + extra_hp)
+	atk *= 1.14
+	radius = minf(radius + 2.0, 32.0)
 
 func is_alive() -> bool:
 	return hp > 0.0
@@ -175,5 +210,11 @@ func get_body_color() -> Color:
 		Archetype.ELITE:
 			return Color(0.84, 0.36, 0.22)
 		Archetype.BOSS:
-			return Color(0.72, 0.14, 0.22)
+			match boss_variant:
+				"flame_weaver":
+					return Color(0.92, 0.38, 0.12)
+				"patchwerk":
+					return Color(0.26, 0.62, 0.26)
+				_:
+					return Color(0.72, 0.14, 0.22)
 	return Color.WHITE

@@ -1,13 +1,14 @@
 class_name HazardEntity
 extends RefCounted
 
-## 地面持续/延迟效果：灼热路径（冲锋熔岩线）、烈焰刀锋火环、大秘境血池、三连余震
+## 地面持续/延迟效果：灼热路径、烈焰火环、血池、三连余震、火山喷发、Boss 陨石预警
 
 enum Kind {
-	LAVA_LINE,       # 灼热路径：可被大跳引爆
+	LAVA_LINE,       # 灼热路径/裂地锤裂隙：可被大跳引爆
 	FIRE_RING,       # 烈焰刀锋：大风车过载火环
-	BLOOD_POOL,      # 大秘境词缀：怪死留腐蚀血池（伤玩家）
-	DELAYED_QUAKE,   # 三连余震：延迟地震波
+	BLOOD_POOL,      # 大秘境词缀/缝合怪：腐蚀毒池（伤玩家）
+	DELAYED_QUAKE,   # 三连余震：延迟地震波（伤敌人）
+	VOLCANO_PLUME,   # 火山词缀 / 烈焰织法者陨石红圈（延时爆炸伤玩家）
 }
 
 var kind: Kind
@@ -58,6 +59,16 @@ static func make_blood_pool(p_pos: Vector2, p_dmg: float) -> HazardEntity:
 static func make_delayed_quake(p_pos: Vector2, p_radius: float, p_delay: float, p_dmg: float) -> HazardEntity:
 	var h := HazardEntity.new()
 	h.kind = Kind.DELAYED_QUAKE
+	h.pos = p_pos
+	h.radius = p_radius
+	h.life = p_delay
+	h.max_life = p_delay
+	h.damage = p_dmg
+	return h
+
+static func make_volcano_plume(p_pos: Vector2, p_radius: float, p_delay: float, p_dmg: float) -> HazardEntity:
+	var h := HazardEntity.new()
+	h.kind = Kind.VOLCANO_PLUME
 	h.pos = p_pos
 	h.radius = p_radius
 	h.life = p_delay
