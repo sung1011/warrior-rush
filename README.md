@@ -1,16 +1,16 @@
 # Warrior Rush
 
-移动端（竖屏单手）魔兽风战士动作肉鸽单机 MVP —— **Godot 4.3+** 完整可玩白盒原型。
+移动端（竖屏单手）魔兽风战士动作肉鸽单机 MVP —— **Godot 4.8+** 完整可玩白盒原型。
 
 以《不休骑士（Nonstop Knight）》的**自动推进 + 竖屏单手极简操作**为骨架，注入《魔兽世界》战士的**怒气循环、冲锋打断、拖拽慢动作大跳、过载大风车、精准盾反与连环斩杀**博弈体验，搭配 3 分钟一局的微缩大秘境与 15 个肉鸽心能词条。
 
 ## 在线试玩（手机竖屏 / 桌面浏览器直接玩）
 
-* **在线地址**：https://sung1011.github.io/warrior-rush/ （每次推送 `main` 由 GitHub Actions 自动构建 Godot 4.3 单线程 Web 版并部署）
+* **在线地址**：https://sung1011.github.io/warrior-rush/ （每次推送 `main` 由 GitHub Actions 自动构建 Godot 4.8 单线程 Web 版并部署）
 
-## 快速开始（Godot 4.3+ 本地运行）
+## 快速开始（Godot 4.8+ 本地运行）
 
-1. 使用 **Godot 4.3 或更高版本**（支持 GL Compatibility 渲染器）打开本仓库根目录的 [`project.godot`](project.godot)。
+1. 使用 **Godot 4.8 或更高版本**（支持 GL Compatibility 渲染器）打开本仓库根目录的 [`project.godot`](project.godot)。
 2. 直接按 `F5` 运行（默认以 `450×800` 竖屏窗口启动，已开启鼠标模拟触控 `emulate_touch_from_mouse`）。
 3. 已内嵌轻量级 Noto Sans CJK SC 中文字体子集，程序化生成所有 2.5D 战甲、刀光粒子、飘字与打击音效，开箱即玩。
 
@@ -29,7 +29,7 @@
 
 ```text
 warrior-rush/
-├── project.godot              # Godot 4.3 9:16 竖屏工程配置
+├── project.godot              # Godot 4.8 9:16 竖屏工程配置
 ├── scenes/
 │   └── main.tscn              # 主场景（CombatArena + CombatHud）
 ├── scripts/
@@ -52,7 +52,7 @@ warrior-rush/
 ## 里程碑进度
 
 - [x] 核心战斗与技能循环设计案定稿（[`docs/combat-design.md`](docs/combat-design.md)）
-- [x] Godot 4.3 竖屏单手工程骨架与程序化音效/渲染管线
+- [x] Godot 4.8 竖屏单手工程骨架与程序化音效/渲染管线
 - [x] Step 1：自动推图 + 三连平砍 + 怒气/战意双资源与魔兽风格飘字
 - [x] Step 2：4+1 战士核心技能（冲锋打断、过载大风车、点按/拖拽慢动作大跳、0.5s 精准盾反、动态连环斩杀）
 - [x] Step 3：4 种基础怪物原型 + 多机制守关 Boss

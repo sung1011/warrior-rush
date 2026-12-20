@@ -1,4 +1,4 @@
-name: Build & Deploy Godot Web to GitHub Pages
+name: Build & Deploy Godot 4.8 Web to GitHub Pages
 
 on:
   push:
@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  GODOT_VERSION: "4.3"
+  GODOT_VERSION: "4.8"
   GODOT_STATUS: "stable"
 
 jobs:
@@ -25,34 +25,34 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Cache Godot 4.3 engine and Web export templates
+      - name: Cache Godot 4.8 engine and Web export templates
         id: cache-godot
         uses: actions/cache@v4
         with:
           path: |
             /tmp/godot-cache
-            ~/.local/share/godot/export_templates/4.3.stable
-          key: godot-4.3-stable-web-v1
+            ~/.local/share/godot/export_templates/4.8.stable
+          key: godot-4.8-stable-web-v1
 
-      - name: Install Godot 4.3 and Web export templates
+      - name: Install Godot 4.8 and Web export templates
         if: steps.cache-godot.outputs.cache-hit != 'true'
         run: |
-          mkdir -p /tmp/godot-cache ~/.local/share/godot/export_templates/4.3.stable
-          curl -fSL "https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip" -o /tmp/godot.zip
+          mkdir -p /tmp/godot-cache ~/.local/share/godot/export_templates/4.8.stable
+          curl -fSL "https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip" -o /tmp/godot.zip
           unzip -o /tmp/godot.zip -d /tmp/godot-cache
-          chmod +x /tmp/godot-cache/Godot_v4.3-stable_linux.x86_64
-          curl -fSL "https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz" -o /tmp/templates.tpz
-          unzip -o -j /tmp/templates.tpz 'templates/web_*' -d ~/.local/share/godot/export_templates/4.3.stable
+          chmod +x /tmp/godot-cache/Godot_v4.8-stable_linux.x86_64
+          curl -fSL "https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_export_templates.tpz" -o /tmp/templates.tpz
+          unzip -o -j /tmp/templates.tpz 'templates/web_*' -d ~/.local/share/godot/export_templates/4.8.stable
           rm -f /tmp/godot.zip /tmp/templates.tpz
 
       - name: Import Godot project resources
         run: |
-          /tmp/godot-cache/Godot_v4.3-stable_linux.x86_64 --headless --import --path .
+          /tmp/godot-cache/Godot_v4.8-stable_linux.x86_64 --headless --import --path .
 
-      - name: Export Godot Web (Single-Threaded) release
+      - name: Export Godot 4.8 Web (Single-Threaded) release
         run: |
           mkdir -p build/web
-          /tmp/godot-cache/Godot_v4.3-stable_linux.x86_64 --headless --export-release "Web" build/web/index.html
+          /tmp/godot-cache/Godot_v4.8-stable_linux.x86_64 --headless --export-release "Web" build/web/index.html
           touch build/web/.nojekyll
           ls -lh build/web
           test -s build/web/index.html
