@@ -1,0 +1,79 @@
+name: Build & Deploy Godot Web to GitHub Pages
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: true
+
+env:
+  GODOT_VERSION: "4.3"
+  GODOT_STATUS: "stable"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Cache Godot 4.3 engine and Web export templates
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: |
+            /tmp/godot-cache
+            ~/.local/share/godot/export_templates/4.3.stable
+          key: godot-4.3-stable-web-v1
+
+      - name: Install Godot 4.3 and Web export templates
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p /tmp/godot-cache ~/.local/share/godot/export_templates/4.3.stable
+          curl -fSL "https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip" -o /tmp/godot.zip
+          unzip -o /tmp/godot.zip -d /tmp/godot-cache
+          chmod +x /tmp/godot-cache/Godot_v4.3-stable_linux.x86_64
+          curl -fSL "https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz" -o /tmp/templates.tpz
+          unzip -o -j /tmp/templates.tpz 'templates/web_*' -d ~/.local/share/godot/export_templates/4.3.stable
+          rm -f /tmp/godot.zip /tmp/templates.tpz
+
+      - name: Import Godot project resources
+        run: |
+          /tmp/godot-cache/Godot_v4.3-stable_linux.x86_64 --headless --import --path .
+
+      - name: Export Godot Web (Single-Threaded) release
+        run: |
+          mkdir -p build/web
+          /tmp/godot-cache/Godot_v4.3-stable_linux.x86_64 --headless --export-release "Web" build/web/index.html
+          touch build/web/.nojekyll
+          ls -lh build/web
+          test -s build/web/index.html
+          test -s build/web/index.pck
+          test -s build/web/index.wasm
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

@@ -390,6 +390,12 @@ func _finish_leap_pointer() -> void:
 	if arena != null:
 		arena.commit_leap(was_drag)
 
+func _input(event: InputEvent) -> void:
+	if _leap_pointer_down and event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_LEFT and not mb.pressed:
+			_finish_leap_pointer()
+
 # ======================== 弹窗展示 ========================
 
 func show_anima_choices(options: Array) -> void:

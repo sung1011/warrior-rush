@@ -9,6 +9,7 @@
 
 # Exported builds
 export/
+build/
 builds/
 *.apk
 *.aab

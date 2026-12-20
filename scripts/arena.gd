@@ -55,7 +55,10 @@ var _torch_phase: float = 0.0
 var _default_font: Font = null
 
 func _ready() -> void:
-	_default_font = ThemeDB.fallback_font
+	if ResourceLoader.exists("res://assets/fonts/ui_font.otf"):
+		_default_font = load("res://assets/fonts/ui_font.otf") as Font
+	if _default_font == null:
+		_default_font = ThemeDB.fallback_font
 	start_new_run(1)
 
 func start_new_run(p_key_level: int) -> void:
