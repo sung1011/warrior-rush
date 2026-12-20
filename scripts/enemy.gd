@@ -32,11 +32,15 @@ var attack_timer: float = 0.6
 var stun_timer: float = 0.0
 var root_timer: float = 0.0
 var fear_timer: float = 0.0
+var slow_timer: float = 0.0
 var sunder_timer: float = 0.0
 var bleed_timer: float = 0.0
 var bleed_dps: float = 0.0
 var bleed_acc: float = 0.0
 var hit_flash: float = 0.0
+
+func get_effective_speed() -> float:
+	return move_speed * (0.70 if slow_timer > 0.0 else 1.0)
 
 # 黄色可打断施法条
 var is_casting: bool = false

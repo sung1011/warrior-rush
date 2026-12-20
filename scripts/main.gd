@@ -10,6 +10,7 @@ func _ready() -> void:
 	arena.anima_choice_requested.connect(hud.show_anima_choices)
 	arena.run_victory.connect(hud.show_victory)
 	arena.run_defeat.connect(hud.show_defeat)
+	arena.tip_triggered.connect(hud.show_tip)
 	hud.anima_picked.connect(arena.apply_selected_anima)
 	hud.restart_requested.connect(_on_restart_requested)
 
@@ -32,5 +33,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			arena.try_reflect()
 		KEY_SPACE:
 			arena.try_execute()
+		KEY_TAB:
+			if arena.phase == CombatArena.RunPhase.ARMORY:
+				hud._close_armory()
+			else:
+				hud.open_armory(false)
 		KEY_F5:
 			_on_restart_requested(arena.key_level)

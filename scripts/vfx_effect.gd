@@ -1,16 +1,16 @@
 class_name VfxItem
 extends RefCounted
 
-## 程序化 2.5D 战斗特效（刀光扇形、冲击波、残影、斩杀血痕、火星粒子）
+## 程序化 2.5D 战斗特效（刀光扇形、冲击波、残影、斩杀血痕、连锁闪电、火星粒子、落地裂纹）
 
 enum Kind {
 	SLASH_ARC,
 	SHOCKWAVE,
 	AFTERIMAGE,
 	EXECUTE_SLASH,
+	LIGHTNING_ARC,
 	SPARK,
 	CRATER,
-	SHOUT_WAVE,
 }
 
 var kind: Kind
@@ -70,6 +70,17 @@ static func make_execute_slash(p_from: Vector2, p_to: Vector2, p_color: Color = 
 	v.life = 0.28
 	v.max_life = 0.28
 	v.line_width = 10.0
+	return v
+
+static func make_lightning(p_from: Vector2, p_to: Vector2, p_color: Color = Color(0.42, 0.92, 1.0)) -> VfxItem:
+	var v := VfxItem.new()
+	v.kind = Kind.LIGHTNING_ARC
+	v.pos = p_from
+	v.end_pos = p_to
+	v.color = p_color
+	v.life = 0.22
+	v.max_life = 0.22
+	v.line_width = 4.5
 	return v
 
 static func make_spark(p_pos: Vector2, p_vel: Vector2, p_color: Color, p_radius: float = 4.0, p_life: float = 0.32) -> VfxItem:

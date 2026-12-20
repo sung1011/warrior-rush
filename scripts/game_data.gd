@@ -1,6 +1,6 @@
 extends Node
 
-## Warrior Rush 全局数值配置、15 个肉鸽心能词条与大秘境词缀定义
+## Warrior Rush 全局数值配置：三系专精、6 件传奇装备、15 个肉鸽心能词条与大秘境词缀
 
 const VIEWPORT_WIDTH := 540.0
 const VIEWPORT_HEIGHT := 960.0
@@ -76,6 +76,94 @@ const EXECUTE_RANGE := 340.0
 
 const VICTORY_RUSH_HEAL_PCT := 0.10
 const VICTORY_RUSH_ICD := 3.0
+const INPUT_BUFFER_WINDOW := 0.18
+
+# ======================== v0.3 三系战士专精 ========================
+
+const SPECS := [
+	{
+		"id": "arms",
+		"name": "武器战",
+		"weapon_tag": "双手巨剑",
+		"color": Color(0.98, 0.72, 0.22),
+		"summary": "攻击 +15% · 重劈与斩杀 +25% · 巨型大风车 (+15% 范围)",
+	},
+	{
+		"id": "fury",
+		"name": "狂暴战",
+		"weapon_tag": "泰坦双持",
+		"color": Color(0.96, 0.34, 0.22),
+		"summary": "攻速 +45% · 普攻 9% 吸血 · 怒气获取 +20% · 残血狂暴加速",
+	},
+	{
+		"id": "prot",
+		"name": "防战",
+		"weapon_tag": "泰坦剑盾",
+		"color": Color(0.36, 0.78, 1.0),
+		"summary": "生命 +25% · 常驻 18% 格挡减伤 · 盾反 CD 5.5s · 冲锋震荡聚怪",
+	},
+]
+
+# ======================== v0.3 6 件传奇特效装备（极简 2 格：武器 + 饰品） ========================
+
+const LEGENDARIES := [
+	# 武器槽（3 件）
+	{
+		"id": "thunderfury",
+		"slot": "weapon",
+		"name": "逐风者的祝福之剑",
+		"short_name": "风剑",
+		"color": Color(0.38, 0.88, 1.0),
+		"starter": true,
+		"desc": "普攻与大风车有 35% 概率触发【连锁闪电】，弹射 3 名敌人造成 95% 电击伤害并减速。",
+	},
+	{
+		"id": "shadowmourne",
+		"slot": "weapon",
+		"name": "影之哀伤",
+		"short_name": "橙斧",
+		"color": Color(0.78, 0.36, 1.0),
+		"starter": false,
+		"desc": "每次暴击或击杀叠 1 层灵魂碎片，满 10 层自动引爆【暗影风暴】(280% 范围伤害 + 回 12% 血)。",
+	},
+	{
+		"id": "earthshaker",
+		"slot": "weapon",
+		"name": "裂地者战锤",
+		"short_name": "裂地锤",
+		"color": Color(1.0, 0.52, 0.18),
+		"starter": false,
+		"desc": "【大跳】落地与【致死重劈】额外劈出前方熔岩裂隙，持续灼烧并眩晕路径敌人 0.8 秒。",
+	},
+	# 饰品槽（3 件）
+	{
+		"id": "bulwark_azzinoth",
+		"slot": "trinket",
+		"name": "埃辛诺斯壁垒徽记",
+		"short_name": "蛋盾徽记",
+		"color": Color(0.35, 0.94, 0.62),
+		"starter": true,
+		"desc": "【盾反】成功立刻回复 14% 最大生命，并将附近敌人拉近嘲讽且附加破甲。",
+	},
+	{
+		"id": "deathbringers_will",
+		"slot": "trinket",
+		"name": "死神的意志",
+		"short_name": "意志饰品",
+		"color": Color(1.0, 0.78, 0.24),
+		"starter": false,
+		"desc": "战意获取 +30%；【天神下凡】持续时间 +3 秒，且期间每秒向周围发射一道剑气斩。",
+	},
+	{
+		"id": "grim_toll",
+		"slot": "trinket",
+		"name": "死亡之钟",
+		"short_name": "死亡之钟",
+		"color": Color(1.0, 0.28, 0.38),
+		"starter": false,
+		"desc": "暴击率 +12%；每次【斩杀】击杀敌人时，所有技能剩余冷却立刻缩短 2.0 秒。",
+	},
+]
 
 # 三大流派配色
 const ARCHETYPE_META := {
@@ -190,7 +278,43 @@ const ANIMA_POWERS := [
 	},
 ]
 
-# 大秘境词缀（每 5 层或轮换生效；M+1 常规，方便先练手感）
+# 玩家局外已解锁传奇库存（开局默认解锁风剑 + 蛋盾徽记，方便即刻体验；其余 4 件打 Boss 掉落解锁）
+var unlocked_legendaries: Array[String] = ["thunderfury", "bulwark_azzinoth"]
+var selected_spec_id: String = "arms"
+var equipped_weapon_id: String = "thunderfury"
+var equipped_trinket_id: String = "bulwark_azzinoth"
+
+func unlock_random_locked_legendary() -> Dictionary:
+	var locked: Array[Dictionary] = []
+	for item in LEGENDARIES:
+		if not unlocked_legendaries.has(item["id"]):
+			locked.append(item)
+	if locked.is_empty():
+		return {}
+	locked.shuffle()
+	var drop: Dictionary = locked[0]
+	unlocked_legendaries.append(drop["id"])
+	return drop
+
+static func get_spec_by_id(spec_id: String) -> Dictionary:
+	for s in SPECS:
+		if s["id"] == spec_id:
+			return s
+	return SPECS[0]
+
+static func get_legendary_by_id(leg_id: String) -> Dictionary:
+	for item in LEGENDARIES:
+		if item["id"] == leg_id:
+			return item
+	return {}
+
+static func get_legendaries_by_slot(slot_name: String) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for item in LEGENDARIES:
+		if item["slot"] == slot_name:
+			out.append(item)
+	return out
+
 static func get_affix_for_key(key_level: int) -> Dictionary:
 	if key_level <= 1:
 		return {

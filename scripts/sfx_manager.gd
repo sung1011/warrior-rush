@@ -44,6 +44,9 @@ func _build_all_sfx() -> void:
 	_streams["hurt"] = _make_sweep(0.11, 180.0, 75.0, 0.40, 0.35)
 	_streams["anima"] = _make_chord(0.30, [440.0, 554.3, 659.2], 0.42)
 	_streams["break"] = _make_impact(0.14, 240.0, 90.0, 0.48)
+	_streams["lightning"] = _make_sweep(0.14, 1480.0, 420.0, 0.42, 0.55)
+	_streams["shadow_burst"] = _make_impact(0.38, 120.0, 32.0, 0.82)
+	_streams["legendary_drop"] = _make_chord(0.55, [293.6, 369.9, 440.0, 587.3], 0.58)
 
 func _pack_wav(samples: PackedFloat32Array) -> AudioStreamWAV:
 	var bytes := PackedByteArray()
