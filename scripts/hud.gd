@@ -1084,7 +1084,7 @@ func _get_legendary_icon(lid: String, slot_name: String) -> Texture2D:
 			return ArtAssets.spr_shield_prot
 		"deathbringers_will":
 			return ArtAssets.icon_bladestorm
-		"death_bell":
+		"grim_toll":
 			return ArtAssets.icon_execute
 	return ArtAssets.spr_shield_prot
 
