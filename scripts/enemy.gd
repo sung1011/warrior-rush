@@ -42,6 +42,13 @@ var hit_flash: float = 0.0
 var bolster_stacks: int = 0
 var boss_haste_timer: float = 0.0
 
+# v0.6 打击感运动学（阻尼击退、受击挤压、顿帧微震、平滑朝向）
+var knockback_vel: Vector2 = Vector2.ZERO
+var visual_scale: Vector2 = Vector2.ONE
+var visual_facing: float = PI * 0.5
+var hit_jitter: float = 0.0
+var attack_windup: float = 0.0
+
 # 黄色可打断施法条
 var is_casting: bool = false
 var cast_interruptible: bool = true
@@ -168,8 +175,27 @@ func apply_damage(raw_amount: float) -> float:
 	if sunder_timer > 0.0:
 		final_dmg *= (1.0 + GameData.CHARGE_SUNDER_BONUS)
 	hp = maxf(0.0, hp - final_dmg)
-	hit_flash = 0.13
+	hit_flash = 0.14
+	hit_jitter = 0.16
+	visual_scale = Vector2(1.24, 0.76)
 	return final_dmg
+
+func apply_knockback(impulse: Vector2) -> void:
+	var mult := 0.22 if archetype == Archetype.BOSS else (0.55 if archetype == Archetype.ELITE else 1.0)
+	knockback_vel += impulse * mult
+
+func tick_visuals(dt: float, room_center_y: float) -> void:
+	visual_scale = visual_scale.lerp(Vector2.ONE, clampf(dt * 12.0, 0.0, 1.0))
+	visual_facing = lerp_angle(visual_facing, facing_angle, clampf(dt * 14.0, 0.0, 1.0))
+	hit_jitter = maxf(0.0, hit_jitter - dt)
+	attack_windup = maxf(0.0, attack_windup - dt)
+	if knockback_vel.length_squared() > 9.0:
+		pos += knockback_vel * dt
+		knockback_vel *= exp(-11.0 * dt)
+		pos.x = clampf(pos.x, -GameData.ARENA_HALF_WIDTH + radius, GameData.ARENA_HALF_WIDTH - radius)
+		pos.y = clampf(pos.y, room_center_y - GameData.ROOM_LENGTH * 0.45, room_center_y + GameData.ROOM_LENGTH * 0.45)
+	else:
+		knockback_vel = Vector2.ZERO
 
 func apply_bleed(dps: float, duration: float) -> void:
 	bleed_dps = maxf(bleed_dps, dps)

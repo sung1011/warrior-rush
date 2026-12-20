@@ -31,13 +31,34 @@ var projectiles: Array[ProjectileEntity] = []
 var hazards: Array[HazardEntity] = []
 var destructibles: Array[DestructibleEntity] = []
 var vfx_items: Array[VfxItem] = []
+var decals: Array[VfxItem] = []
 var floating_texts: Array[FloatingTextItem] = []
+
+const MAX_DECALS := 48
+
+# 分层渲染节点（地板 -> 贴花 -> 实体 -> Additive 辉光特效 -> 描边飘字）
+var _floor_layer: ArenaRenderLayer
+var _decal_layer: ArenaRenderLayer
+var _entity_layer: ArenaRenderLayer
+var _vfx_add_layer: ArenaRenderLayer
+var _text_layer: ArenaRenderLayer
+
+# 后处理着色器材质引用
+var _vignette_mat: ShaderMaterial = null
+var _power_aura_mat: ShaderMaterial = null
+var _aura_overload: float = 0.0
+var _aura_execute: float = 0.0
+var _aura_reflect: float = 0.0
+var _aura_avatar: float = 0.0
 
 # 镜头 & 手感控制
 var cam_pos: Vector2 = Vector2.ZERO
+var cam_punch: Vector2 = Vector2.ZERO
 var cam_zoom: float = 1.0
 var target_cam_zoom: float = 1.0
+var zoom_punch: float = 0.0
 var shake_intensity: float = 0.0
+var _frame_shake: Vector2 = Vector2.ZERO
 var hitstop_timer: float = 0.0
 var screen_flash_alpha: float = 0.0
 var screen_flash_color: Color = Color.WHITE
@@ -76,11 +97,74 @@ var _torch_phase: float = 0.0
 var _default_font: Font = null
 
 func _ready() -> void:
+	ArtAssets.ensure_loaded()
 	if ResourceLoader.exists("res://assets/fonts/ui_font.otf"):
 		_default_font = load("res://assets/fonts/ui_font.otf") as Font
 	if _default_font == null:
 		_default_font = ThemeDB.fallback_font
+	_setup_render_layers()
+	_setup_post_process_layer()
 	start_new_run(1)
+
+func _setup_render_layers() -> void:
+	_floor_layer = ArenaRenderLayer.new()
+	_floor_layer.name = "FloorLayer"
+	_floor_layer.z_index = 0
+	_floor_layer.draw_callback = _draw_floor_layer
+	add_child(_floor_layer)
+
+	_decal_layer = ArenaRenderLayer.new()
+	_decal_layer.name = "DecalLayer"
+	_decal_layer.z_index = 1
+	_decal_layer.draw_callback = _draw_decal_layer
+	add_child(_decal_layer)
+
+	_entity_layer = ArenaRenderLayer.new()
+	_entity_layer.name = "EntityLayer"
+	_entity_layer.z_index = 2
+	_entity_layer.draw_callback = _draw_entity_layer
+	add_child(_entity_layer)
+
+	_vfx_add_layer = ArenaRenderLayer.new()
+	_vfx_add_layer.name = "VfxAdditiveLayer"
+	_vfx_add_layer.z_index = 3
+	_vfx_add_layer.material = ArtAssets.get_additive_material()
+	_vfx_add_layer.draw_callback = _draw_vfx_additive_layer
+	add_child(_vfx_add_layer)
+
+	_text_layer = ArenaRenderLayer.new()
+	_text_layer.name = "WorldTextLayer"
+	_text_layer.z_index = 4
+	_text_layer.draw_callback = _draw_world_text_layer
+	add_child(_text_layer)
+
+func _setup_post_process_layer() -> void:
+	var post_layer := get_node_or_null("../PostProcessLayer") as CanvasLayer
+	if post_layer == null:
+		return
+	var vig_rect := ColorRect.new()
+	vig_rect.name = "VignetteRect"
+	vig_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	vig_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_vignette_mat = ArtAssets.make_vignette_material()
+	vig_rect.material = _vignette_mat
+	post_layer.add_child(vig_rect)
+
+	var aura_rect := ColorRect.new()
+	aura_rect.name = "PowerAuraRect"
+	aura_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	aura_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_power_aura_mat = ArtAssets.make_power_aura_material()
+	aura_rect.material = _power_aura_mat
+	post_layer.add_child(aura_rect)
+
+func _queue_redraw_all() -> void:
+	if _floor_layer != null:
+		_floor_layer.queue_redraw()
+		_decal_layer.queue_redraw()
+		_entity_layer.queue_redraw()
+		_vfx_add_layer.queue_redraw()
+		_text_layer.queue_redraw()
 
 func start_new_run(p_key_level: int) -> void:
 	key_level = maxi(1, p_key_level)
@@ -96,6 +180,7 @@ func start_new_run(p_key_level: int) -> void:
 	hazards.clear()
 	destructibles.clear()
 	vfx_items.clear()
+	decals.clear()
 	floating_texts.clear()
 
 	combo_count = 0
@@ -114,8 +199,11 @@ func start_new_run(p_key_level: int) -> void:
 	leap_slowmo_remaining = 0.0
 	hitstop_timer = 0.0
 	shake_intensity = 0.0
+	_frame_shake = Vector2.ZERO
+	cam_punch = Vector2.ZERO
 	cam_zoom = 1.0
 	target_cam_zoom = 1.0
+	zoom_punch = 0.0
 
 	warrior.reset_for_run(Vector2(0.0, 220.0), false)
 	cam_pos = warrior.pos + Vector2(0.0, -90.0)
@@ -192,17 +280,22 @@ func _process(delta: float) -> void:
 
 	screen_flash_alpha = maxf(0.0, screen_flash_alpha - raw_dt * 3.8)
 	execute_vignette = maxf(0.0, execute_vignette - raw_dt * 2.5)
-	shake_intensity = maxf(0.0, shake_intensity - raw_dt * 36.0)
+	shake_intensity = maxf(0.0, shake_intensity - raw_dt * 38.0)
+	cam_punch = cam_punch.lerp(Vector2.ZERO, clampf(raw_dt * 15.0, 0.0, 1.0))
+	zoom_punch = lerpf(zoom_punch, 0.0, clampf(raw_dt * 12.0, 0.0, 1.0))
+	_frame_shake = Vector2(randf_range(-shake_intensity, shake_intensity), randf_range(-shake_intensity, shake_intensity)) if shake_intensity > 0.25 else Vector2.ZERO
 
 	if phase == RunPhase.ANIMA_SELECT or phase == RunPhase.ARMORY or phase == RunPhase.VICTORY or phase == RunPhase.DEFEAT:
 		_update_camera(raw_dt)
-		queue_redraw()
+		_update_post_process(raw_dt)
+		_queue_redraw_all()
 		return
 
 	if hitstop_timer > 0.0:
 		hitstop_timer -= raw_dt
 		_update_camera(raw_dt)
-		queue_redraw()
+		_update_post_process(raw_dt)
+		_queue_redraw_all()
 		return
 
 	var time_scale := 1.0
@@ -215,7 +308,35 @@ func _process(delta: float) -> void:
 
 	_update_simulation(sim_dt)
 	_update_camera(raw_dt)
-	queue_redraw()
+	_update_post_process(raw_dt)
+	_queue_redraw_all()
+
+func _update_post_process(dt: float) -> void:
+	var fighting := (phase == RunPhase.FIGHTING and warrior.state != WarriorEntity.State.DEAD)
+	var t_overload := 1.0 if (fighting and warrior.rage >= GameData.RAGE_OVERLOAD_THRESHOLD) else 0.0
+	var t_execute := 1.0 if (fighting and find_execute_target() != null) else 0.0
+	var t_reflect := 1.0 if (fighting and (warrior.is_reflecting() or warrior.recent_perfect_reflect_flash > 0.0)) else 0.0
+	var t_avatar := 1.0 if (fighting and warrior.is_avatar_active()) else 0.0
+	var speed := clampf(dt * 9.0, 0.0, 1.0)
+	_aura_overload = lerpf(_aura_overload, t_overload, speed)
+	_aura_execute = lerpf(_aura_execute, t_execute, speed)
+	_aura_reflect = lerpf(_aura_reflect, t_reflect, speed)
+	_aura_avatar = lerpf(_aura_avatar, t_avatar, speed)
+
+	if _vignette_mat != null:
+		var low_hp := clampf((0.32 - warrior.hp / maxf(1.0, warrior.max_hp)) / 0.32, 0.0, 1.0) if fighting else 0.0
+		var crimson := maxf(execute_vignette, low_hp * (0.45 + 0.35 * sin(_torch_phase * 1.4)))
+		_vignette_mat.set_shader_parameter("crimson_pulse", crimson)
+		_vignette_mat.set_shader_parameter("avatar_glow", _aura_avatar * (0.75 + 0.25 * sin(_torch_phase * 1.8)))
+		_vignette_mat.set_shader_parameter("slowmo_tint", 1.0 if is_aiming_leap else 0.0)
+		_vignette_mat.set_shader_parameter("impact_flash", screen_flash_alpha)
+		_vignette_mat.set_shader_parameter("impact_color", screen_flash_color)
+
+	if _power_aura_mat != null:
+		_power_aura_mat.set_shader_parameter("overload_intensity", _aura_overload)
+		_power_aura_mat.set_shader_parameter("execute_intensity", _aura_execute)
+		_power_aura_mat.set_shader_parameter("reflect_intensity", _aura_reflect)
+		_power_aura_mat.set_shader_parameter("avatar_intensity", _aura_avatar)
 
 func _update_simulation(dt: float) -> void:
 	var alive_enemies := _get_alive_enemies()
@@ -422,19 +543,24 @@ func _perform_auto_swing(primary: EnemyEntity) -> void:
 	var is_mortal := (warrior.combo_step == 2) or warrior.forced_mortal_strike
 	warrior.forced_mortal_strike = false
 	warrior.combo_step = (warrior.combo_step + 1) % 3
-	warrior.swing_anim_timer = 0.22 if is_mortal else 0.14
+	warrior.start_swing(is_mortal)
+	var flip_slash := warrior.swing_dir < 0.0
 
 	var arms_bonus := 1.25 if (is_mortal and warrior.spec_id == "arms") else 1.0
-	var arc_radius := (86.0 * (1.20 if warrior.spec_id == "arms" else 1.0)) if is_mortal else 68.0
-	var arc_span := 2.35 if is_mortal else 1.55
-	var slash_color := Color(1.0, 0.72, 0.25) if is_mortal else (Color(1.0, 0.45, 0.25) if warrior.spec_id == "fury" else Color(0.92, 0.94, 0.98))
-	vfx_items.append(VfxItem.make_slash(warrior.pos, warrior.facing_angle, arc_radius, arc_span, slash_color, 0.20 if is_mortal else 0.14, 12.0 if is_mortal else 7.0))
-	if warrior.spec_id == "fury":
-		# 狂暴战双持交叉斩击视觉
-		vfx_items.append(VfxItem.make_slash(warrior.pos, warrior.facing_angle + 0.28, arc_radius * 0.85, arc_span * 0.85, Color(1.0, 0.78, 0.30), 0.14, 6.0))
-	SfxManager.play("cleave" if is_mortal else "slash", 0.10)
+	var arc_radius := (90.0 * (1.20 if warrior.spec_id == "arms" else 1.0)) if is_mortal else 72.0
+	var arc_span := 2.45 if is_mortal else 1.65
+	var slash_color := Color(1.0, 0.68, 0.18) if is_mortal else (Color(1.0, 0.42, 0.22) if warrior.spec_id == "fury" else (Color(0.55, 0.90, 1.0) if warrior.weapon_id == "thunderfury" else (Color(0.84, 0.44, 1.0) if warrior.weapon_id == "shadowmourne" else Color(0.95, 0.88, 0.72))))
+	vfx_items.append(VfxItem.make_slash(warrior.pos, warrior.facing_angle, arc_radius, arc_span, slash_color, 0.24 if is_mortal else 0.17, 13.0 if is_mortal else 8.0, flip_slash))
+	if is_mortal:
+		# 致死重劈额外叠一层内环白金炽光刀气
+		vfx_items.append(VfxItem.make_slash(warrior.pos, warrior.facing_angle, arc_radius * 0.78, arc_span * 0.92, Color(1.0, 0.92, 0.56), 0.20, 9.0, not flip_slash))
+	elif warrior.spec_id == "fury":
+		# 狂暴战双持交叉双弧刀光
+		vfx_items.append(VfxItem.make_slash(warrior.pos, warrior.facing_angle + 0.24, arc_radius * 0.88, arc_span * 0.88, Color(1.0, 0.78, 0.26), 0.17, 7.0, not flip_slash))
+	SfxManager.play_combo("cleave" if is_mortal else "slash", combo_count, 1.5 if is_mortal else 0.0)
 
 	var hit_any := false
+	var any_crit := false
 	var total_dealt := 0.0
 	var thunderfury_procced := false
 	for e in _get_alive_enemies():
@@ -449,11 +575,14 @@ func _perform_auto_swing(primary: EnemyEntity) -> void:
 			if is_mortal:
 				var bleed_mult := 1.0 + float(GameData.get_talent_rank("mortal_mastery")) * 0.35
 				e.apply_bleed(warrior.atk * 0.35 * bleed_mult, 3.0)
-				_apply_micro_knockback(e, warrior.pos, 16.0)
+				_apply_micro_knockback(e, warrior.pos, 20.0)
+			else:
+				_apply_micro_knockback(e, warrior.pos, 6.0)
 			if not thunderfury_procced and warrior.weapon_id == "thunderfury" and randf() < 0.35:
 				thunderfury_procced = true
 				_trigger_chain_lightning(e)
 			if res["crit"]:
+				any_crit = true
 				warrior.add_rage(12.0)
 				_gain_fury(5.0)
 			else:
@@ -477,9 +606,16 @@ func _perform_auto_swing(primary: EnemyEntity) -> void:
 	if is_mortal and warrior.weapon_id == "earthshaker":
 		_spawn_earthshaker_fissure(warrior.pos, warrior.facing_angle)
 
-	if hit_any and is_mortal:
-		_trigger_hitstop(0.025)
-		_add_shake(4.5)
+	if hit_any:
+		var fdir := Vector2(cos(warrior.facing_angle), sin(warrior.facing_angle))
+		if is_mortal:
+			_trigger_hitstop(0.032)
+			_add_shake(5.5)
+			_add_cam_punch(fdir * 7.5, 0.018)
+		elif any_crit:
+			_trigger_hitstop(0.016)
+			_add_shake(2.6)
+			_add_cam_punch(fdir * 4.0, 0.010)
 	_break_destructibles_in_radius(warrior.pos, arc_radius)
 
 # ======================== v0.3 传奇武器特效实现 ========================
@@ -593,10 +729,13 @@ func _tick_charge(dt: float) -> void:
 	var dist := to_dest.length()
 	var step := GameData.CHARGE_SPEED * dt
 
+	warrior.apply_squash(1.22, 0.82)
 	warrior.charge_afterimage_acc += dt
-	if warrior.charge_afterimage_acc >= 0.028:
+	if warrior.charge_afterimage_acc >= 0.025:
 		warrior.charge_afterimage_acc = 0.0
-		vfx_items.append(VfxItem.make_afterimage(warrior.pos, warrior.get_current_radius(), Color(1.0, 0.55, 0.20), 0.22))
+		vfx_items.append(VfxItem.make_afterimage(warrior.pos, warrior.get_current_radius(), Color(1.0, 0.56, 0.18), 0.24, warrior.facing_angle))
+		var back := -to_dest.normalized() if dist > 0.1 else Vector2.DOWN
+		vfx_items.append(VfxItem.make_smoke(warrior.pos + back * 14.0, back * 55.0 + Vector2(randf_range(-20, 20), randf_range(-20, 20)), 10.0, 24.0, Color(0.55, 0.44, 0.36, 0.36), 0.32))
 
 	var stop_dist := (warrior.charge_target.radius + warrior.radius + 6.0) if warrior.charge_target != null else 18.0
 	if dist <= maxf(step, stop_dist):
@@ -610,8 +749,14 @@ func _tick_charge(dt: float) -> void:
 func _on_charge_impact() -> void:
 	warrior.state = WarriorEntity.State.AUTO_ATTACK
 	warrior.attack_timer = 0.08
+	warrior.apply_squash(1.26, 0.78)
 	warrior.add_rage(GameData.CHARGE_RAGE_GAIN)
 	_gain_fury(8.0)
+
+	var charge_dir := (warrior.pos - warrior.charge_start).normalized()
+	if charge_dir.length_squared() < 0.01:
+		charge_dir = Vector2(cos(warrior.facing_angle), sin(warrior.facing_angle))
+	_add_cam_punch(charge_dir * 13.0, 0.024)
 
 	if warrior.has_anima("searing_path"):
 		hazards.append(HazardEntity.make_lava_line(warrior.charge_start, warrior.pos, warrior.atk * 0.45))
@@ -623,12 +768,14 @@ func _on_charge_impact() -> void:
 		target.sunder_timer = maxf(target.sunder_timer, GameData.CHARGE_SUNDER_TIME)
 		interrupted = target.interrupt_cast(GameData.CHARGE_INTERRUPT_STUN)
 		_deal_warrior_damage(target, warrior.atk * GameData.CHARGE_DMG_MULT, false, true)
-		_apply_micro_knockback(target, warrior.charge_start, 22.0)
-		_spawn_sparks(target.pos, 10, Color(1.0, 0.72, 0.25))
+		_apply_micro_knockback(target, warrior.charge_start, 28.0)
+		_spawn_sparks(target.pos, 14, Color(1.0, 0.72, 0.22))
+		vfx_items.append(VfxItem.make_hit_star(target.pos, 52.0, Color(1.0, 0.84, 0.34), 0.18))
 
 	# v0.3 防战专属被动：冲锋撞击触发 130px 震荡波并聚拢周围小怪！
 	if warrior.spec_id == "prot":
-		vfx_items.append(VfxItem.make_shockwave(warrior.pos, 20.0, 140.0, Color(0.38, 0.84, 1.0), 0.34, 8.0))
+		vfx_items.append(VfxItem.make_shockwave(warrior.pos, 20.0, 148.0, Color(0.38, 0.88, 1.0), 0.36, 8.5))
+		vfx_items.append(VfxItem.make_light_burst(warrior.pos, 96.0, Color(0.35, 0.85, 1.0), 0.24))
 		for e in _get_alive_enemies():
 			var d := warrior.pos.distance_to(e.pos)
 			if d <= 145.0:
@@ -639,7 +786,8 @@ func _on_charge_impact() -> void:
 					e.pos = e.pos.lerp(warrior.pos, 0.55)
 		_spawn_floating_text(warrior.pos + Vector2(0, -62), "防战震荡聚怪!", Color(0.42, 0.88, 1.0), 17, 0.85, 1.25)
 
-	vfx_items.append(VfxItem.make_shockwave(warrior.pos, 16.0, 72.0, Color(1.0, 0.65, 0.22), 0.25, 6.0))
+	vfx_items.append(VfxItem.make_shockwave(warrior.pos, 16.0, 82.0, Color(1.0, 0.65, 0.22), 0.26, 6.5))
+	vfx_items.append(VfxItem.make_light_burst(warrior.pos, 72.0, Color(1.0, 0.68, 0.22), 0.18))
 	_break_destructibles_in_radius(warrior.pos, 84.0)
 
 	if interrupted:
@@ -648,11 +796,16 @@ func _on_charge_impact() -> void:
 		warrior.add_rage(GameData.CHARGE_INTERRUPT_BONUS_RAGE)
 		warrior.refund_charge_cd_half()
 		_gain_fury(16.0)
-		SfxManager.play("interrupt", 0.03, 2.0)
-		_trigger_hitstop(0.055)
-		_add_shake(12.0)
-		_flash_screen(Color(1.0, 0.88, 0.30), 0.22)
-		_spawn_floating_text(warrior.pos + Vector2(0, -48), "完美打断! +25怒", Color(1.0, 0.92, 0.28), 23, 1.15, 1.55)
+		SfxManager.play("interrupt", 0.03, 2.5)
+		_trigger_hitstop(0.062)
+		_add_shake(13.5)
+		_add_cam_punch(charge_dir * 16.0, 0.042)
+		_flash_screen(Color(1.0, 0.88, 0.30), 0.26)
+		vfx_items.append(VfxItem.make_shockwave(warrior.pos, 22.0, 155.0, Color(1.0, 0.92, 0.30), 0.38, 10.0))
+		vfx_items.append(VfxItem.make_light_burst(warrior.pos, 130.0, Color(1.0, 0.92, 0.42), 0.28))
+		vfx_items.append(VfxItem.make_hit_star(warrior.pos, 82.0, Color(1.0, 0.96, 0.55), 0.24))
+		_spawn_sparks(warrior.pos, 18, Color(1.0, 0.92, 0.35))
+		_spawn_floating_text(warrior.pos + Vector2(0, -48), "★ 完美打断! +25怒", Color(1.0, 0.92, 0.28), 24, 1.15, 1.60, true)
 		if warrior.has_anima("intimidating_shout"):
 			vfx_items.append(VfxItem.make_shockwave(warrior.pos, 24.0, 175.0, Color(0.95, 0.28, 0.35), 0.36, 7.0))
 			for e in _get_alive_enemies():
@@ -744,8 +897,16 @@ func _tick_bladestorm(dt: float, alive_enemies: Array[EnemyEntity]) -> void:
 
 func _do_bladestorm_tick() -> void:
 	var r := warrior.get_bladestorm_radius()
-	SfxManager.play("whirlwind", 0.12, -2.0)
+	SfxManager.play_combo("whirlwind", combo_count, -1.5)
 	_break_destructibles_in_radius(warrior.pos, r)
+	# 旋风边缘火星与尘浪
+	var spark_col := Color(1.0, 0.56, 0.16) if warrior.bladestorm_overloaded else Color(1.0, 0.86, 0.48)
+	for i in range(6 if warrior.bladestorm_overloaded else 4):
+		var a := warrior.spin_angle + float(i) * (TAU / 4.0) + randf_range(-0.3, 0.3)
+		var rim := warrior.pos + Vector2(cos(a), sin(a)) * (r * 0.82)
+		var tang := Vector2(-sin(a), cos(a)) * 185.0 + Vector2(cos(a), sin(a)) * 60.0
+		vfx_items.append(VfxItem.make_spark(rim, tang, spark_col, randf_range(3.0, 5.2), 0.28))
+	vfx_items.append(VfxItem.make_smoke(warrior.pos + Vector2(randf_range(-20, 20), randf_range(-20, 20)), Vector2(randf_range(-40, 40), randf_range(-40, 40)), 14.0, 34.0, Color(0.45, 0.38, 0.34, 0.24), 0.36))
 
 	var lightning_procced := false
 	for e in _get_alive_enemies():
@@ -840,8 +1001,13 @@ func commit_leap(use_aim_pos: bool, allow_buffer: bool = true) -> bool:
 	warrior.leap_elapsed = 0.0
 	warrior.leap_duration = GameData.LEAP_AIR_TIME
 	warrior.leap_height = 0.0
+	warrior.apply_squash(0.82, 1.24)
 	if dest.distance_to(warrior.pos) > 1.0:
 		warrior.facing_angle = (dest - warrior.pos).angle()
+	# 起跳烟尘爆裂环
+	for i in range(6):
+		var ang := float(i) * (TAU / 6.0)
+		vfx_items.append(VfxItem.make_smoke(warrior.pos, Vector2(cos(ang), sin(ang)) * 70.0, 12.0, 28.0, Color(0.62, 0.56, 0.48, 0.38), 0.34))
 	SfxManager.play("leap_jump", 0.06)
 	return true
 
@@ -877,6 +1043,7 @@ func _tick_leap(dt: float) -> void:
 
 func _on_leap_land() -> void:
 	warrior.state = WarriorEntity.State.AUTO_ADVANCE
+	warrior.apply_squash(1.34, 0.68)
 	warrior.add_rage(GameData.LEAP_RAGE_GAIN)
 	_gain_fury(10.0)
 
@@ -888,12 +1055,24 @@ func _on_leap_land() -> void:
 	var dist_bonus := (clampf(jump_dist / GameData.LEAP_MAX_RANGE, 0.0, 1.0) * 1.2) if meteor else 0.0
 	var dmg := warrior.atk * GameData.LEAP_DMG_MULT * (1.0 + dist_bonus)
 
-	SfxManager.play("leap_land", 0.05, 2.0)
-	_trigger_hitstop(0.045)
-	_add_shake(13.0)
-	vfx_items.append(VfxItem.make_crater(warrior.pos, GameData.LEAP_RADIUS))
-	vfx_items.append(VfxItem.make_shockwave(warrior.pos, 22.0, GameData.LEAP_RADIUS * 1.15, Color(1.0, 0.56, 0.22), 0.36, 9.0))
-	_spawn_sparks(warrior.pos, 16, Color(1.0, 0.65, 0.25))
+	SfxManager.play("leap_land", 0.05, 2.5)
+	_trigger_hitstop(0.050)
+	_add_shake(14.5)
+	_add_cam_punch(Vector2(0.0, 14.0), 0.042)
+	_add_decal(VfxItem.make_crater(warrior.pos, GameData.LEAP_RADIUS * 1.1))
+	vfx_items.append(VfxItem.make_shockwave(warrior.pos, 22.0, GameData.LEAP_RADIUS * 1.22, Color(1.0, 0.56, 0.20), 0.38, 10.0))
+	vfx_items.append(VfxItem.make_shockwave(warrior.pos, 10.0, GameData.LEAP_RADIUS * 0.78, Color(1.0, 0.90, 0.45), 0.26, 6.0))
+	vfx_items.append(VfxItem.make_light_burst(warrior.pos, GameData.LEAP_RADIUS * 1.25, Color(1.0, 0.66, 0.22), 0.26))
+	vfx_items.append(VfxItem.make_hit_star(warrior.pos, 86.0, Color(1.0, 0.88, 0.45), 0.22))
+	_spawn_sparks(warrior.pos, 20, Color(1.0, 0.65, 0.25))
+	# 飞溅碎石块 + 环状尘浪
+	for i in range(10):
+		var ang := float(i) * (TAU / 10.0) + randf_range(-0.2, 0.2)
+		var spd := randf_range(95.0, 210.0)
+		vfx_items.append(VfxItem.make_debris(warrior.pos, Vector2(cos(ang), sin(ang)) * spd, Color(0.46, 0.42, 0.44), randf_range(4.0, 7.0), randf_range(0.42, 0.62)))
+	for i in range(8):
+		var ang := float(i) * (TAU / 8.0)
+		vfx_items.append(VfxItem.make_smoke(warrior.pos + Vector2(cos(ang), sin(ang)) * 18.0, Vector2(cos(ang), sin(ang)) * 120.0, 16.0, 42.0, Color(0.60, 0.50, 0.42, 0.36), 0.42))
 	_break_destructibles_in_radius(warrior.pos, GameData.LEAP_RADIUS * 1.1)
 
 	var hits := 0
@@ -967,12 +1146,19 @@ func _trigger_perfect_reflect_bonus() -> void:
 	warrior.add_rage(GameData.REFLECT_PERFECT_RAGE)
 	warrior.forced_mortal_strike = true
 	warrior.recent_perfect_reflect_flash = 0.85
+	warrior.apply_squash(1.22, 0.84)
 	_gain_fury(18.0)
-	SfxManager.play("reflect_perfect", 0.03, 2.5)
-	_trigger_hitstop(0.05)
-	_add_shake(11.0)
-	_flash_screen(Color(0.48, 0.88, 1.0), 0.24)
-	_spawn_floating_text(warrior.pos + Vector2(0, -56), "完美盾反! +30怒", Color(0.45, 0.94, 1.0), 23, 1.1, 1.55)
+	SfxManager.play("reflect_perfect", 0.03, 3.0)
+	_trigger_hitstop(0.058)
+	_add_shake(12.0)
+	_add_cam_punch(Vector2.ZERO, 0.045)
+	_flash_screen(Color(0.42, 0.92, 1.0), 0.28)
+	vfx_items.append(VfxItem.make_shockwave(warrior.pos, 18.0, 145.0, Color(0.45, 0.96, 1.0), 0.36, 9.0))
+	vfx_items.append(VfxItem.make_shockwave(warrior.pos, 10.0, 92.0, Color(1.0, 0.92, 0.55), 0.24, 5.5))
+	vfx_items.append(VfxItem.make_light_burst(warrior.pos, 128.0, Color(0.48, 0.96, 1.0), 0.26))
+	vfx_items.append(VfxItem.make_hit_star(warrior.pos, 78.0, Color(0.75, 0.98, 1.0), 0.22))
+	_spawn_sparks(warrior.pos, 16, Color(0.50, 0.95, 1.0))
+	_spawn_floating_text(warrior.pos + Vector2(0, -56), "★ 完美盾反! +30怒", Color(0.45, 0.94, 1.0), 24, 1.1, 1.60, true)
 	var sm_rank := GameData.get_talent_rank("spell_mastery")
 	if sm_rank > 0:
 		var healed := warrior.heal(warrior.max_hp * float(sm_rank) * 0.08)
@@ -1046,22 +1232,33 @@ func try_execute(allow_buffer: bool = true) -> bool:
 		dir = Vector2.UP
 	warrior.pos = target.pos - dir * (target.radius + warrior.radius + 4.0)
 	warrior.facing_angle = dir.angle()
+	warrior.visual_facing = dir.angle()
+	warrior.start_swing(true)
 	warrior.state = WarriorEntity.State.EXECUTING
-	warrior.execute_anim_timer = 0.16
+	warrior.execute_anim_timer = 0.18
 
 	var arms_exec_mult := 1.25 if warrior.spec_id == "arms" else 1.0
 	var stack_bonus := float(warrior.execute_chain_stacks) * 0.30 if warrior.has_anima("bloodlust_chain") else 0.0
 	var dmg := warrior.atk * GameData.EXECUTE_DMG_MULT * arms_exec_mult * (1.0 + stack_bonus)
 
 	stat_executes += 1
-	SfxManager.play("execute", 0.04, 3.0)
-	_trigger_hitstop(0.055)
-	_add_shake(13.5)
-	execute_vignette = 0.85
-	_flash_screen(Color(1.0, 0.14, 0.22), 0.18)
-	vfx_items.append(VfxItem.make_afterimage(origin, warrior.get_current_radius(), Color(1.0, 0.18, 0.28), 0.26))
+	SfxManager.play("execute", 0.04, 3.5)
+	_trigger_hitstop(0.064)
+	_add_shake(15.0)
+	_add_cam_punch(dir * 16.0, 0.055)
+	execute_vignette = 0.92
+	_flash_screen(Color(1.0, 0.14, 0.24), 0.24)
+	vfx_items.append(VfxItem.make_afterimage(origin, warrior.get_current_radius(), Color(1.0, 0.18, 0.28), 0.30, dir.angle()))
 	vfx_items.append(VfxItem.make_execute_slash(origin, target.pos))
-	_spawn_sparks(target.pos, 14, Color(1.0, 0.20, 0.28))
+	# 处决目标身上交叉「×」字猩红绝命斩光
+	var x_span := 46.0
+	vfx_items.append(VfxItem.make_execute_slash(target.pos + Vector2(-x_span, -x_span), target.pos + Vector2(x_span, x_span), Color(1.0, 0.16, 0.26)))
+	vfx_items.append(VfxItem.make_execute_slash(target.pos + Vector2(x_span, -x_span), target.pos + Vector2(-x_span, x_span), Color(1.0, 0.72, 0.28)))
+	vfx_items.append(VfxItem.make_light_burst(target.pos, 128.0, Color(1.0, 0.20, 0.30), 0.28))
+	vfx_items.append(VfxItem.make_hit_star(target.pos, 92.0, Color(1.0, 0.85, 0.65), 0.24))
+	vfx_items.append(VfxItem.make_shockwave(target.pos, 14.0, 125.0, Color(1.0, 0.18, 0.28), 0.34, 8.0))
+	_add_decal(VfxItem.make_blood_decal(target.pos, 38.0))
+	_spawn_sparks(target.pos, 22, Color(1.0, 0.24, 0.32))
 
 	var res := _deal_warrior_damage(target, dmg, true, true, true)
 	_gain_fury(14.0)
@@ -1074,7 +1271,7 @@ func try_execute(allow_buffer: bool = true) -> bool:
 		if warrior.trinket_id == "grim_toll":
 			warrior.reduce_all_cooldowns(2.0)
 			_spawn_floating_text(warrior.pos + Vector2(0, -78), "死亡之钟: 全CD -2s!", Color(1.0, 0.34, 0.44), 18, 0.9, 1.35)
-		_spawn_floating_text(warrior.pos + Vector2(0, -56), "连环斩杀! +20怒", Color(1.0, 0.22, 0.30), 22, 0.95, 1.5)
+		_spawn_floating_text(warrior.pos + Vector2(0, -56), "★ 连环斩杀! +20怒", Color(1.0, 0.22, 0.30), 23, 0.95, 1.55, true)
 	return true
 
 # ======================== 伤害结算 / 死亡 / 战意 ========================
@@ -1087,13 +1284,19 @@ func _deal_warrior_damage(target: EnemyEntity, base_dmg: float, force_crit: bool
 	var style_gain := 14.0 if is_execute else (5.5 if is_crit else 2.8)
 	add_combo_hit(1, style_gain)
 
+	# 每次命中均产生锋利十字星芒与定向溅射火花
+	var hit_col := Color(1.0, 0.24, 0.32) if is_execute else (Color(1.0, 0.86, 0.28) if is_crit else Color(1.0, 0.94, 0.82))
+	var star_sz := 64.0 if is_execute else (46.0 if is_crit else (34.0 if heavy_hit else 24.0))
+	vfx_items.append(VfxItem.make_hit_star(target.pos + Vector2(randf_range(-6, 6), randf_range(-6, 6)), star_sz, hit_col, 0.16 if is_crit else 0.12))
+	_spawn_directional_sparks(target.pos, (target.pos - warrior.pos).normalized(), 8 if is_crit else 4, hit_col)
+
 	var txt := str(int(round(final_dmg)))
 	if is_execute:
-		_spawn_floating_text(target.pos + Vector2(0, -24), "斩杀 " + txt + "!", Color(1.0, 0.18, 0.26), 27, 1.05, 1.65)
+		_spawn_floating_text(target.pos + Vector2(0, -24), "★ 斩杀 " + txt + "!", Color(1.0, 0.18, 0.28), 28, 1.08, 1.65, true)
 	elif is_crit:
-		_spawn_floating_text(target.pos + Vector2(0, -18), txt + "!", Color(1.0, 0.88, 0.20), 23 if heavy_hit else 20, 0.92, 1.50)
+		_spawn_floating_text(target.pos + Vector2(0, -20), "★ " + txt + "!", Color(1.0, 0.86, 0.18), 24 if heavy_hit else 21, 0.96, 1.52, true)
 	else:
-		_spawn_floating_text(target.pos + Vector2(0, -14), txt, Color(0.96, 0.95, 0.92), 16, 0.72, 1.15)
+		_spawn_floating_text(target.pos + Vector2(0, -14), txt, Color(0.96, 0.95, 0.92), 16, 0.72, 1.18, false)
 
 	if is_crit and not suppress_shadowmourne:
 		_add_shadowmourne_stack()
@@ -1104,17 +1307,27 @@ func _deal_warrior_damage(target: EnemyEntity, base_dmg: float, force_crit: bool
 	return {"damage": final_dmg, "crit": is_crit, "killed": killed}
 
 func _apply_micro_knockback(e: EnemyEntity, from_pos: Vector2, force: float) -> void:
-	if e.archetype == EnemyEntity.Archetype.BOSS:
-		return
 	var push := (e.pos - from_pos).normalized()
 	if push.length_squared() > 0.01:
-		e.pos += push * force
-		_clamp_enemy_pos(e)
+		e.apply_knockback(push * force * 11.5)
 
 func _on_enemy_killed(e: EnemyEntity, suppress_shadowmourne: bool = false) -> void:
 	stat_kills += 1
-	_spawn_sparks(e.pos, 14, e.get_body_color())
-	vfx_items.append(VfxItem.make_shockwave(e.pos, 10.0, e.radius * 2.1, e.get_body_color(), 0.26, 4.0))
+	var e_col := e.get_body_color()
+	_spawn_sparks(e.pos, 18, e_col.lightened(0.25))
+	vfx_items.append(VfxItem.make_shockwave(e.pos, 10.0, e.radius * 2.4, e_col.lightened(0.2), 0.30, 5.0))
+	vfx_items.append(VfxItem.make_light_burst(e.pos, e.radius * 3.0, e_col.lightened(0.35), 0.22))
+	vfx_items.append(VfxItem.make_smoke(e.pos, Vector2(0, -35), e.radius * 0.6, e.radius * 1.9, Color(e_col.r, e_col.g, e_col.b, 0.42), 0.48))
+	# 飞溅护甲/碎骨片
+	for i in range(6 if e.archetype == EnemyEntity.Archetype.BOSS else 4):
+		var ang := randf() * TAU
+		vfx_items.append(VfxItem.make_debris(e.pos, Vector2(cos(ang), sin(ang)) * randf_range(75.0, 175.0), e_col.darkened(0.2), randf_range(3.5, 6.0), randf_range(0.38, 0.56)))
+	# 地面持久渐隐战斗痕迹贴花
+	if e.archetype == EnemyEntity.Archetype.CASTER or e.boss_variant == "flame_weaver":
+		_add_decal(VfxItem.make_scorch_decal(e.pos, e.radius * 1.6))
+	else:
+		_add_decal(VfxItem.make_blood_decal(e.pos, e.radius * 1.45))
+
 	_gain_fury(6.0)
 	if not suppress_shadowmourne:
 		_add_shadowmourne_stack()
@@ -1140,15 +1353,19 @@ func _gain_fury(amount: float) -> void:
 	var proc := warrior.add_fury(amount * rank_bonus)
 	if proc:
 		SfxManager.play("avatar", 0.02, 3.0)
-		_add_shake(14.0)
-		_flash_screen(Color(1.0, 0.72, 0.20), 0.28)
-		vfx_items.append(VfxItem.make_shockwave(warrior.pos, 24.0, 185.0, Color(1.0, 0.78, 0.22), 0.45, 10.0))
-		_spawn_floating_text(warrior.pos + Vector2(0, -64), "★ 天神下凡! ★", Color(1.0, 0.85, 0.25), 27, 1.4, 1.65)
+		_add_shake(15.0)
+		_add_cam_punch(Vector2.ZERO, 0.055)
+		_flash_screen(Color(1.0, 0.74, 0.22), 0.30)
+		vfx_items.append(VfxItem.make_shockwave(warrior.pos, 24.0, 198.0, Color(1.0, 0.78, 0.22), 0.48, 11.0))
+		vfx_items.append(VfxItem.make_light_burst(warrior.pos, 180.0, Color(1.0, 0.82, 0.30), 0.36))
+		_spawn_sparks(warrior.pos, 24, Color(1.0, 0.85, 0.30))
+		_spawn_floating_text(warrior.pos + Vector2(0, -64), "★ 天神下凡! ★", Color(1.0, 0.88, 0.25), 28, 1.4, 1.65, true)
 
 # ======================== 敌人 AI & 预警 ========================
 
 func _update_enemies(dt: float, alive_enemies: Array[EnemyEntity]) -> void:
 	for e in alive_enemies:
+		e.tick_visuals(dt, room_center_y)
 		e.hit_flash = maxf(0.0, e.hit_flash - dt)
 		e.sunder_timer = maxf(0.0, e.sunder_timer - dt)
 		e.root_timer = maxf(0.0, e.root_timer - dt)
@@ -1628,12 +1845,32 @@ func _trigger_defeat() -> void:
 
 # ======================== 镜头与特效辅助 ========================
 
+func _add_decal(d: VfxItem) -> void:
+	decals.append(d)
+	if decals.size() > MAX_DECALS:
+		decals.pop_front()
+
+func _add_cam_punch(dir_vec: Vector2, z_kick: float = 0.0) -> void:
+	cam_punch += dir_vec
+	if cam_punch.length() > 26.0:
+		cam_punch = cam_punch.normalized() * 26.0
+	zoom_punch = clampf(zoom_punch + z_kick, -0.06, 0.08)
+
+func get_effective_zoom() -> float:
+	return clampf(cam_zoom + zoom_punch, 0.78, 1.18)
+
 func _update_vfx_and_text(dt: float) -> void:
 	var next_vfx: Array[VfxItem] = []
 	for v in vfx_items:
 		if v.update(dt):
 			next_vfx.append(v)
 	vfx_items = next_vfx
+
+	var next_decals: Array[VfxItem] = []
+	for d in decals:
+		if d.update(dt):
+			next_decals.append(d)
+	decals = next_decals
 
 	var next_txt: Array[FloatingTextItem] = []
 	for t in floating_texts:
@@ -1642,15 +1879,23 @@ func _update_vfx_and_text(dt: float) -> void:
 	floating_texts = next_txt
 
 func _update_camera(dt: float) -> void:
-	var desired_pos := warrior.pos + Vector2(0.0, -72.0)
-	cam_pos = cam_pos.lerp(desired_pos, clampf(dt * 7.5, 0.0, 1.0))
+	# 视野微前瞻（向最近目标/行进前方偏移），自然保留上方战场视野
+	var look_ahead := Vector2(0.0, -56.0)
+	var alive := _get_alive_enemies()
+	var nearest := _find_nearest_enemy(warrior.pos, alive)
+	if nearest != null:
+		var delta := nearest.pos - warrior.pos
+		if delta.length() > 10.0:
+			look_ahead += delta.normalized() * minf(delta.length() * 0.22, 34.0)
+	var desired_pos := warrior.pos + look_ahead
+	cam_pos = cam_pos.lerp(desired_pos, clampf(dt * 7.2, 0.0, 1.0))
 
 	if warrior.state == WarriorEntity.State.BLADESTORM:
-		target_cam_zoom = 0.88
-	elif warrior.state == WarriorEntity.State.EXECUTING:
-		target_cam_zoom = 1.07
-	elif is_aiming_leap:
 		target_cam_zoom = 0.90
+	elif warrior.state == WarriorEntity.State.EXECUTING:
+		target_cam_zoom = 1.06
+	elif is_aiming_leap:
+		target_cam_zoom = 0.91
 	else:
 		target_cam_zoom = 1.0
 	cam_zoom = lerpf(cam_zoom, target_cam_zoom, clampf(dt * 8.0, 0.0, 1.0))
@@ -1668,11 +1913,18 @@ func _flash_screen(col: Color, alpha: float) -> void:
 func _spawn_sparks(p_pos: Vector2, count: int, col: Color) -> void:
 	for i in range(count):
 		var ang := randf() * TAU
-		var spd := randf_range(95.0, 260.0)
-		vfx_items.append(VfxItem.make_spark(p_pos, Vector2(cos(ang), sin(ang)) * spd, col, randf_range(2.5, 5.0), randf_range(0.22, 0.38)))
+		var spd := randf_range(110.0, 290.0)
+		vfx_items.append(VfxItem.make_spark(p_pos, Vector2(cos(ang), sin(ang)) * spd, col, randf_range(2.6, 5.2), randf_range(0.22, 0.40)))
 
-func _spawn_floating_text(p_pos: Vector2, p_text: String, p_color: Color, p_size: int = 18, p_life: float = 0.85, p_pop: float = 1.35) -> void:
-	floating_texts.append(FloatingTextItem.new(p_pos, p_text, p_color, p_size, p_life, p_pop))
+func _spawn_directional_sparks(p_pos: Vector2, base_dir: Vector2, count: int, col: Color) -> void:
+	var base_ang := base_dir.angle() if base_dir.length_squared() > 0.01 else 0.0
+	for i in range(count):
+		var ang := base_ang + randf_range(-0.95, 0.95)
+		var spd := randf_range(140.0, 320.0)
+		vfx_items.append(VfxItem.make_spark(p_pos, Vector2(cos(ang), sin(ang)) * spd, col, randf_range(2.4, 4.8), randf_range(0.18, 0.34)))
+
+func _spawn_floating_text(p_pos: Vector2, p_text: String, p_color: Color, p_size: int = 18, p_life: float = 0.85, p_pop: float = 1.35, p_arc_burst: bool = false) -> void:
+	floating_texts.append(FloatingTextItem.new(p_pos, p_text, p_color, p_size, p_life, p_pop, p_arc_burst))
 
 func _get_alive_enemies() -> Array[EnemyEntity]:
 	var out: Array[EnemyEntity] = []
@@ -1697,558 +1949,24 @@ func get_active_boss() -> EnemyEntity:
 			return e
 	return null
 
-# ======================== 2.5D 程序化渲染 ========================
+# ======================== 分层 2.5D 渲染桥接 ========================
 
 func _world_to_screen(world_pos: Vector2) -> Vector2:
-	var viewport_center := Vector2(GameData.VIEWPORT_WIDTH * 0.5, GameData.VIEWPORT_HEIGHT * 0.44)
-	var shake := Vector2(randf_range(-shake_intensity, shake_intensity), randf_range(-shake_intensity, shake_intensity)) if shake_intensity > 0.2 else Vector2.ZERO
-	return viewport_center + (world_pos - cam_pos) * cam_zoom + shake
+	var viewport_center := Vector2(GameData.VIEWPORT_WIDTH * 0.5, GameData.VIEWPORT_HEIGHT * 0.46)
+	var z := get_effective_zoom()
+	return viewport_center + (world_pos - cam_pos) * z + cam_punch + _frame_shake
 
-func _draw() -> void:
-	_draw_dungeon_floor()
-	_draw_transition_arrows()
-	_draw_hazards()
-	_draw_enemy_telegraphs()
-	_draw_destructibles()
-	_draw_craters_and_afterimages()
-	_draw_enemies()
-	_draw_warrior()
-	_draw_leap_aim_guide()
-	_draw_projectiles()
-	_draw_foreground_vfx()
-	_draw_enemy_overhead_bars()
-	_draw_floating_texts()
-	_draw_power_auras()
-	_draw_screen_overlays()
+func _draw_floor_layer(c: CanvasItem) -> void:
+	ArenaRenderer.draw_floor_layer(self, c)
 
-func _draw_dungeon_floor() -> void:
-	var vp := Vector2(GameData.VIEWPORT_WIDTH, GameData.VIEWPORT_HEIGHT)
-	draw_rect(Rect2(Vector2.ZERO, vp), Color(0.05, 0.04, 0.07))
+func _draw_decal_layer(c: CanvasItem) -> void:
+	ArenaRenderer.draw_decal_layer(self, c)
 
-	for r_idx in range(1, 5):
-		var cy := -float(r_idx - 1) * GameData.ROOM_LENGTH
-		var y_top := cy - GameData.ROOM_LENGTH * 0.5
-		var y_bot := cy + GameData.ROOM_LENGTH * 0.5
-		var tl := _world_to_screen(Vector2(-GameData.ARENA_HALF_WIDTH, y_top))
-		var br := _world_to_screen(Vector2(GameData.ARENA_HALF_WIDTH, y_bot))
-		var rect := Rect2(tl, br - tl)
-		if rect.end.y < -80 or rect.position.y > vp.y + 80:
-			continue
+func _draw_entity_layer(c: CanvasItem) -> void:
+	ArenaRenderer.draw_entity_layer(self, c)
 
-		# 底层石板基底
-		var base_col := Color(0.14, 0.11, 0.14) if r_idx == 4 else Color(0.12, 0.11, 0.14)
-		draw_rect(rect, base_col)
+func _draw_vfx_additive_layer(c: CanvasItem) -> void:
+	ArenaRenderer.draw_vfx_additive_layer(self, c)
 
-		# 确定性石砖明暗拼接纹理（无闪烁）
-		var tile_sz := 64.0
-		var cols := int(ceil((GameData.ARENA_HALF_WIDTH * 2.0) / tile_sz))
-		var rows := int(ceil(GameData.ROOM_LENGTH / tile_sz))
-		for row in range(rows):
-			for col_i in range(cols):
-				var tx := -GameData.ARENA_HALF_WIDTH + float(col_i) * tile_sz
-				var ty := y_top + float(row) * tile_sz
-				var h := fmod(absf(sin(float(col_i * 19 + row * 37 + r_idx * 53)) * 43758.5), 1.0)
-				if h > 0.55:
-					var t_tl := _world_to_screen(Vector2(tx + 2.0, ty + 2.0))
-					var t_br := _world_to_screen(Vector2(minf(tx + tile_sz - 2.0, GameData.ARENA_HALF_WIDTH), minf(ty + tile_sz - 2.0, y_bot)))
-					draw_rect(Rect2(t_tl, t_br - t_tl), Color(1.0, 0.96, 0.92, (h - 0.55) * 0.07))
-
-		# 石砖缝隙线
-		var gx := -GameData.ARENA_HALF_WIDTH + tile_sz
-		while gx < GameData.ARENA_HALF_WIDTH:
-			draw_line(_world_to_screen(Vector2(gx, y_top)), _world_to_screen(Vector2(gx, y_bot)), Color(0.07, 0.06, 0.09, 0.72), 1.5)
-			gx += tile_sz
-		var gy := y_top
-		while gy <= y_bot:
-			draw_line(_world_to_screen(Vector2(-GameData.ARENA_HALF_WIDTH, gy)), _world_to_screen(Vector2(GameData.ARENA_HALF_WIDTH, gy)), Color(0.07, 0.06, 0.09, 0.72), 1.5)
-			gy += tile_sz
-
-		# Boss 房中央皇家猩红地毯 + 金边纹饰
-		if r_idx == 4:
-			var c_tl := _world_to_screen(Vector2(-58.0, y_top + 60.0))
-			var c_br := _world_to_screen(Vector2(58.0, y_bot - 40.0))
-			draw_rect(Rect2(c_tl, c_br - c_tl), Color(0.36, 0.08, 0.12, 0.78))
-			draw_rect(Rect2(c_tl, c_br - c_tl), Color(0.88, 0.68, 0.24, 0.65), false, 3.0)
-			var boss_ring := _world_to_screen(Vector2(0.0, cy - 80.0))
-			draw_arc(boss_ring, 96.0 * cam_zoom, 0.0, TAU, 36, Color(0.92, 0.24, 0.28, 0.28), 3.0)
-
-		# 立体石墙垛（左右厚重护墙）
-		var wall_w := 18.0 * cam_zoom
-		draw_rect(Rect2(Vector2(rect.position.x - wall_w, rect.position.y), Vector2(wall_w, rect.size.y)), Color(0.22, 0.19, 0.25))
-		draw_rect(Rect2(Vector2(rect.end.x, rect.position.y), Vector2(wall_w, rect.size.y)), Color(0.22, 0.19, 0.25))
-		draw_line(rect.position, Vector2(rect.position.x, rect.end.y), Color(0.42, 0.36, 0.46), 3.5)
-		draw_line(Vector2(rect.end.x, rect.position.y), rect.end, Color(0.42, 0.36, 0.46), 3.5)
-
-		# 动态火把柱 + 多层暖色摇曳光晕 + 上升火星
-		var flicker := 1.0 + sin(_torch_phase * 1.3 + float(r_idx)) * 0.13
-		for side in [-1.0, 1.0]:
-			for ty_off in [-180.0, 0.0, 180.0]:
-				var tp := _world_to_screen(Vector2(side * (GameData.ARENA_HALF_WIDTH - 2.0), cy + ty_off))
-				draw_circle(tp, 74.0 * cam_zoom * flicker, Color(1.0, 0.46, 0.14, 0.06))
-				draw_circle(tp, 42.0 * cam_zoom * flicker, Color(1.0, 0.58, 0.18, 0.12))
-				draw_circle(tp, 11.0 * cam_zoom, Color(0.28, 0.22, 0.26))
-				draw_circle(tp, 7.5 * cam_zoom * flicker, Color(1.0, 0.58, 0.16))
-				draw_circle(tp, 3.8 * cam_zoom, Color(1.0, 0.94, 0.65))
-				# 缓慢飘升的火星粒子
-				var ember_t := fmod(_torch_phase * 0.22 + absf(ty_off) * 0.01 + (0.4 if side > 0 else 0.0), 1.0)
-				var ember_pos := tp + Vector2(sin(_torch_phase + ty_off) * 7.0, -ember_t * 36.0 * cam_zoom)
-				draw_circle(ember_pos, 2.2 * cam_zoom, Color(1.0, 0.78, 0.28, (1.0 - ember_t) * 0.85))
-
-		# 房间北侧铁栅门（通关亮起翡翠符文敞开）
-		if r_idx < 4:
-			var g1 := _world_to_screen(Vector2(-74.0, y_top))
-			var g2 := _world_to_screen(Vector2(74.0, y_top))
-			var gate_open := r_idx < current_room
-			draw_circle(g1, 9.0 * cam_zoom, Color(0.32, 0.28, 0.36))
-			draw_circle(g2, 9.0 * cam_zoom, Color(0.32, 0.28, 0.36))
-			if gate_open:
-				draw_line(g1, g2, Color(0.30, 0.92, 0.58, 0.45), 6.0 * cam_zoom)
-			else:
-				draw_line(g1, g2, Color(0.75, 0.22, 0.24, 0.92), 8.0 * cam_zoom)
-				for bar_i in range(5):
-					var bp := g1.lerp(g2, float(bar_i + 1) / 6.0)
-					draw_circle(bp, 3.5 * cam_zoom, Color(0.95, 0.72, 0.30))
-
-func _draw_transition_arrows() -> void:
-	if phase != RunPhase.TRANSITIONING:
-		return
-	for i in range(4):
-		var wy := warrior.pos.y - 70.0 - float(i) * 56.0
-		var sp := _world_to_screen(Vector2(0.0, wy))
-		var pulse := 0.35 + 0.55 * absf(sin(_torch_phase * 1.4 - float(i) * 0.8))
-		var col := Color(0.36, 0.96, 0.62, pulse)
-		draw_line(sp + Vector2(-20, 10), sp + Vector2(0, -10), col, 4.0)
-		draw_line(sp + Vector2(20, 10), sp + Vector2(0, -10), col, 4.0)
-
-func _draw_hazards() -> void:
-	for h in hazards:
-		match h.kind:
-			HazardEntity.Kind.LAVA_LINE:
-				var p1 := _world_to_screen(h.pos)
-				var p2 := _world_to_screen(h.end_pos)
-				draw_line(p1, p2, Color(1.0, 0.32, 0.10, 0.45), 34.0 * cam_zoom)
-				draw_line(p1, p2, Color(1.0, 0.72, 0.18, 0.85), 12.0 * cam_zoom)
-			HazardEntity.Kind.FIRE_RING:
-				var c := _world_to_screen(h.pos)
-				var r := h.radius * cam_zoom
-				draw_circle(c, r, Color(1.0, 0.36, 0.10, 0.18))
-				draw_arc(c, r, 0.0, TAU, 36, Color(1.0, 0.62, 0.16, 0.85), 5.0 * cam_zoom)
-			HazardEntity.Kind.BLOOD_POOL:
-				var c := _world_to_screen(h.pos)
-				var r := h.radius * cam_zoom
-				draw_circle(c, r, Color(0.75, 0.08, 0.18, 0.36))
-				draw_arc(c, r, 0.0, TAU, 28, Color(0.95, 0.20, 0.30, 0.8), 3.0 * cam_zoom)
-			HazardEntity.Kind.DELAYED_QUAKE:
-				var c := _world_to_screen(h.pos)
-				var r := h.radius * cam_zoom
-				draw_arc(c, r, 0.0, TAU, 32, Color(1.0, 0.65, 0.20, 0.55), 3.0 * cam_zoom)
-			HazardEntity.Kind.VOLCANO_PLUME:
-				var c := _world_to_screen(h.pos)
-				var r := h.radius * cam_zoom
-				var prog := clampf(1.0 - (h.life / maxf(0.01, h.max_life)), 0.0, 1.0)
-				draw_circle(c, r, Color(1.0, 0.30, 0.10, 0.16))
-				draw_circle(c, r * prog, Color(1.0, 0.42, 0.12, 0.42))
-				draw_arc(c, r, 0.0, TAU, 32, Color(1.0, 0.60, 0.18, 0.95), 3.5 * cam_zoom)
-
-func _draw_enemy_telegraphs() -> void:
-	for e in _get_alive_enemies():
-		if not e.is_telegraphing:
-			continue
-		var c := _world_to_screen(e.telegraph_pos)
-		var max_r := e.telegraph_radius * cam_zoom
-		var prog := clampf(e.telegraph_elapsed / e.telegraph_duration, 0.0, 1.0)
-		draw_circle(c, max_r, Color(0.95, 0.16, 0.18, 0.16))
-		draw_circle(c, max_r * prog, Color(0.98, 0.22, 0.22, 0.34))
-		draw_arc(c, max_r, 0.0, TAU, 36, Color(1.0, 0.30, 0.28, 0.95), 3.5 * cam_zoom)
-
-func _draw_destructibles() -> void:
-	for d in destructibles:
-		if d.broken:
-			continue
-		var sp := _world_to_screen(d.pos)
-		var r := d.radius * cam_zoom
-		draw_circle(sp + Vector2(0, 6.0 * cam_zoom), r * 0.9, Color(0, 0, 0, 0.35))
-		if d.kind == DestructibleEntity.Kind.BARREL:
-			draw_circle(sp, r, Color(0.54, 0.34, 0.18))
-			draw_arc(sp, r, 0.0, TAU, 16, Color(0.30, 0.18, 0.10), 2.5)
-		else:
-			draw_circle(sp, r, Color(0.32, 0.28, 0.34))
-			draw_circle(sp, r * 0.58, Color(1.0, 0.58, 0.16))
-
-func _draw_craters_and_afterimages() -> void:
-	for v in vfx_items:
-		var a := 1.0 - v.progress()
-		if v.kind == VfxItem.Kind.CRATER:
-			var c := _world_to_screen(v.pos)
-			var r := v.radius * cam_zoom
-			draw_circle(c, r * 0.85, Color(0.05, 0.04, 0.05, a * 0.45))
-			for i in range(6):
-				var ang := float(i) * (TAU / 6.0) + 0.3
-				draw_line(c, c + Vector2(cos(ang), sin(ang)) * r * 0.92, Color(0.98, 0.48, 0.18, a * 0.7), 2.5)
-		elif v.kind == VfxItem.Kind.AFTERIMAGE:
-			var c := _world_to_screen(v.pos)
-			var col := v.color
-			col.a = a * 0.55
-			draw_circle(c, v.radius * cam_zoom, col)
-
-func _draw_enemies() -> void:
-	var threshold := warrior.get_execute_threshold()
-	var free_exec := warrior.free_execute_timer > 0.0
-	for e in _get_alive_enemies():
-		var bob := sin(_torch_phase * 2.0 + float(e.id)) * 2.2 * cam_zoom
-		var sp := _world_to_screen(e.pos) + Vector2(0.0, bob)
-		var ground_sp := _world_to_screen(e.pos)
-		var r := e.radius * cam_zoom
-
-		# 地面阴影
-		draw_circle(ground_sp + Vector2(0, 7.0 * cam_zoom), r * 0.96, Color(0, 0, 0, 0.44))
-
-		# 法师读条脚下旋转符文法阵
-		if e.is_casting and e.cast_interruptible:
-			var c_ang := _torch_phase * 1.4
-			draw_arc(ground_sp, r * 1.55, c_ang, c_ang + 4.4, 24, Color(1.0, 0.84, 0.16, 0.78), 2.8)
-
-		if free_exec or e.is_executable(threshold):
-			var pulse := 1.0 + sin(_torch_phase * 2.0) * 0.12
-			draw_arc(ground_sp, (r + 8.0 * cam_zoom) * pulse, 0.0, TAU, 24, Color(1.0, 0.16, 0.24, 0.95), 3.0)
-
-		if e.bolster_stacks > 0:
-			draw_arc(ground_sp, r + 6.0 * cam_zoom, 0.0, TAU, 20, Color(1.0, 0.62, 0.16, 0.85), 2.5)
-		if e.sunder_timer > 0.0:
-			draw_arc(ground_sp, r + 4.0 * cam_zoom, 0.0, TAU, 20, Color(1.0, 0.72, 0.20, 0.85), 2.2)
-		if e.slow_timer > 0.0:
-			draw_arc(ground_sp, r + 2.0 * cam_zoom, 0.0, TAU, 18, Color(0.38, 0.88, 1.0, 0.85), 2.0)
-
-		var body_col := Color.WHITE if e.hit_flash > 0.0 else e.get_body_color()
-		var dir := Vector2(cos(e.facing_angle), sin(e.facing_angle))
-		var perp := Vector2(-dir.y, dir.x)
-
-		# 身体与装甲细节
-		draw_circle(sp, r, body_col)
-		draw_circle(sp + Vector2(-r * 0.24, -r * 0.24), r * 0.42, Color(1, 1, 1, 0.14))
-		draw_arc(sp, r, 0.0, TAU, 24, Color(0.10, 0.07, 0.10), 2.5)
-
-		match e.archetype:
-			EnemyEntity.Archetype.BOSS:
-				# Boss 脚下威压光环 + 专属形态
-				draw_arc(ground_sp, r * 1.25, 0.0, TAU, 28, Color(body_col.r, body_col.g, body_col.b, 0.38), 3.0)
-				match e.boss_variant:
-					"flame_weaver":
-						draw_circle(sp, r * 0.56, Color(0.28, 0.10, 0.14))
-						draw_arc(sp, r * 0.65, 0.0, TAU, 20, Color(1.0, 0.88, 0.30), 3.2)
-						for orb_i in range(3):
-							var oa := _torch_phase * 0.9 + float(orb_i) * (TAU / 3.0)
-							var op := sp + Vector2(cos(oa), sin(oa)) * (r * 1.45)
-							draw_circle(op, 12.0 * cam_zoom, Color(1.0, 0.48, 0.12, 0.28))
-							draw_circle(op, 7.0 * cam_zoom, Color(1.0, 0.56, 0.14))
-							draw_circle(op, 3.5 * cam_zoom, Color(1.0, 0.96, 0.72))
-					"patchwerk":
-						draw_circle(sp + perp * r * 0.76, r * 0.40, Color(0.42, 0.82, 0.34))
-						draw_circle(sp - perp * r * 0.76, r * 0.40, Color(0.42, 0.82, 0.34))
-						draw_line(sp - perp * r * 0.4, sp + perp * r * 0.4, Color(0.14, 0.22, 0.12), 3.0)
-						draw_line(sp + perp * r * 0.5, sp + perp * r * 0.5 + dir * r * 1.50, Color(0.84, 0.88, 0.82), 8.0 * cam_zoom)
-						draw_line(sp - perp * r * 0.5, sp - perp * r * 0.5 + dir * r * 1.50, Color(0.84, 0.88, 0.82), 8.0 * cam_zoom)
-					_:
-						draw_circle(sp + perp * r * 0.75, r * 0.38, Color(0.95, 0.78, 0.32))
-						draw_circle(sp - perp * r * 0.75, r * 0.38, Color(0.95, 0.78, 0.32))
-						# 黑曜王冠双角
-						draw_line(sp + perp * r * 0.32, sp + perp * r * 0.72 - dir * r * 0.55, Color(0.95, 0.88, 0.70), 4.0 * cam_zoom)
-						draw_line(sp - perp * r * 0.32, sp - perp * r * 0.72 - dir * r * 0.55, Color(0.95, 0.88, 0.70), 4.0 * cam_zoom)
-						draw_line(sp, sp + dir * r * 1.55, Color(0.92, 0.25, 0.32), 7.5 * cam_zoom)
-			EnemyEntity.Archetype.ELITE:
-				draw_circle(sp + perp * r * 0.74, r * 0.38, Color(0.42, 0.22, 0.18))
-				draw_circle(sp - perp * r * 0.74, r * 0.38, Color(0.42, 0.22, 0.18))
-				var maul_tip := sp + dir * r * 1.45
-				draw_line(sp, maul_tip, Color(0.68, 0.62, 0.58), 5.0 * cam_zoom)
-				draw_circle(maul_tip, 8.5 * cam_zoom, Color(1.0, 0.38, 0.22) if e.is_telegraphing else Color(0.56, 0.52, 0.56))
-			EnemyEntity.Archetype.CASTER:
-				# 尖顶兜帽 + 发光法杖
-				draw_circle(sp, r * 0.62, Color(0.26, 0.14, 0.44))
-				var staff_tip := sp + dir * r * 1.15
-				draw_line(sp + perp * r * 0.4, staff_tip, Color(0.55, 0.38, 0.24), 3.2 * cam_zoom)
-				draw_circle(staff_tip, 9.5 * cam_zoom, Color(1.0, 0.78, 0.20, 0.30) if e.is_casting else Color(0.72, 0.45, 1.0, 0.25))
-				draw_circle(staff_tip, 5.5 * cam_zoom, Color(1.0, 0.86, 0.26) if e.is_casting else Color(0.76, 0.52, 1.0))
-			_:
-				# 兽人小兵双肩与锯齿斧
-				draw_circle(sp + perp * r * 0.65, r * 0.30, Color(0.36, 0.46, 0.22))
-				draw_circle(sp - perp * r * 0.65, r * 0.30, Color(0.36, 0.46, 0.22))
-				draw_line(sp, sp + dir * r * 1.28, Color(0.84, 0.82, 0.78), 4.0 * cam_zoom)
-
-		# 发光双眼
-		var eye_col := Color(1.0, 0.88, 0.24) if e.archetype == EnemyEntity.Archetype.BOSS else Color(1.0, 0.36, 0.26)
-		draw_circle(sp + dir * r * 0.42 + perp * r * 0.22, 2.2 * cam_zoom, eye_col)
-		draw_circle(sp + dir * r * 0.42 - perp * r * 0.22, 2.2 * cam_zoom, eye_col)
-
-		if e.stun_timer > 0.0:
-			draw_arc(sp + Vector2(0, -r - 8.0), 8.0, 0.0, TAU, 12, Color(1.0, 0.92, 0.25), 2.5)
-		elif e.fear_timer > 0.0:
-			draw_arc(sp + Vector2(0, -r - 8.0), 8.0, 0.0, TAU, 12, Color(0.85, 0.28, 0.95), 2.5)
-
-func _draw_warrior() -> void:
-	if warrior.state == WarriorEntity.State.DEAD:
-		return
-	var ground_sp := _world_to_screen(warrior.pos)
-	var walk_bob := (sin(_torch_phase * 2.6) * 2.5 * cam_zoom) if (warrior.state == WarriorEntity.State.AUTO_ADVANCE or phase == RunPhase.TRANSITIONING) else 0.0
-	var sp := ground_sp + Vector2(0.0, -warrior.leap_height * cam_zoom + walk_bob)
-	var r := warrior.get_current_radius() * cam_zoom
-
-	var shadow_scale := clampf(1.0 - warrior.leap_height / 240.0, 0.45, 1.0)
-	draw_circle(ground_sp + Vector2(0, 7.0 * cam_zoom), r * shadow_scale, Color(0, 0, 0, 0.50))
-
-	# 影之哀伤环绕灵魂碎片
-	if warrior.weapon_id == "shadowmourne" and warrior.shadowmourne_stacks > 0:
-		for i in range(warrior.shadowmourne_stacks):
-			var ang := _torch_phase * 0.7 + float(i) * (TAU / 10.0)
-			var orb := sp + Vector2(cos(ang), sin(ang)) * (r * 1.68)
-			draw_circle(orb, 7.5 * cam_zoom, Color(0.78, 0.30, 1.0, 0.25))
-			draw_circle(orb, 4.0 * cam_zoom, Color(0.86, 0.46, 1.0, 0.95))
-
-	if warrior.is_avatar_active():
-		var pulse := 1.0 + sin(_torch_phase * 2.5) * 0.08
-		draw_circle(sp, r * 1.72 * pulse, Color(1.0, 0.62, 0.14, 0.24))
-		draw_arc(sp, r * 1.50 * pulse, 0.0, TAU, 28, Color(1.0, 0.88, 0.28, 0.95), 3.8)
-
-	if warrior.state == WarriorEntity.State.BLADESTORM:
-		var bs_r := warrior.get_bladestorm_radius() * cam_zoom
-		var bs_col := Color(1.0, 0.68, 0.16) if warrior.bladestorm_overloaded else Color(0.95, 0.88, 0.65)
-		draw_circle(sp, bs_r, Color(bs_col.r, bs_col.g, bs_col.b, 0.14))
-		for i in range(3):
-			var a0 := warrior.spin_angle + float(i) * (TAU / 3.0)
-			draw_arc(sp, bs_r * 0.88, a0, a0 + 1.35, 18, Color(bs_col.r, bs_col.g, bs_col.b, 0.94), 7.5 * cam_zoom)
-			draw_arc(sp, bs_r * 0.62, a0 + 0.4, a0 + 1.4, 14, Color(1.0, 0.95, 0.82, 0.68), 4.2 * cam_zoom)
-
-	var dir := Vector2(cos(warrior.facing_angle), sin(warrior.facing_angle))
-	var perp := Vector2(-dir.y, dir.x)
-	var cape_col := Color(0.20, 0.46, 0.82) if warrior.spec_id == "prot" else (Color(0.86, 0.22, 0.14) if warrior.spec_id == "fury" else Color(0.75, 0.14, 0.18))
-	var sway := sin(_torch_phase * 2.1) * 4.5 * cam_zoom
-	var cape := PackedVector2Array([
-		sp + perp * r * 0.68,
-		sp - perp * r * 0.68,
-		sp - dir * r * 1.62 - perp * (r * 0.38 - sway),
-		sp - dir * r * 1.62 + perp * (r * 0.38 + sway),
-	])
-	draw_colored_polygon(cape, cape_col.darkened(0.25))
-	var inner_cape := PackedVector2Array([
-		sp + perp * r * 0.50,
-		sp - perp * r * 0.50,
-		sp - dir * r * 1.38 - perp * (r * 0.25 - sway * 0.7),
-		sp - dir * r * 1.38 + perp * (r * 0.25 + sway * 0.7),
-	])
-	draw_colored_polygon(inner_cape, cape_col)
-
-	var base_armor := Color(0.24, 0.36, 0.52) if warrior.spec_id == "prot" else (Color(0.38, 0.24, 0.24) if warrior.spec_id == "fury" else Color(0.28, 0.34, 0.44))
-	var body_col := Color.WHITE if warrior.hit_flash > 0.0 else (Color(0.95, 0.72, 0.28) if warrior.is_avatar_active() else base_armor)
-	var trim_col := Color(0.45, 0.85, 1.0) if warrior.spec_id == "prot" else Color(0.92, 0.74, 0.32)
-
-	# 立体肩甲 + 主战甲 + 金属高光
-	draw_circle(sp + perp * r * 0.82, r * 0.44, cape_col.lightened(0.08))
-	draw_arc(sp + perp * r * 0.82, r * 0.44, 0.0, TAU, 16, trim_col, 2.2)
-	draw_circle(sp - perp * r * 0.82, r * 0.44, cape_col.lightened(0.08))
-	draw_arc(sp - perp * r * 0.82, r * 0.44, 0.0, TAU, 16, trim_col, 2.2)
-
-	draw_circle(sp, r, body_col)
-	draw_circle(sp + Vector2(-r * 0.24, -r * 0.24), r * 0.46, Color(1, 1, 1, 0.16))
-	draw_arc(sp, r, 0.0, TAU, 24, trim_col, 3.0)
-
-	# 三系战盔双角 / 骑士羽饰与目镜光
-	draw_circle(sp, r * 0.58, body_col.darkened(0.18))
-	draw_line(sp + dir * r * 0.38 - perp * r * 0.28, sp + dir * r * 0.38 + perp * r * 0.28, Color(1.0, 0.90, 0.45) if warrior.is_avatar_active() else Color(0.55, 0.94, 1.0), 3.0 * cam_zoom)
-	if warrior.spec_id == "arms" or warrior.spec_id == "fury":
-		var horn_col := Color(1.0, 0.62, 0.20) if warrior.spec_id == "fury" else Color(0.95, 0.88, 0.68)
-		draw_line(sp + perp * r * 0.35, sp + perp * r * 0.78 - dir * r * 0.35, horn_col, 3.5 * cam_zoom)
-		draw_line(sp - perp * r * 0.35, sp - perp * r * 0.78 - dir * r * 0.35, horn_col, 3.5 * cam_zoom)
-
-	# 三系专属武器 + 传奇武器精细轮廓（风剑双叉 / 橙斧巨斧 / 裂地熔岩锤）
-	var blade_col := Color(0.55, 0.94, 1.0) if warrior.weapon_id == "thunderfury" else (Color(0.84, 0.48, 1.0) if warrior.weapon_id == "shadowmourne" else (Color(1.0, 0.62, 0.26) if warrior.weapon_id == "earthshaker" else Color(0.92, 0.94, 0.98)))
-	var sword_angle := warrior.spin_angle if warrior.state == WarriorEntity.State.BLADESTORM else (warrior.facing_angle + (0.65 if warrior.swing_anim_timer > 0.0 else -0.45))
-	var sdir := Vector2(cos(sword_angle), sin(sword_angle))
-	if warrior.spec_id == "fury":
-		var sdir2 := Vector2(cos(sword_angle + 1.15), sin(sword_angle + 1.15))
-		_draw_sculpted_weapon(sp, sdir, r * 1.98, blade_col, 5.5 * cam_zoom)
-		_draw_sculpted_weapon(sp, sdir2, r * 1.98, blade_col, 5.5 * cam_zoom)
-	elif warrior.spec_id == "prot":
-		_draw_sculpted_weapon(sp, sdir, r * 1.88, blade_col, 5.5 * cam_zoom)
-		var shield_c := sp + dir * r * 0.88 - perp * r * 0.68
-		draw_circle(shield_c, r * 0.60, Color(0.18, 0.44, 0.78))
-		draw_circle(shield_c, r * 0.30, Color(0.95, 0.80, 0.32))
-		draw_arc(shield_c, r * 0.60, 0.0, TAU, 16, Color(0.95, 0.82, 0.36), 3.2)
-	else:
-		_draw_sculpted_weapon(sp, sdir, r * 2.30, blade_col, 7.2 * cam_zoom)
-
-	if warrior.shield_hp > 0.0:
-		draw_arc(sp, r * 1.28, 0.0, TAU, 24, Color(0.45, 0.85, 1.0, 0.85), 3.0)
-
-	if warrior.is_reflecting():
-		var perfect := warrior.is_perfect_reflect()
-		var s_col := Color(0.45, 0.98, 1.0, 0.95) if perfect else Color(0.35, 0.72, 1.0, 0.65)
-		draw_circle(sp, r * 1.48, Color(s_col.r, s_col.g, s_col.b, 0.16))
-		draw_arc(sp, r * 1.48, 0.0, TAU, 28, s_col, (5.5 if perfect else 3.0) * cam_zoom)
-
-func _draw_sculpted_weapon(sp: Vector2, sdir: Vector2, length: float, blade_col: Color, width: float) -> void:
-	var sperp := Vector2(-sdir.y, sdir.x)
-	var base := sp + sdir * (length * 0.18)
-	var tip := sp + sdir * length
-	draw_line(base, tip, blade_col, width)
-	# 护手
-	var guard := sp + sdir * (length * 0.28)
-	draw_line(guard - sperp * 9.5, guard + sperp * 9.5, Color(0.95, 0.78, 0.30), 4.0)
-	if warrior.weapon_id == "thunderfury":
-		# 风剑标志性分叉电光双刃
-		var mid := sp + sdir * (length * 0.65)
-		draw_line(mid, tip + sperp * 6.5, Color(0.68, 0.98, 1.0), 3.0)
-		draw_line(mid, tip - sperp * 6.5, Color(0.68, 0.98, 1.0), 3.0)
-	elif warrior.weapon_id == "shadowmourne":
-		# 影之哀伤宽阔紫黑双刃斧头
-		var head := sp + sdir * (length * 0.82)
-		draw_circle(head + sperp * 8.0, 7.5 * cam_zoom, Color(0.72, 0.32, 0.98))
-		draw_circle(head - sperp * 8.0, 7.5 * cam_zoom, Color(0.72, 0.32, 0.98))
-	elif warrior.weapon_id == "earthshaker":
-		# 裂地战锤炽热锤头
-		var head := sp + sdir * (length * 0.86)
-		draw_line(head - sperp * 12.0, head + sperp * 12.0, Color(1.0, 0.56, 0.18), 9.0 * cam_zoom)
-
-func _draw_leap_aim_guide() -> void:
-	if not is_aiming_leap:
-		return
-	var p0 := _world_to_screen(warrior.pos)
-	var p1 := _world_to_screen(leap_aim_world_pos)
-	var r := GameData.LEAP_RADIUS * cam_zoom
-
-	var col := Color(0.68, 0.70, 0.76, 0.85) if leap_aim_canceled else Color(0.38, 1.0, 0.58, 0.95)
-	var fill_col := Color(0.45, 0.45, 0.52, 0.18) if leap_aim_canceled else Color(0.28, 0.95, 0.52, 0.18)
-
-	var prev := p0
-	for i in range(1, 13):
-		var t := float(i) / 12.0
-		var pt := p0.lerp(p1, t) + Vector2(0.0, -sin(t * PI) * 85.0 * cam_zoom)
-		draw_line(prev, pt, col, 3.0)
-		prev = pt
-
-	draw_circle(p1, r, fill_col)
-	draw_arc(p1, r, 0.0, TAU, 36, col, 3.5)
-	draw_circle(p1, 6.0, col)
-	if leap_aim_canceled and _default_font != null:
-		draw_string(_default_font, p1 + Vector2(-70, 6), "松手取消大跳", HORIZONTAL_ALIGNMENT_CENTER, 140.0, 16, Color(0.95, 0.95, 0.98))
-
-func _draw_projectiles() -> void:
-	for p in projectiles:
-		var sp := _world_to_screen(p.pos)
-		var r := p.radius * cam_zoom
-		if p.is_axe:
-			var a := p.spin_angle
-			var d := Vector2(cos(a), sin(a)) * r * 1.35
-			draw_line(sp - d, sp + d, Color(0.95, 0.80, 0.30), 5.0 * cam_zoom)
-			draw_arc(sp, r, a, a + 2.2, 10, Color(1.0, 0.94, 0.72), 4.0 * cam_zoom)
-		else:
-			draw_circle(sp, r * 1.45, Color(p.color.r, p.color.g, p.color.b, 0.28))
-			draw_circle(sp, r, p.color)
-			draw_circle(sp, r * 0.45, Color(1.0, 0.96, 0.86))
-
-func _draw_foreground_vfx() -> void:
-	for v in vfx_items:
-		var prog := v.progress()
-		var a := 1.0 - prog
-		match v.kind:
-			VfxItem.Kind.SLASH_ARC:
-				var c := _world_to_screen(v.pos)
-				var col := v.color
-				col.a = a * 0.95
-				draw_arc(c, v.radius * cam_zoom, v.angle - v.arc_span * 0.5, v.angle + v.arc_span * 0.5, 18, col, v.line_width * a * cam_zoom)
-			VfxItem.Kind.SHOCKWAVE:
-				var c := _world_to_screen(v.pos)
-				var rr := lerpf(v.radius, v.max_radius, prog) * cam_zoom
-				var col := v.color
-				col.a = a * 0.92
-				draw_arc(c, rr, 0.0, TAU, 32, col, maxf(1.5, v.line_width * a * cam_zoom))
-			VfxItem.Kind.EXECUTE_SLASH:
-				var p1 := _world_to_screen(v.pos)
-				var p2 := _world_to_screen(v.end_pos)
-				draw_line(p1, p2, Color(1.0, 0.16, 0.24, a), v.line_width * a)
-				draw_line(p1, p2, Color(1.0, 0.90, 0.90, a * 0.85), v.line_width * 0.35 * a)
-			VfxItem.Kind.LIGHTNING_ARC:
-				var p1 := _world_to_screen(v.pos)
-				var p2 := _world_to_screen(v.end_pos)
-				var mid := p1.lerp(p2, 0.5) + Vector2(randf_range(-16, 16), randf_range(-16, 16))
-				draw_line(p1, mid, Color(0.40, 0.92, 1.0, a), 5.0 * a)
-				draw_line(mid, p2, Color(0.40, 0.92, 1.0, a), 5.0 * a)
-				draw_line(p1, mid, Color(0.92, 0.98, 1.0, a), 2.0 * a)
-				draw_line(mid, p2, Color(0.92, 0.98, 1.0, a), 2.0 * a)
-			VfxItem.Kind.SPARK:
-				var c := _world_to_screen(v.pos)
-				var col := v.color
-				col.a = a
-				draw_circle(c, v.radius * a * cam_zoom, col)
-
-func _draw_enemy_overhead_bars() -> void:
-	for e in _get_alive_enemies():
-		var sp := _world_to_screen(e.pos)
-		var r := e.radius * cam_zoom
-		var bw := (66.0 if e.archetype == EnemyEntity.Archetype.BOSS else (46.0 if e.archetype == EnemyEntity.Archetype.ELITE else 34.0))
-		var bh := 6.0 if e.archetype == EnemyEntity.Archetype.BOSS else 5.0
-		var bar_pos := Vector2(sp.x - bw * 0.5, sp.y - r - 14.0)
-
-		draw_rect(Rect2(bar_pos - Vector2(1, 1), Vector2(bw + 2, bh + 2)), Color(0.05, 0.04, 0.06, 0.85))
-		var ratio := e.hp_ratio()
-		var hp_col := Color(1.0, 0.16, 0.26) if e.is_executable(warrior.get_execute_threshold()) else Color(0.88, 0.26, 0.24)
-		draw_rect(Rect2(bar_pos, Vector2(bw * ratio, bh)), hp_col)
-
-		if e.is_casting:
-			var cw := bw + 18.0
-			var cpos := Vector2(sp.x - cw * 0.5, bar_pos.y - 12.0)
-			var cprog := clampf(e.cast_elapsed / e.cast_duration, 0.0, 1.0)
-			draw_rect(Rect2(cpos - Vector2(1, 1), Vector2(cw + 2, 9.0)), Color(0.08, 0.06, 0.04, 0.92))
-			draw_rect(Rect2(cpos, Vector2(cw * cprog, 7.0)), Color(1.0, 0.84, 0.14))
-			if _default_font != null:
-				draw_string(_default_font, Vector2(sp.x - 42.0, cpos.y - 3.0), e.cast_name, HORIZONTAL_ALIGNMENT_CENTER, 84.0, 12, Color(1.0, 0.94, 0.42))
-
-func _draw_floating_texts() -> void:
-	if _default_font == null:
-		return
-	for t in floating_texts:
-		var sp := _world_to_screen(t.pos)
-		var col := t.color
-		col.a = t.get_alpha()
-		var sz := int(round(float(t.font_size) * t.get_scale()))
-		var shadow := Color(0.05, 0.03, 0.04, col.a * 0.85)
-		draw_string(_default_font, sp + Vector2(-98.0, 2.0), t.text, HORIZONTAL_ALIGNMENT_CENTER, 196.0, sz, shadow)
-		draw_string(_default_font, sp + Vector2(-100.0, 0.0), t.text, HORIZONTAL_ALIGNMENT_CENTER, 200.0, sz, col)
-
-func _draw_power_auras() -> void:
-	# v0.2 魔兽式屏幕两侧弧形触发光效（不低头看按钮也能凭余光反应）
-	if phase != RunPhase.FIGHTING or warrior.state == WarriorEntity.State.DEAD:
-		return
-	var cy := 410.0
-	var breath := 0.55 + 0.35 * sin(_torch_phase * 1.8)
-
-	# 1. 天神下凡 / 80 怒过载外侧金橙弧
-	if warrior.is_avatar_active():
-		_draw_side_arc(cy, 155.0, Color(1.0, 0.78, 0.18, 0.65 * breath + 0.25), 7.0)
-	elif warrior.rage >= GameData.RAGE_OVERLOAD_THRESHOLD:
-		_draw_side_arc(cy, 155.0, Color(1.0, 0.62, 0.14, 0.45 * breath), 5.0)
-
-	# 2. 斩杀可用内侧猩红弧
-	if find_execute_target() != null:
-		_draw_side_arc(cy, 126.0, Color(1.0, 0.16, 0.26, 0.60 * breath + 0.20), 6.0)
-
-	# 3. 盾反 / 精准弹反蓝金弧
-	if warrior.is_reflecting() or warrior.recent_perfect_reflect_flash > 0.0:
-		_draw_side_arc(cy, 140.0, Color(0.40, 0.92, 1.0, 0.70), 5.5)
-
-func _draw_side_arc(cy: float, r: float, col: Color, width: float) -> void:
-	# 左侧向右弯弧 & 右侧向左弯弧
-	draw_arc(Vector2(170.0, cy), r, PI * 0.78, PI * 1.22, 18, col, width)
-	draw_arc(Vector2(GameData.VIEWPORT_WIDTH - 170.0, cy), r, -PI * 0.22, PI * 0.22, 18, col, width)
-
-func _draw_screen_overlays() -> void:
-	var vp := Vector2(GameData.VIEWPORT_WIDTH, GameData.VIEWPORT_HEIGHT)
-	if screen_flash_alpha > 0.01:
-		draw_rect(Rect2(Vector2.ZERO, vp), Color(screen_flash_color.r, screen_flash_color.g, screen_flash_color.b, screen_flash_alpha))
-	if execute_vignette > 0.01:
-		var border := 26.0
-		var col := Color(0.95, 0.10, 0.18, execute_vignette * 0.45)
-		draw_rect(Rect2(0, 0, vp.x, border), col)
-		draw_rect(Rect2(0, vp.y - border, vp.x, border), col)
-		draw_rect(Rect2(0, 0, border, vp.y), col)
-		draw_rect(Rect2(vp.x - border, 0, border, vp.y), col)
-	if is_aiming_leap:
-		draw_rect(Rect2(Vector2.ZERO, vp), Color(0.06, 0.14, 0.18, 0.12))
+func _draw_world_text_layer(c: CanvasItem) -> void:
+	ArenaRenderer.draw_world_text_layer(self, c)

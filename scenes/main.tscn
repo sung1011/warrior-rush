@@ -10,5 +10,9 @@ script = ExtResource("1_main")
 [node name="CombatArena" type="Node2D" parent="."]
 script = ExtResource("2_arena")
 
+[node name="PostProcessLayer" type="CanvasLayer" parent="."]
+layer = 1
+
 [node name="CombatHud" type="CanvasLayer" parent="."]
+layer = 2
 script = ExtResource("3_hud")

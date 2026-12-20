@@ -39,10 +39,19 @@ var combat_idle_timer: float = 0.0
 var avatar_timer: float = 0.0
 var avatar_max_duration: float = GameData.AVATAR_DURATION
 
-# 自动三连斩 / 致死重劈
+# 自动三连斩 / 致死重劈 & v0.6 三段式挥砍运动学
 var combo_step: int = 0
 var attack_timer: float = 0.0
 var swing_anim_timer: float = 0.0
+var swing_phase: float = 1.0
+var swing_duration: float = 0.28
+var swing_dir: float = 1.0
+var swing_is_heavy: bool = false
+var lunge_offset: Vector2 = Vector2.ZERO
+var visual_scale: Vector2 = Vector2.ONE
+var visual_facing: float = -PI * 0.5
+var stride_phase: float = 0.0
+var cape_trail: PackedVector2Array = PackedVector2Array()
 var forced_mortal_strike: bool = false
 var hit_flash: float = 0.0
 
@@ -99,6 +108,7 @@ func reset_for_run(start_pos: Vector2, keep_anima: bool = false) -> void:
 	state = State.AUTO_ADVANCE
 	pos = start_pos
 	facing_angle = -PI * 0.5
+	visual_facing = -PI * 0.5
 	apply_loadout(GameData.selected_spec_id, GameData.equipped_weapon_id, GameData.equipped_trinket_id, true)
 	shield_hp = 0.0
 	shield_timer = 0.0
@@ -112,6 +122,14 @@ func reset_for_run(start_pos: Vector2, keep_anima: bool = false) -> void:
 	combo_step = 0
 	attack_timer = 0.0
 	swing_anim_timer = 0.0
+	swing_phase = 1.0
+	swing_duration = 0.28
+	swing_dir = 1.0
+	swing_is_heavy = false
+	lunge_offset = Vector2.ZERO
+	visual_scale = Vector2.ONE
+	stride_phase = 0.0
+	cape_trail = PackedVector2Array([start_pos, start_pos + Vector2(0, 10), start_pos + Vector2(0, 20), start_pos + Vector2(0, 30)])
 	forced_mortal_strike = false
 	hit_flash = 0.0
 	charge_charges = get_max_charge_charges()
@@ -134,6 +152,40 @@ func reset_for_run(start_pos: Vector2, keep_anima: bool = false) -> void:
 	leap_height = 0.0
 	if not keep_anima:
 		anima_ids.clear()
+
+func start_swing(is_heavy: bool) -> void:
+	swing_dir = -swing_dir
+	swing_is_heavy = is_heavy
+	swing_duration = 0.34 if is_heavy else 0.24
+	swing_phase = 0.0
+	swing_anim_timer = swing_duration
+	var fdir := Vector2(cos(facing_angle), sin(facing_angle))
+	lunge_offset = fdir * (11.0 if is_heavy else 6.5)
+	if is_heavy:
+		apply_squash(1.16, 0.86)
+	else:
+		apply_squash(1.08, 0.94)
+
+func apply_squash(sx: float, sy: float) -> void:
+	visual_scale = Vector2(sx, sy)
+
+func get_weapon_swing_offset() -> float:
+	# 三段式动作曲线：0..0.18 快速后拉蓄力 -> 0.18..0.46 爆发式扫劈 -> 0.46..1.0 收刀滞留回位
+	if swing_phase >= 1.0:
+		return -0.62 * swing_dir
+	var wind_start := -0.78 * swing_dir
+	var wind_peak := (-1.38 if swing_is_heavy else -1.10) * swing_dir
+	var cleave_end := (1.58 if swing_is_heavy else 1.24) * swing_dir
+	if swing_phase < 0.18:
+		var u := swing_phase / 0.18
+		return lerpf(wind_start, wind_peak, u * u)
+	elif swing_phase < 0.46:
+		var u := (swing_phase - 0.18) / 0.28
+		var ease_out := 1.0 - pow(1.0 - u, 3.0)
+		return lerpf(wind_peak, cleave_end, ease_out)
+	else:
+		var u := (swing_phase - 0.46) / 0.54
+		return lerpf(cleave_end, 0.62 * swing_dir, u * u)
 
 func apply_loadout(p_spec_id: String, p_weapon_id: String, p_trinket_id: String, refill_hp: bool = false) -> void:
 	var old_ratio := clampf(hp / maxf(1.0, max_hp), 0.1, 1.0)
@@ -330,6 +382,14 @@ func tick_timers(dt: float, in_combat: bool) -> void:
 	victory_rush_icd = maxf(0.0, victory_rush_icd - dt)
 	leap_haste_timer = maxf(0.0, leap_haste_timer - dt)
 	swing_anim_timer = maxf(0.0, swing_anim_timer - dt)
+	if swing_phase < 1.0:
+		swing_phase = minf(1.0, swing_phase + dt / maxf(0.08, swing_duration))
+	lunge_offset = lunge_offset.lerp(Vector2.ZERO, clampf(dt * 14.0, 0.0, 1.0))
+	visual_scale = visual_scale.lerp(Vector2.ONE, clampf(dt * 13.0, 0.0, 1.0))
+	visual_facing = lerp_angle(visual_facing, facing_angle, clampf(dt * 18.0, 0.0, 1.0))
+	if state == State.AUTO_ADVANCE or state == State.CHARGING:
+		stride_phase += dt * (18.0 if state == State.CHARGING else 11.0)
+	_update_cape_trail(dt)
 	hit_flash = maxf(0.0, hit_flash - dt)
 	execute_anim_timer = maxf(0.0, execute_anim_timer - dt)
 	free_execute_timer = maxf(0.0, free_execute_timer - dt)
@@ -359,6 +419,23 @@ func tick_timers(dt: float, in_combat: bool) -> void:
 		if combat_idle_timer >= GameData.RAGE_DECAY_DELAY:
 			rage = maxf(0.0, rage - GameData.RAGE_DECAY_PER_SEC * dt)
 
+func _update_cape_trail(dt: float) -> void:
+	if cape_trail.size() < 4:
+		cape_trail = PackedVector2Array([pos, pos, pos, pos])
+	var anchor := pos + lunge_offset + Vector2(0.0, -leap_height)
+	var back_dir := -Vector2(cos(visual_facing), sin(visual_facing))
+	var r := get_current_radius()
+	cape_trail[0] = anchor + back_dir * (r * 0.28)
+	var seg_len := r * 0.44
+	for i in range(1, cape_trail.size()):
+		var prev := cape_trail[i - 1]
+		var target := prev + back_dir * seg_len
+		var cur := cape_trail[i].lerp(target, clampf(dt * (16.0 - float(i) * 2.2), 0.0, 1.0))
+		var diff := cur - prev
+		if diff.length() > seg_len * 1.25:
+			cur = prev + diff.normalized() * (seg_len * 1.25)
+		cape_trail[i] = cur
+
 func apply_damage(raw_amount: float) -> float:
 	if state == State.DEAD or is_airborne_invulnerable():
 		return 0.0
@@ -372,6 +449,7 @@ func apply_damage(raw_amount: float) -> float:
 	dmg -= absorbed
 	hp = maxf(0.0, hp - dmg)
 	hit_flash = 0.14
+	apply_squash(1.16, 0.86)
 	if dmg > 0.0:
 		var rage_gain := clampf(4.0 + (dmg / max_hp) * 45.0, 4.0, 10.0)
 		add_rage(rage_gain)

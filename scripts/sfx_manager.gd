@@ -221,6 +221,20 @@ func _make_sweep(duration: float, f0: float, f1: float, amp: float, noise_mix: f
 		buf[i] = (tone * (1.0 - noise_mix) + noise * noise_mix) * env * amp
 	return _pack_wav(buf)
 
+func play_combo(sound_name: String, combo_count: int, volume_boost_db: float = 0.0) -> void:
+	if audio_mode == AudioMode.MUTE_ALL or muted:
+		return
+	var stream: AudioStream = _streams.get(sound_name, null)
+	if stream == null:
+		return
+	var p := _players[_next_player]
+	_next_player = (_next_player + 1) % _players.size()
+	p.stream = stream
+	var combo_climb := clampf(float(combo_count) * 0.007, 0.0, 0.18)
+	p.pitch_scale = clampf(0.96 + combo_climb + randf_range(-0.04, 0.04), 0.72, 1.32)
+	p.volume_db = -5.5 + volume_boost_db
+	p.play()
+
 func _make_impact(duration: float, f0: float, f1: float, amp: float) -> AudioStreamWAV:
 	var n := int(duration * SAMPLE_RATE)
 	var buf := PackedFloat32Array()
@@ -230,10 +244,11 @@ func _make_impact(duration: float, f0: float, f1: float, amp: float) -> AudioStr
 		var t := float(i) / float(n)
 		var freq := lerpf(f0, f1, pow(t, 0.42))
 		phase += TAU * freq / float(SAMPLE_RATE)
-		var body := sin(phase) * pow(1.0 - t, 1.75)
-		var sub := sin(phase * 0.5) * pow(1.0 - t, 2.2) * 0.45
-		var crack := randf_range(-1.0, 1.0) * pow(1.0 - t, 4.2) * 0.62
-		buf[i] = clampf((body + sub + crack) * amp, -1.0, 1.0)
+		var body := sin(phase) * pow(1.0 - t, 1.70)
+		var sub := sin(phase * 0.5) * pow(1.0 - t, 2.15) * 0.50
+		var steel_ring := sin(phase * 3.17) * pow(1.0 - t, 5.0) * 0.24
+		var crack := randf_range(-1.0, 1.0) * pow(1.0 - t, 4.0) * 0.65
+		buf[i] = clampf((body + sub + steel_ring + crack) * amp, -1.0, 1.0)
 	return _pack_wav(buf)
 
 func _make_bell(duration: float, f0: float, f1: float, amp: float) -> AudioStreamWAV:
