@@ -494,6 +494,7 @@ func _update_transition(dt: float) -> void:
 	var to_dest := dest - warrior.pos
 	if to_dest.length() <= 14.0:
 		warrior.pos = dest
+		warrior.weapon_trail.clear()
 		phase = RunPhase.FIGHTING
 		var boss_info := GameData.get_boss_variant_for_key(key_level)
 		if current_room == 4:
@@ -713,6 +714,10 @@ func _spawn_earthshaker_fissure(origin: Vector2, angle: float) -> void:
 # ======================== 技能 1：冲锋（Charge） ========================
 
 func try_charge(allow_buffer: bool = true) -> bool:
+	if phase == RunPhase.TRANSITIONING and allow_buffer and warrior.state != WarriorEntity.State.DEAD:
+		_queue_action("charge")
+		buffer_timer = 0.55
+		return false
 	if phase != RunPhase.FIGHTING or warrior.state == WarriorEntity.State.DEAD:
 		return false
 	if not warrior.can_charge() or warrior.state == WarriorEntity.State.LEAPING or warrior.state == WarriorEntity.State.CHARGING:
@@ -855,6 +860,10 @@ func _on_charge_impact() -> void:
 # ======================== 技能 2：剑刃风暴（大风车） ========================
 
 func try_bladestorm(allow_buffer: bool = true) -> bool:
+	if phase == RunPhase.TRANSITIONING and allow_buffer and warrior.state != WarriorEntity.State.DEAD:
+		_queue_action("bladestorm")
+		buffer_timer = 0.55
+		return false
 	if phase != RunPhase.FIGHTING or warrior.state == WarriorEntity.State.DEAD:
 		return false
 	if warrior.bladestorm_cd > 0.0 or warrior.state == WarriorEntity.State.LEAPING or warrior.state == WarriorEntity.State.BLADESTORM:
@@ -1157,6 +1166,10 @@ func _detonate_lava_line(h: HazardEntity) -> void:
 # ======================== 技能 4：法术反射（盾反） ========================
 
 func try_reflect(allow_buffer: bool = true) -> bool:
+	if phase == RunPhase.TRANSITIONING and allow_buffer and warrior.state != WarriorEntity.State.DEAD:
+		_queue_action("reflect")
+		buffer_timer = 0.55
+		return false
 	if phase != RunPhase.FIGHTING or warrior.state == WarriorEntity.State.DEAD:
 		return false
 	if warrior.reflect_cd > 0.0:
@@ -1350,6 +1363,11 @@ func _on_enemy_killed(e: EnemyEntity, suppress_shadowmourne: bool = false) -> vo
 	vfx_items.append(VfxItem.make_shockwave(e.pos, 10.0, e.radius * 2.4, e_col.lightened(0.2), 0.30, 5.0))
 	vfx_items.append(VfxItem.make_light_burst(e.pos, e.radius * 3.0, e_col.lightened(0.35), 0.22))
 	vfx_items.append(VfxItem.make_smoke(e.pos, Vector2(0, -35), e.radius * 0.6, e.radius * 1.9, Color(e_col.r, e_col.g, e_col.b, 0.42), 0.48))
+	if e.archetype == EnemyEntity.Archetype.ELITE or e.archetype == EnemyEntity.Archetype.BOSS:
+		vfx_items.append(VfxItem.make_hit_star(e.pos, e.radius * 3.4, Color(1.0, 0.86, 0.34), 0.24))
+		vfx_items.append(VfxItem.make_shockwave(e.pos, 18.0, e.radius * 3.8, Color(1.0, 0.72, 0.22), 0.42, 8.0))
+		_trigger_hitstop(0.075 if e.archetype == EnemyEntity.Archetype.BOSS else 0.032)
+		_add_shake(14.0 if e.archetype == EnemyEntity.Archetype.BOSS else 7.5)
 	# 飞溅护甲/碎骨片
 	for i in range(6 if e.archetype == EnemyEntity.Archetype.BOSS else 4):
 		var ang := randf() * TAU

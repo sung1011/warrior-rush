@@ -155,40 +155,51 @@ func _make_bgm_loop(bpm: float, beats: int, intense: bool) -> AudioStreamWAV:
 
 		var root_freq: float = bass_roots[bar_idx]
 
-		# 1. 沉重战鼓底鼓（Kick）
+		# 1. 沉重战鼓底鼓（Kick）+ 第 4 小节结尾战鼓滚奏
 		var kick: float = 0.0
-		var do_kick: bool = (beat_idx % 2 == 0) or (intense and beat_frac >= 0.5 and beat_idx % 4 == 3)
+		var do_kick: bool = (beat_idx % 2 == 0) or (intense and beat_frac >= 0.5 and beat_idx % 4 == 3) or (bar_idx == 3 and beat_idx % 4 == 3)
 		if do_kick:
-			var kf: float = beat_frac if (beat_idx % 2 == 0) else (beat_frac - 0.5)
+			var kf: float = beat_frac if (beat_idx % 2 == 0 or bar_idx == 3) else (beat_frac - 0.5)
 			if kf >= 0.0 and kf < 0.35:
-				var k_pitch: float = lerpf(115.0, 42.0, minf(1.0, kf * 6.0))
-				kick = sin(TAU * k_pitch * kf) * exp(-kf * 13.0) * (0.45 if intense else 0.36)
+				var k_pitch: float = lerpf(124.0, 40.0, minf(1.0, kf * 6.5))
+				kick = sin(TAU * k_pitch * kf) * exp(-kf * 12.5) * (0.48 if intense else 0.38)
 
-		# 2. 金属军鼓/拍点（Snare）
+		# 2. 金属军鼓（Snare）+ 推进型金属踩镲（Hi-Hat）
+		var n: float = sin(float(i) * 12.9898) * 43758.5453
+		var pseudo_noise: float = (n - floorf(n)) * 2.0 - 1.0
 		var snare: float = 0.0
 		if beat_idx % 2 == 1 and beat_frac < 0.24:
-			var n: float = sin(float(i) * 12.9898) * 43758.5453
-			var pseudo_noise: float = (n - floorf(n)) * 2.0 - 1.0
-			snare = pseudo_noise * exp(-beat_frac * 18.0) * (0.20 if intense else 0.12)
+			var sn_body := sin(TAU * 185.0 * beat_frac) * exp(-beat_frac * 26.0) * 0.14
+			snare = (pseudo_noise * exp(-beat_frac * 17.0) * (0.20 if intense else 0.12)) + sn_body
+		var hat: float = 0.0
+		if sub_frac < 0.09:
+			var hat_accent := 0.055 if (sub_step % 2 == 1) else 0.032
+			hat = pseudo_noise * exp(-sub_frac * 52.0) * (hat_accent * (1.35 if intense else 0.85))
 
-		# 3. 脉动低音贝斯（锯齿+正弦混合）
-		var bass_env := exp(-sub_frac * (3.2 if intense else 2.2))
+		# 3. 失真暖感五度强力贝斯 Riff（根音 + 五度泛音 + 软饱和）
+		var bass_env := exp(-sub_frac * (3.0 if intense else 2.1))
 		var bass_phase := fmod(t * root_freq, 1.0)
-		var bass_saw := (bass_phase * 2.0 - 1.0) * 0.45 + sin(TAU * root_freq * t) * 0.55
-		var bass := bass_saw * bass_env * (0.24 if intense else 0.20)
+		var fifth_phase := fmod(t * root_freq * 1.498, 1.0)
+		var bass_raw := (bass_phase * 2.0 - 1.0) * 0.42 + sin(TAU * root_freq * t) * 0.50 + (fifth_phase * 2.0 - 1.0) * 0.22
+		var bass := tanh(bass_raw * 1.45) * bass_env * (0.25 if intense else 0.20)
 
-		# 4. 暗黑主旋律拨弦 / 铜管
+		# 4. 暗黑战歌铜管 / 史诗弦乐主旋律（双谐波微失谐）
 		var lead := 0.0
 		var lf: float = lead_notes[sub_step]
 		if lf > 0.0:
-			var l_env := minf(1.0, sub_frac * 14.0) * exp(-sub_frac * 2.6)
+			var l_env := minf(1.0, sub_frac * 14.0) * exp(-sub_frac * 2.4)
 			var tri := absf(fmod(t * lf, 1.0) * 4.0 - 2.0) - 1.0
-			lead = (tri * 0.6 + sin(TAU * lf * t) * 0.4) * l_env * (0.19 if intense else 0.15)
+			var brass := sin(TAU * lf * t) * 0.42 + sin(TAU * (lf * 2.0) * t) * 0.18 + tri * 0.40
+			lead = brass * l_env * (0.21 if intense else 0.16)
 
-		# 5. 五度氛围和弦垫底
-		var pad := (sin(TAU * root_freq * 2.0 * t) * 0.5 + sin(TAU * root_freq * 3.0 * t) * 0.5) * 0.07
+		# 5. 宽广失谐暗黑弦乐合唱铺底（根音八度 + 五度微拍频）
+		var pad := (
+			sin(TAU * (root_freq * 2.0) * t) * 0.36
+			+ sin(TAU * (root_freq * 2.0 + 0.55) * t) * 0.30
+			+ sin(TAU * (root_freq * 3.0 - 0.35) * t) * 0.34
+		) * (0.095 if intense else 0.085)
 
-		buf[i] = clampf(kick + snare + bass + lead + pad, -0.92, 0.92)
+		buf[i] = tanh((kick + snare + hat + bass + lead + pad) * 1.10) * 0.90
 
 	var wav := _pack_wav(buf)
 	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD

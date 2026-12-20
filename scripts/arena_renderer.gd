@@ -308,9 +308,9 @@ static func _draw_enemies(arena: CombatArena, c: CanvasItem, z: float) -> void:
 		if e.slow_timer > 0.0:
 			c.draw_arc(ground_sp, r + 2.0 * z, 0.0, TAU, 18, Color(0.38, 0.88, 1.0, 0.88), 2.0 * z)
 
-		# 4. 4x 超采样手绘暗黑 2.5D 怪物 / Boss 精灵绘制
+		# 4. 4x 超采样手绘暗黑 2.5D 怪物 / Boss 精灵绘制（放大比例强化竖屏辨识度）
 		var spr := ArtAssets.get_enemy_sprite(e.archetype, e.boss_variant)
-		var spr_scale_mult := 3.55 if e.archetype == EnemyEntity.Archetype.BOSS else (3.35 if e.archetype == EnemyEntity.Archetype.ELITE else 3.20)
+		var spr_scale_mult := 4.15 if e.archetype == EnemyEntity.Archetype.BOSS else (3.95 if e.archetype == EnemyEntity.Archetype.ELITE else 3.85)
 		var draw_sz := r * spr_scale_mult
 		var mod := Color(2.5, 2.4, 2.2, 1.0) if e.hit_flash > 0.0 else (Color(1.22, 0.88, 0.85, 1.0) if e.boss_phase2 else Color.WHITE)
 		if spr != null:
@@ -322,16 +322,16 @@ static func _draw_enemies(arena: CombatArena, c: CanvasItem, z: float) -> void:
 		if e.archetype == EnemyEntity.Archetype.BOSS and e.boss_variant == "flame_weaver":
 			for orb_i in range(3):
 				var oa := arena._torch_phase * (1.35 if e.boss_phase2 else 0.9) + float(orb_i) * (TAU / 3.0)
-				var op := sp + Vector2(cos(oa), sin(oa)) * (r * 1.55)
-				c.draw_circle(op, 8.5 * z, Color(1.0, 0.50, 0.12))
-				c.draw_circle(op, 4.0 * z, Color(1.0, 0.96, 0.78))
+				var op := sp + Vector2(cos(oa), sin(oa)) * (r * 1.72)
+				c.draw_circle(op, 9.0 * z, Color(1.0, 0.50, 0.12))
+				c.draw_circle(op, 4.2 * z, Color(1.0, 0.96, 0.78))
 
 		# 眩晕 / 恐惧状态环
 		if e.stun_timer > 0.0:
 			var sa := arena._torch_phase * 2.2
-			c.draw_arc(sp + Vector2(0, -r - 12.0), 8.5, sa, sa + 4.4, 14, Color(1.0, 0.92, 0.25), 2.8)
+			c.draw_arc(sp + Vector2(0, -r * 1.38 - 12.0), 8.5, sa, sa + 4.4, 14, Color(1.0, 0.92, 0.25), 2.8)
 		elif e.fear_timer > 0.0:
-			c.draw_arc(sp + Vector2(0, -r - 12.0), 8.5, 0.0, TAU, 14, Color(0.86, 0.28, 0.98), 2.8)
+			c.draw_arc(sp + Vector2(0, -r * 1.38 - 12.0), 8.5, 0.0, TAU, 14, Color(0.86, 0.28, 0.98), 2.8)
 
 static func _draw_warrior(arena: CombatArena, c: CanvasItem, z: float) -> void:
 	var w := arena.warrior
@@ -339,43 +339,58 @@ static func _draw_warrior(arena: CombatArena, c: CanvasItem, z: float) -> void:
 		return
 	var ground_sp := arena._world_to_screen(w.pos)
 	var walking := (w.state == WarriorEntity.State.AUTO_ADVANCE or arena.phase == CombatArena.RunPhase.TRANSITIONING)
-	var walk_bob := (absf(sin(w.stride_phase)) * -3.6 * z) if walking else sin(arena._torch_phase * 0.55) * 1.1 * z
+	var walk_bob := (absf(sin(w.stride_phase)) * -3.8 * z) if walking else sin(arena._torch_phase * 0.55) * 1.2 * z
 	var walk_sway := (sin(w.stride_phase) * 0.09) if walking else 0.0
 	var sp := arena._world_to_screen(w.pos + w.lunge_offset) + Vector2(0.0, -w.leap_height * z + walk_bob)
 	var r := w.get_current_radius() * z
 
 	# 1. 柔和地面阴影（随跳跃高度动态缩放）
 	var shadow_scale := clampf(1.0 - w.leap_height / 220.0, 0.42, 1.0)
-	_draw_ground_shadow(c, ground_sp + Vector2(0, 8.5 * z), r * 1.32 * shadow_scale, r * 0.86 * shadow_scale)
+	_draw_ground_shadow(c, ground_sp + Vector2(0, 9.5 * z), r * 1.48 * shadow_scale, r * 0.96 * shadow_scale)
 
-	# 2. 4 节点物理飘扬破风披风（带暗金镶边）
-	var cape_col := Color(0.16, 0.44, 0.82) if w.spec_id == "prot" else (Color(0.82, 0.18, 0.14) if w.spec_id == "fury" else Color(0.72, 0.12, 0.18))
-	var trim_col := Color(0.48, 0.88, 1.0) if w.spec_id == "prot" else Color(0.95, 0.76, 0.32)
+	# 2. 燕尾雕纹物理飘风战袍（中心折痕阴影 + 渐窄燕尾下摆 + 细金镶边）
+	var cape_col := Color(0.14, 0.40, 0.78) if w.spec_id == "prot" else (Color(0.76, 0.14, 0.14) if w.spec_id == "fury" else Color(0.66, 0.10, 0.16))
+	var trim_col := Color(0.46, 0.86, 1.0, 0.82) if w.spec_id == "prot" else Color(0.92, 0.74, 0.32, 0.80)
 	if w.cape_trail.size() >= 4:
 		var left_pts := PackedVector2Array()
 		var right_pts := PackedVector2Array()
+		var mid_pts := PackedVector2Array()
 		for i in range(4):
 			var pt_s := arena._world_to_screen(w.cape_trail[i])
 			var tangent := (w.cape_trail[mini(3, i + 1)] - w.cape_trail[maxi(0, i - 1)]).normalized()
 			if tangent.length_squared() < 0.01:
 				tangent = -Vector2(cos(w.visual_facing), sin(w.visual_facing))
 			var nrm := Vector2(-tangent.y, tangent.x)
-			var half_w := lerpf(r * 0.72, r * 1.02, float(i) / 3.0)
-			var flutter := sin(arena._torch_phase * 2.3 + float(i) * 0.9) * (2.6 * float(i)) * z
+			var t_frac := float(i) / 3.0
+			var half_w := lerpf(r * 0.56, r * 0.90, pow(t_frac, 0.85))
+			var flutter := sin(arena._torch_phase * 2.4 + float(i) * 1.05) * (2.4 * float(i)) * z
+			mid_pts.append(pt_s + nrm * (flutter * 0.45))
 			left_pts.append(pt_s + nrm * (half_w + flutter))
 			right_pts.append(pt_s - nrm * (half_w - flutter))
-		var poly := PackedVector2Array()
-		for pt in left_pts:
-			poly.append(pt)
-		for i in range(right_pts.size() - 1, -1, -1):
-			poly.append(right_pts[i])
-		c.draw_colored_polygon(poly, cape_col.darkened(0.26))
-		c.draw_polyline(PackedVector2Array([left_pts[0], left_pts[3], right_pts[3], right_pts[0]]), trim_col.darkened(0.12), 2.4 * z)
+		var notch_pt := mid_pts[3].lerp(mid_pts[2], 0.36)
+		var poly := PackedVector2Array([
+			left_pts[0], left_pts[1], left_pts[2], left_pts[3],
+			notch_pt,
+			right_pts[3], right_pts[2], right_pts[1], right_pts[0],
+		])
+		c.draw_colored_polygon(poly, cape_col.darkened(0.24))
+		# 中心布料折痕暗带，增强立体布料褶皱感
+		var fold_poly := PackedVector2Array([
+			mid_pts[0].lerp(left_pts[0], 0.25),
+			mid_pts[2].lerp(left_pts[2], 0.32),
+			notch_pt,
+			mid_pts[2].lerp(right_pts[2], 0.32),
+			mid_pts[0].lerp(right_pts[0], 0.25),
+		])
+		c.draw_colored_polygon(fold_poly, cape_col.darkened(0.46))
+		# 精致燕尾金线勾边
+		var hem_line := PackedVector2Array([left_pts[0], left_pts[1], left_pts[2], left_pts[3], notch_pt, right_pts[3], right_pts[2], right_pts[1], right_pts[0]])
+		c.draw_polyline(hem_line, trim_col, 1.7 * z)
 
 	# 3. 关节化手绘传奇武器精灵（按三段式挥砍曲线平滑挥舞）
 	var wp_tex := ArtAssets.get_weapon_sprite(w.weapon_id)
 	var sword_angle := w.spin_angle if w.state == WarriorEntity.State.BLADESTORM else (w.visual_facing + w.get_weapon_swing_offset())
-	var wp_len := r * (3.65 if w.spec_id == "arms" else 3.25)
+	var wp_len := r * (4.15 if w.spec_id == "arms" else 3.72)
 	if wp_tex != null:
 		_draw_weapon_sprite(c, wp_tex, sp, sword_angle, wp_len, w.visual_scale)
 		if w.spec_id == "fury":
@@ -383,7 +398,7 @@ static func _draw_warrior(arena: CombatArena, c: CanvasItem, z: float) -> void:
 
 	# 4. 4x 超采样手绘暗黑 2.5D 战士战甲精灵
 	var body_spr := ArtAssets.get_warrior_sprite(w.spec_id)
-	var body_sz := r * 3.45
+	var body_sz := r * 4.05
 	var body_mod := Color(2.5, 2.4, 2.2, 1.0) if w.hit_flash > 0.0 else (Color(1.28, 1.08, 0.62, 1.0) if w.is_avatar_active() else Color.WHITE)
 	if body_spr != null:
 		c.draw_set_transform(sp, w.visual_facing + walk_sway, w.visual_scale)
@@ -394,11 +409,11 @@ static func _draw_warrior(arena: CombatArena, c: CanvasItem, z: float) -> void:
 	if w.spec_id == "prot" and ArtAssets.spr_shield_prot != null:
 		var dir := Vector2(cos(w.visual_facing), sin(w.visual_facing))
 		var perp := Vector2(-dir.y, dir.x)
-		var sh_pos := sp + dir * r * 0.96 - perp * r * 0.78
-		_draw_tex_centered(c, ArtAssets.spr_shield_prot, sh_pos, r * 1.75, w.visual_facing + PI * 0.5, Color.WHITE)
+		var sh_pos := sp + dir * r * 1.08 - perp * r * 0.88
+		_draw_tex_centered(c, ArtAssets.spr_shield_prot, sh_pos, r * 2.02, w.visual_facing + PI * 0.5, Color.WHITE)
 
 	if w.shield_hp > 0.0:
-		c.draw_arc(sp, r * 1.42, 0.0, TAU, 26, Color(0.45, 0.88, 1.0, 0.88), 3.2 * z)
+		c.draw_arc(sp, r * 1.56, 0.0, TAU, 26, Color(0.45, 0.88, 1.0, 0.88), 3.2 * z)
 
 static func _draw_weapon_sprite(c: CanvasItem, tex: Texture2D, origin: Vector2, angle: float, size: float, vscale: Vector2) -> void:
 	# 握柄位于贴图左侧 x = 0.18 处，让武器自然绕战士手部旋转挥劈
@@ -451,9 +466,9 @@ static func _draw_enemy_overhead_bars(arena: CombatArena, c: CanvasItem, z: floa
 	for e in arena._get_alive_enemies():
 		var sp := arena._world_to_screen(e.pos)
 		var r := e.radius * z
-		var bw := (72.0 if e.archetype == EnemyEntity.Archetype.BOSS else (50.0 if e.archetype == EnemyEntity.Archetype.ELITE else 36.0))
+		var bw := (78.0 if e.archetype == EnemyEntity.Archetype.BOSS else (54.0 if e.archetype == EnemyEntity.Archetype.ELITE else 40.0))
 		var bh := 6.0 if e.archetype == EnemyEntity.Archetype.BOSS else 5.0
-		var bar_pos := Vector2(sp.x - bw * 0.5, sp.y - r - 18.0)
+		var bar_pos := Vector2(sp.x - bw * 0.5, sp.y - r * 1.38 - 16.0)
 
 		c.draw_rect(Rect2(bar_pos - Vector2(1.5, 1.5), Vector2(bw + 3.0, bh + 3.0)), Color(0.04, 0.03, 0.06, 0.92))
 		var ratio := e.hp_ratio()
@@ -648,26 +663,38 @@ static func draw_vfx_additive_layer(arena: CombatArena, c: CanvasItem) -> void:
 
 static func _draw_weapon_ribbon_trail(arena: CombatArena, c: CanvasItem, z: float) -> void:
 	var w := arena.warrior
+	if arena.phase != CombatArena.RunPhase.FIGHTING:
+		return
+	var active_swing: bool = (w.swing_anim_timer > 0.0 or w.state == WarriorEntity.State.BLADESTORM or w.state == WarriorEntity.State.CHARGING or w.state == WarriorEntity.State.EXECUTING)
+	if not active_swing:
+		return
 	var n := w.weapon_trail.size()
 	if n < 2:
 		return
-	var col := Color(0.45, 0.94, 1.0) if w.weapon_id == "thunderfury" else (Color(0.84, 0.42, 1.0) if w.weapon_id == "shadowmourne" else Color(1.0, 0.62, 0.18))
+	var col := Color(0.42, 0.94, 1.0) if w.weapon_id == "thunderfury" else (Color(0.84, 0.40, 1.0) if w.weapon_id == "shadowmourne" else Color(1.0, 0.60, 0.16))
 	if w.is_avatar_active():
 		col = Color(1.0, 0.82, 0.24)
+	var max_seg := 76.0 * z
 	for i in range(n - 1):
-		var t := float(i + 1) / float(n)
 		var p1 := arena._world_to_screen(w.weapon_trail[i])
 		var p2 := arena._world_to_screen(w.weapon_trail[i + 1])
-		c.draw_line(p1, p2, Color(col.r, col.g, col.b, t * 0.72), (2.0 + t * 9.0) * z)
-		c.draw_line(p1, p2, Color(1.0, 0.98, 0.92, t * 0.55), (1.0 + t * 3.5) * z)
+		if p1.distance_to(p2) > max_seg:
+			continue
+		var t := float(i + 1) / float(n)
+		c.draw_line(p1, p2, Color(col.r, col.g, col.b, t * 0.68), (2.2 + t * 9.5) * z)
+		c.draw_line(p1, p2, Color(1.0, 0.98, 0.92, t * 0.48), (1.0 + t * 3.2) * z)
 
 static func draw_world_text_layer(arena: CombatArena, c: CanvasItem) -> void:
 	if arena._default_font == null:
 		return
 	for t in arena.floating_texts:
 		var sp := arena._world_to_screen(t.pos)
+		# 靠近底部技能区自动淡出，绝不与下方血条/技能圆环重影
+		var hud_fade := clampf((728.0 - sp.y) / 68.0, 0.0, 1.0)
+		if hud_fade <= 0.02:
+			continue
 		var col := t.color
-		col.a = t.get_alpha()
+		col.a = t.get_alpha() * hud_fade
 		var sz := int(round(float(t.font_size) * t.get_scale()))
 		var out_col := t.outline_color
 		out_col.a = col.a * 0.95

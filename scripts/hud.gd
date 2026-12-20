@@ -476,8 +476,10 @@ func show_banner(title_txt: String, subtitle_txt: String, accent: Color = Color(
 	var sb := _banner_panel.get_theme_stylebox("panel") as StyleBoxFlat
 	if sb != null:
 		sb.border_color = accent
+	var has_boss := (arena != null and arena.get_active_boss() != null) or (_boss_box != null and _boss_box.visible)
+	var base_y := 200.0 if has_boss else 148.0
 	_banner_panel.visible = true
-	_banner_panel.position = Vector2(34, 152)
+	_banner_panel.position = Vector2(34, base_y)
 	_banner_panel.pivot_offset = _banner_panel.size * 0.5
 	_banner_panel.scale = Vector2(0.86, 0.86)
 	_banner_panel.modulate = Color(1.0, 1.0, 1.0, 0.0)
@@ -488,7 +490,7 @@ func show_banner(title_txt: String, subtitle_txt: String, accent: Color = Color(
 	_banner_tween.chain().tween_interval(1.75)
 	_banner_tween.chain().set_parallel(true)
 	_banner_tween.tween_property(_banner_panel, "modulate:a", 0.0, 0.40)
-	_banner_tween.tween_property(_banner_panel, "position:y", 138.0, 0.40).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	_banner_tween.tween_property(_banner_panel, "position:y", base_y - 14.0, 0.40).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	_banner_tween.chain().tween_callback(func(): _banner_panel.visible = false)
 
 func _build_title_overlay(root: Control) -> void:
@@ -500,7 +502,7 @@ func _build_title_overlay(root: Control) -> void:
 	# 顶部/底部柔和暗角幕布，中央 y=195..605 完全留给实机火把地牢与战士立姿
 	var top_veil := TextureRect.new()
 	top_veil.position = Vector2(0, 0)
-	top_veil.size = Vector2(540, 230)
+	top_veil.size = Vector2(540, 236)
 	top_veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top_veil.texture = _make_vertical_gradient(Color(0.025, 0.02, 0.04, 0.90), Color(0.025, 0.02, 0.04, 0.0))
 	_title_overlay.add_child(top_veil)
@@ -521,8 +523,8 @@ func _build_title_overlay(root: Control) -> void:
 
 	# 顶部锻金主徽标
 	var crest_box := VBoxContainer.new()
-	crest_box.position = Vector2(24, 52)
-	crest_box.size = Vector2(492, 134)
+	crest_box.position = Vector2(24, 48)
+	crest_box.size = Vector2(492, 146)
 	crest_box.add_theme_constant_override("separation", 4)
 	crest_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_title_overlay.add_child(crest_box)
@@ -548,6 +550,34 @@ func _build_title_overlay(root: Control) -> void:
 	main_title.add_theme_constant_override("shadow_offset_y", 4)
 	main_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	crest_box.add_child(main_title)
+
+	# 锻金横条纹饰分割线
+	var div_row := HBoxContainer.new()
+	div_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	div_row.add_theme_constant_override("separation", 10)
+	div_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	crest_box.add_child(div_row)
+
+	var line_l := ColorRect.new()
+	line_l.custom_minimum_size = Vector2(118, 2)
+	line_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	line_l.color = Color(0.92, 0.72, 0.30, 0.78)
+	line_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	div_row.add_child(line_l)
+
+	var div_gem := Label.new()
+	div_gem.text = "★"
+	div_gem.add_theme_font_size_override("font_size", 11)
+	div_gem.add_theme_color_override("font_color", Color(1.0, 0.86, 0.36))
+	div_gem.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	div_row.add_child(div_gem)
+
+	var line_r := ColorRect.new()
+	line_r.custom_minimum_size = Vector2(118, 2)
+	line_r.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	line_r.color = Color(0.92, 0.72, 0.30, 0.78)
+	line_r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	div_row.add_child(line_r)
 
 	var sub_title := Label.new()
 	sub_title.text = "冲锋打断 · 大风车割草 · 英雄飞跃 · 盾反斩杀"
@@ -761,10 +791,49 @@ func _build_armory_modal() -> void:
 		var sid: String = s["id"]
 		var sb := Button.new()
 		sb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		sb.custom_minimum_size = Vector2(0, 56)
+		sb.custom_minimum_size = Vector2(0, 68)
 		sb.focus_mode = Control.FOCUS_NONE
-		sb.text = "%s\n(%s)" % [s["name"], s["weapon_tag"]]
-		sb.add_theme_font_size_override("font_size", 15)
+		sb.text = ""
+		var row_in := HBoxContainer.new()
+		row_in.set_anchors_preset(Control.PRESET_FULL_RECT)
+		row_in.offset_left = 8
+		row_in.offset_top = 6
+		row_in.offset_right = -8
+		row_in.offset_bottom = -6
+		row_in.add_theme_constant_override("separation", 6)
+		row_in.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		sb.add_child(row_in)
+
+		var icon_tr := TextureRect.new()
+		icon_tr.texture = ArtAssets.get_warrior_sprite(sid)
+		icon_tr.custom_minimum_size = Vector2(40, 40)
+		icon_tr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		icon_tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon_tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon_tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row_in.add_child(icon_tr)
+
+		var txt_v := VBoxContainer.new()
+		txt_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		txt_v.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		txt_v.add_theme_constant_override("separation", 1)
+		txt_v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row_in.add_child(txt_v)
+
+		var name_l := Label.new()
+		name_l.text = str(s["name"])
+		name_l.add_theme_font_size_override("font_size", 15)
+		name_l.add_theme_color_override("font_color", Color(1.0, 0.95, 0.84))
+		name_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		txt_v.add_child(name_l)
+
+		var tag_l := Label.new()
+		tag_l.text = str(s["weapon_tag"])
+		tag_l.add_theme_font_size_override("font_size", 11)
+		tag_l.add_theme_color_override("font_color", Color(0.82, 0.80, 0.88))
+		tag_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		txt_v.add_child(tag_l)
+
 		sb.pressed.connect(func():
 			SfxManager.play("ui_click", 0.03, -1.0)
 			GameData.selected_spec_id = sid
@@ -1007,8 +1076,21 @@ func _rebuild_talent_tree_ui() -> void:
 			)
 			_talent_list_box.add_child(btn)
 
+func _get_legendary_icon(lid: String, slot_name: String) -> Texture2D:
+	if slot_name == "weapon":
+		return ArtAssets.get_weapon_sprite(lid)
+	match lid:
+		"azzinoth_bulwark":
+			return ArtAssets.spr_shield_prot
+		"deathbringers_will":
+			return ArtAssets.icon_bladestorm
+		"death_bell":
+			return ArtAssets.icon_execute
+	return ArtAssets.spr_shield_prot
+
 func _rebuild_legendary_slot_list(container: VBoxContainer, slot_name: String, equipped_id: String) -> void:
 	for c in container.get_children():
+		container.remove_child(c)
 		c.queue_free()
 	for item in GameData.get_legendaries_by_slot(slot_name):
 		var lid: String = item["id"]
@@ -1017,15 +1099,10 @@ func _rebuild_legendary_slot_list(container: VBoxContainer, slot_name: String, e
 		var col: Color = item["color"]
 
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(0, 74)
+		btn.custom_minimum_size = Vector2(0, 78)
 		btn.focus_mode = Control.FOCUS_NONE
-		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		btn.add_theme_font_size_override("font_size", 13)
+		btn.text = ""
 		if unlocked:
-			var tag := "【已装备】" if equipped else "【点击装备】"
-			btn.text = "%s %s\n%s" % [tag, item["name"], item["desc"]]
-			btn.add_theme_color_override("font_color", Color(0.98, 0.96, 0.94))
 			_apply_btn_style(btn, col.darkened(0.68) if equipped else Color(0.15, 0.14, 0.20), col if equipped else Color(0.38, 0.36, 0.48), 10)
 			btn.pressed.connect(func():
 				SfxManager.play("ui_click", 0.03, -1.0)
@@ -1037,10 +1114,66 @@ func _rebuild_legendary_slot_list(container: VBoxContainer, slot_name: String, e
 				_refresh_armory_ui()
 			)
 		else:
-			btn.text = "【未解锁 · 击败 Boss 掉落】 %s\n%s" % [item["name"], item["desc"]]
 			btn.disabled = true
-			btn.add_theme_color_override("font_color", Color(0.60, 0.60, 0.68))
 			_apply_btn_style(btn, Color(0.11, 0.10, 0.14), Color(0.26, 0.25, 0.32), 10)
+
+		var row := HBoxContainer.new()
+		row.set_anchors_preset(Control.PRESET_FULL_RECT)
+		row.offset_left = 10
+		row.offset_top = 8
+		row.offset_right = -10
+		row.offset_bottom = -8
+		row.add_theme_constant_override("separation", 10)
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		btn.add_child(row)
+
+		var frame := PanelContainer.new()
+		frame.custom_minimum_size = Vector2(54, 54)
+		frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var fsb := _make_box_style(Color(0.06, 0.05, 0.09, 0.96), col if unlocked else Color(0.30, 0.28, 0.36), 8)
+		fsb.content_margin_left = 4
+		fsb.content_margin_right = 4
+		fsb.content_margin_top = 4
+		fsb.content_margin_bottom = 4
+		frame.add_theme_stylebox_override("panel", fsb)
+		row.add_child(frame)
+
+		var icon_tr := TextureRect.new()
+		icon_tr.texture = _get_legendary_icon(lid, slot_name)
+		icon_tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon_tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon_tr.modulate = Color.WHITE if unlocked else Color(0.42, 0.42, 0.48, 0.85)
+		icon_tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		frame.add_child(icon_tr)
+
+		var text_v := VBoxContainer.new()
+		text_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		text_v.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		text_v.add_theme_constant_override("separation", 3)
+		text_v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(text_v)
+
+		var title_l := Label.new()
+		if unlocked:
+			var tag := "★ 已装备" if equipped else "◆ 点击装备"
+			title_l.text = "%s  %s" % [tag, item["name"]]
+			title_l.add_theme_color_override("font_color", col.lightened(0.28) if equipped else Color(0.98, 0.95, 0.88))
+		else:
+			title_l.text = "未解锁（Boss 掉落）  %s" % item["name"]
+			title_l.add_theme_color_override("font_color", Color(0.62, 0.62, 0.70))
+		title_l.add_theme_font_size_override("font_size", 14)
+		title_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		text_v.add_child(title_l)
+
+		var desc_l := Label.new()
+		desc_l.text = str(item["desc"])
+		desc_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		desc_l.add_theme_font_size_override("font_size", 12)
+		desc_l.add_theme_color_override("font_color", Color(0.86, 0.85, 0.90) if unlocked else Color(0.54, 0.54, 0.62))
+		desc_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		text_v.add_child(desc_l)
+
 		container.add_child(btn)
 
 func show_tip(message: String) -> void:
@@ -1196,10 +1329,24 @@ func show_anima_choices(options: Array) -> void:
 		var card_desc := Label.new()
 		card_desc.text = str(opt["desc"])
 		card_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		card_desc.add_theme_font_size_override("font_size", 14)
-		card_desc.add_theme_color_override("font_color", Color(0.88, 0.87, 0.92))
+		card_desc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		card_desc.add_theme_font_size_override("font_size", 15)
+		card_desc.add_theme_color_override("font_color", Color(0.90, 0.89, 0.94))
 		card_desc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		inner.add_child(card_desc)
+
+		var foot_line := ColorRect.new()
+		foot_line.custom_minimum_size = Vector2(0, 1)
+		foot_line.color = Color(accent.r, accent.g, accent.b, 0.36)
+		foot_line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		inner.add_child(foot_line)
+
+		var foot_lbl := Label.new()
+		foot_lbl.text = "★ 立即生效并进入下一房间 · 持续至本局大秘境结束"
+		foot_lbl.add_theme_font_size_override("font_size", 12)
+		foot_lbl.add_theme_color_override("font_color", accent.lightened(0.26))
+		foot_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		inner.add_child(foot_lbl)
 
 		var chosen_id: String = opt["id"]
 		card_btn.pressed.connect(func():
@@ -1324,7 +1471,7 @@ func _process(delta: float) -> void:
 		_title_loadout_lbl.text = "%s · %s + %s" % [spec_name, w_short, t_short]
 		_title_record_lbl.text = "最高：%s  |  勇气 %d  |  传奇 %d/6  |  %s" % [best_str, GameData.valor_points, GameData.unlocked_legendaries.size(), str(boss_info["name"])]
 		_title_start_btn.text = "★ 开始冲锋 · 挑战 M+%d (%s) ★" % [arena.key_level, str(arena.current_affix.get("name", "常规"))]
-		_title_talent_btn.text = "★ 战士天赋树 ●" if GameData.can_upgrade_any_talent() else "★ 战士天赋树"
+		_title_talent_btn.text = "★ 战士天赋树 · 可升级" if GameData.can_upgrade_any_talent() else "★ 战士天赋树"
 		var t_pulse := 1.0 + sin(_pulse_t * 0.55) * 0.015
 		_title_start_btn.pivot_offset = _title_start_btn.size * 0.5
 		_title_start_btn.scale = Vector2(t_pulse, t_pulse)
@@ -1376,9 +1523,10 @@ func _process(delta: float) -> void:
 	else:
 		_boss_box.visible = false
 
-	# 右侧连击与战斗评价刷新
+	# 右侧连击与战斗评价刷新（Boss 战自动让出上方横幅区域，绝不遮挡）
 	if arena.combo_count >= 2 and arena.phase == CombatArena.RunPhase.FIGHTING:
 		_combo_panel.visible = true
+		_combo_panel.position.y = 288.0 if (boss != null) else 234.0
 		var rank: Dictionary = arena.get_style_rank()
 		var rank_grade: String = str(rank["grade"])
 		var rank_title: String = str(rank["title"])
