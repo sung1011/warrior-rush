@@ -1,0 +1,66 @@
+class_name HazardEntity
+extends RefCounted
+
+## 地面持续/延迟效果：灼热路径（冲锋熔岩线）、烈焰刀锋火环、大秘境血池、三连余震
+
+enum Kind {
+	LAVA_LINE,       # 灼热路径：可被大跳引爆
+	FIRE_RING,       # 烈焰刀锋：大风车过载火环
+	BLOOD_POOL,      # 大秘境词缀：怪死留腐蚀血池（伤玩家）
+	DELAYED_QUAKE,   # 三连余震：延迟地震波
+}
+
+var kind: Kind
+var pos: Vector2
+var end_pos: Vector2
+var radius: float = 75.0
+var life: float = 3.0
+var max_life: float = 3.0
+var tick_timer: float = 0.0
+var tick_interval: float = 0.45
+var damage: float = 35.0
+var triggered: bool = false
+
+static func make_lava_line(p_from: Vector2, p_to: Vector2, p_dmg: float) -> HazardEntity:
+	var h := HazardEntity.new()
+	h.kind = Kind.LAVA_LINE
+	h.pos = p_from
+	h.end_pos = p_to
+	h.radius = 28.0
+	h.life = 5.0
+	h.max_life = 5.0
+	h.tick_interval = 0.45
+	h.damage = p_dmg
+	return h
+
+static func make_fire_ring(p_pos: Vector2, p_radius: float, p_dmg: float) -> HazardEntity:
+	var h := HazardEntity.new()
+	h.kind = Kind.FIRE_RING
+	h.pos = p_pos
+	h.radius = p_radius
+	h.life = 3.0
+	h.max_life = 3.0
+	h.tick_interval = 0.4
+	h.damage = p_dmg
+	return h
+
+static func make_blood_pool(p_pos: Vector2, p_dmg: float) -> HazardEntity:
+	var h := HazardEntity.new()
+	h.kind = Kind.BLOOD_POOL
+	h.pos = p_pos
+	h.radius = 54.0
+	h.life = 5.5
+	h.max_life = 5.5
+	h.tick_interval = 0.55
+	h.damage = p_dmg
+	return h
+
+static func make_delayed_quake(p_pos: Vector2, p_radius: float, p_delay: float, p_dmg: float) -> HazardEntity:
+	var h := HazardEntity.new()
+	h.kind = Kind.DELAYED_QUAKE
+	h.pos = p_pos
+	h.radius = p_radius
+	h.life = p_delay
+	h.max_life = p_delay
+	h.damage = p_dmg
+	return h
