@@ -7,8 +7,10 @@ signal anima_choice_requested(options: Array)
 signal run_victory(summary: Dictionary)
 signal run_defeat(summary: Dictionary)
 signal tip_triggered(message: String)
+signal banner_requested(title: String, subtitle: String, accent: Color)
 
 enum RunPhase {
+	TITLE,
 	FIGHTING,
 	TRANSITIONING,
 	ANIMA_SELECT,
@@ -17,7 +19,7 @@ enum RunPhase {
 	DEFEAT,
 }
 
-var phase: RunPhase = RunPhase.FIGHTING
+var phase: RunPhase = RunPhase.TITLE
 var _phase_before_armory: RunPhase = RunPhase.FIGHTING
 var key_level: int = 1
 var current_affix: Dictionary = {}
@@ -30,6 +32,7 @@ var enemies: Array[EnemyEntity] = []
 var projectiles: Array[ProjectileEntity] = []
 var hazards: Array[HazardEntity] = []
 var destructibles: Array[DestructibleEntity] = []
+var loot_orbs: Array[LootOrb] = []
 var vfx_items: Array[VfxItem] = []
 var decals: Array[VfxItem] = []
 var floating_texts: Array[FloatingTextItem] = []
@@ -86,6 +89,8 @@ var max_combo: int = 0
 var combo_timer: float = 0.0
 var style_score: float = 0.0
 var max_style_grade: String = "D"
+var _prev_style_grade: String = "D"
+var _text_stagger_idx: int = 0
 
 # 本局高光数据统计
 var stat_kills: int = 0
@@ -104,7 +109,8 @@ func _ready() -> void:
 		_default_font = ThemeDB.fallback_font
 	_setup_render_layers()
 	_setup_post_process_layer()
-	start_new_run(1)
+	var init_key := maxi(1, GameData.highest_key_cleared)
+	start_new_run(init_key, true)
 
 func _setup_render_layers() -> void:
 	_floor_layer = ArenaRenderLayer.new()
@@ -166,19 +172,20 @@ func _queue_redraw_all() -> void:
 		_vfx_add_layer.queue_redraw()
 		_text_layer.queue_redraw()
 
-func start_new_run(p_key_level: int) -> void:
+func start_new_run(p_key_level: int, start_in_title: bool = false) -> void:
 	key_level = maxi(1, p_key_level)
 	current_affix = GameData.get_affix_for_key(key_level)
 	current_room = 1
 	room_center_y = 0.0
 	run_elapsed = 0.0
 	volcanic_timer = 3.2
-	phase = RunPhase.FIGHTING
+	phase = RunPhase.TITLE if start_in_title else RunPhase.FIGHTING
 
 	enemies.clear()
 	projectiles.clear()
 	hazards.clear()
 	destructibles.clear()
+	loot_orbs.clear()
 	vfx_items.clear()
 	decals.clear()
 	floating_texts.clear()
@@ -188,6 +195,7 @@ func start_new_run(p_key_level: int) -> void:
 	combo_timer = 0.0
 	style_score = 0.0
 	max_style_grade = "D"
+	_prev_style_grade = "D"
 	stat_kills = 0
 	stat_interrupts = 0
 	stat_perfect_reflects = 0
@@ -206,14 +214,26 @@ func start_new_run(p_key_level: int) -> void:
 	zoom_punch = 0.0
 
 	warrior.reset_for_run(Vector2(0.0, 220.0), false)
+	warrior.weapon_trail.clear()
 	cam_pos = warrior.pos + Vector2(0.0, -90.0)
 	_spawn_room_contents(1)
 	SfxManager.play_bgm("dungeon")
+	if not start_in_title:
+		var spec_name: String = str(GameData.get_spec_by_id(warrior.spec_id).get("name", "武器战"))
+		banner_requested.emit("M+%d · %s" % [key_level, current_affix["name"]], "%s 冲锋入阵 · 房间 1/4" % spec_name, current_affix["color"])
+
+func begin_run_from_title() -> void:
+	if phase != RunPhase.TITLE:
+		return
+	warrior.apply_loadout(GameData.selected_spec_id, GameData.equipped_weapon_id, GameData.equipped_trinket_id, true)
+	phase = RunPhase.FIGHTING
+	SfxManager.play("charge", 0.04, 1.5)
+	SfxManager.play_bgm("dungeon")
 	var spec_name: String = str(GameData.get_spec_by_id(warrior.spec_id).get("name", "武器战"))
-	_spawn_floating_text(warrior.pos + Vector2(0, -40), "M+%d · %s (%s)" % [key_level, current_affix["name"], spec_name], current_affix["color"], 21, 1.4, 1.3)
+	banner_requested.emit("M+%d · %s" % [key_level, current_affix["name"]], "%s 冲锋入阵 · 房间 1/4" % spec_name, current_affix["color"])
 
 func open_armory_pause() -> void:
-	if phase == RunPhase.FIGHTING or phase == RunPhase.TRANSITIONING:
+	if phase == RunPhase.TITLE or phase == RunPhase.FIGHTING or phase == RunPhase.TRANSITIONING:
 		_phase_before_armory = phase
 		phase = RunPhase.ARMORY
 		cancel_leap_aim()
@@ -285,7 +305,9 @@ func _process(delta: float) -> void:
 	zoom_punch = lerpf(zoom_punch, 0.0, clampf(raw_dt * 12.0, 0.0, 1.0))
 	_frame_shake = Vector2(randf_range(-shake_intensity, shake_intensity), randf_range(-shake_intensity, shake_intensity)) if shake_intensity > 0.25 else Vector2.ZERO
 
-	if phase == RunPhase.ANIMA_SELECT or phase == RunPhase.ARMORY or phase == RunPhase.VICTORY or phase == RunPhase.DEFEAT:
+	if phase == RunPhase.TITLE or phase == RunPhase.ANIMA_SELECT or phase == RunPhase.ARMORY or phase == RunPhase.VICTORY or phase == RunPhase.DEFEAT:
+		if phase == RunPhase.TITLE:
+			warrior._update_cape_trail(raw_dt)
 		_update_camera(raw_dt)
 		_update_post_process(raw_dt)
 		_queue_redraw_all()
@@ -353,6 +375,7 @@ func _update_simulation(dt: float) -> void:
 		if combo_timer <= 0.0:
 			combo_count = 0
 			style_score = maxf(0.0, style_score - 35.0)
+			_prev_style_grade = str(get_style_rank()["grade"])
 	else:
 		style_score = maxf(0.0, style_score - dt * 6.0)
 
@@ -369,6 +392,7 @@ func _update_simulation(dt: float) -> void:
 		_check_contextual_tips(alive_enemies)
 		_check_room_completion()
 
+	_update_loot_orbs(dt)
 	_update_vfx_and_text(dt)
 
 func add_combo_hit(hits: int = 1, style_pts: float = 3.5) -> void:
@@ -378,6 +402,10 @@ func add_combo_hit(hits: int = 1, style_pts: float = 3.5) -> void:
 	style_score = clampf(style_score + style_pts, 0.0, 100.0)
 	var g := str(get_style_rank()["grade"])
 	var order := ["D", "C", "B", "A", "S", "SS"]
+	if order.find(g) > order.find(_prev_style_grade):
+		if g == "S" or g == "SS":
+			SfxManager.play("rank_up", 0.03, 1.0)
+		_prev_style_grade = g
 	if order.find(g) > order.find(max_style_grade):
 		max_style_grade = g
 
@@ -467,11 +495,15 @@ func _update_transition(dt: float) -> void:
 	if to_dest.length() <= 14.0:
 		warrior.pos = dest
 		phase = RunPhase.FIGHTING
+		var boss_info := GameData.get_boss_variant_for_key(key_level)
 		if current_room == 4:
 			SfxManager.play_bgm("boss")
-		var boss_info := GameData.get_boss_variant_for_key(key_level)
-		var label := "Boss 战 · %s" % str(boss_info["name"]) if current_room == 4 else "第 %d 房 · 迎敌！" % current_room
-		_spawn_floating_text(warrior.pos + Vector2(0, -45), label, Color(1.0, 0.82, 0.35), 22, 1.3, 1.35)
+			SfxManager.play("boss_horn", 0.02, 2.0)
+			_add_shake(10.0)
+			_flash_screen(Color(0.95, 0.22, 0.24), 0.20)
+			banner_requested.emit("★ 守关首领 · %s ★" % str(boss_info["name"]), str(boss_info.get("subtitle", "大秘境最终决战")), Color(1.0, 0.34, 0.28))
+		else:
+			banner_requested.emit("第 %d 房 · 迎敌！" % current_room, "清空怪物获取肉鸽心能祝福", Color(1.0, 0.82, 0.34))
 		return
 	var dir := to_dest.normalized()
 	warrior.facing_angle = dir.angle()
@@ -1366,6 +1398,16 @@ func _gain_fury(amount: float) -> void:
 func _update_enemies(dt: float, alive_enemies: Array[EnemyEntity]) -> void:
 	for e in alive_enemies:
 		e.tick_visuals(dt, room_center_y)
+		if e.boss_enrage_just_triggered:
+			e.boss_enrage_just_triggered = false
+			SfxManager.play("boss_horn", 0.06, 2.5)
+			_trigger_hitstop(0.055)
+			_add_shake(14.0)
+			_flash_screen(Color(1.0, 0.22, 0.14), 0.26)
+			vfx_items.append(VfxItem.make_shockwave(e.pos, 26.0, 220.0, Color(1.0, 0.26, 0.16), 0.50, 11.0))
+			vfx_items.append(VfxItem.make_light_burst(e.pos, 185.0, Color(1.0, 0.36, 0.16), 0.38))
+			_spawn_sparks(e.pos, 24, Color(1.0, 0.38, 0.16))
+			banner_requested.emit("★ %s · 血怒二阶段! ★" % e.display_name, "移速与攻速激增！把握冲锋打断与大跳躲圈", Color(1.0, 0.26, 0.18))
 		e.hit_flash = maxf(0.0, e.hit_flash - dt)
 		e.sunder_timer = maxf(0.0, e.sunder_timer - dt)
 		e.root_timer = maxf(0.0, e.root_timer - dt)
@@ -1772,15 +1814,40 @@ func _break_destructibles_in_radius(center: Vector2, radius: float) -> void:
 			continue
 		if center.distance_to(d.pos) <= radius + d.radius:
 			d.broken = true
-			SfxManager.play("break", 0.12, -2.0)
-			_spawn_sparks(d.pos, 8, Color(0.85, 0.58, 0.28) if d.kind == DestructibleEntity.Kind.BARREL else Color(1.0, 0.55, 0.18))
-			if d.kind == DestructibleEntity.Kind.BRAZIER:
-				warrior.add_rage(12.0)
-				_spawn_floating_text(d.pos + Vector2(0, -16), "+12怒", Color(1.0, 0.72, 0.25), 15, 0.7, 1.2)
+			SfxManager.play("break", 0.12, -1.0)
+			var is_brazier := (d.kind == DestructibleEntity.Kind.BRAZIER)
+			_spawn_sparks(d.pos, 12, Color(1.0, 0.56, 0.16) if is_brazier else Color(0.85, 0.60, 0.30))
+			vfx_items.append(VfxItem.make_smoke(d.pos, Vector2(0, -24), 10.0, 28.0, Color(0.48, 0.38, 0.32, 0.38), 0.36))
+			for i in range(5):
+				var ang := randf() * TAU
+				var dcol := Color(0.32, 0.28, 0.36) if is_brazier else Color(0.56, 0.34, 0.18)
+				vfx_items.append(VfxItem.make_debris(d.pos, Vector2(cos(ang), sin(ang)) * randf_range(70.0, 155.0), dcol, randf_range(3.5, 5.5), 0.48))
+			if is_brazier:
+				loot_orbs.append(LootOrb.new(LootOrb.Kind.RAGE, d.pos, 7.0))
+				loot_orbs.append(LootOrb.new(LootOrb.Kind.RAGE, d.pos, 7.0))
 			else:
-				var h := warrior.heal(warrior.max_hp * 0.05)
+				loot_orbs.append(LootOrb.new(LootOrb.Kind.HEAL, d.pos, warrior.max_hp * 0.035))
+				loot_orbs.append(LootOrb.new(LootOrb.Kind.HEAL, d.pos, warrior.max_hp * 0.035))
+
+func _update_loot_orbs(dt: float) -> void:
+	if loot_orbs.is_empty():
+		return
+	var kept: Array[LootOrb] = []
+	for orb in loot_orbs:
+		if orb.update(dt, warrior.pos):
+			kept.append(orb)
+		elif orb.collected and warrior.state != WarriorEntity.State.DEAD:
+			SfxManager.play("orb_pickup", 0.10, -1.0)
+			if orb.kind == LootOrb.Kind.RAGE:
+				warrior.add_rage(orb.value)
+				vfx_items.append(VfxItem.make_light_burst(warrior.pos, 46.0, Color(1.0, 0.62, 0.16), 0.16))
+				_spawn_floating_text(warrior.pos + Vector2(18, -22), "+%d怒" % int(round(orb.value)), Color(1.0, 0.76, 0.24), 14, 0.65, 1.15)
+			else:
+				var h := warrior.heal(orb.value)
+				vfx_items.append(VfxItem.make_light_burst(warrior.pos, 48.0, Color(0.32, 0.98, 0.52), 0.18))
 				if h > 1.0:
-					_spawn_floating_text(d.pos + Vector2(0, -16), "+%d 血球" % int(round(h)), Color(0.35, 0.95, 0.45), 15, 0.7, 1.2)
+					_spawn_floating_text(warrior.pos + Vector2(-18, -22), "+%d" % int(round(h)), Color(0.35, 0.96, 0.50), 15, 0.65, 1.15)
+	loot_orbs = kept
 
 func _check_room_completion() -> void:
 	if not _get_alive_enemies().is_empty():
@@ -1924,7 +1991,18 @@ func _spawn_directional_sparks(p_pos: Vector2, base_dir: Vector2, count: int, co
 		vfx_items.append(VfxItem.make_spark(p_pos, Vector2(cos(ang), sin(ang)) * spd, col, randf_range(2.4, 4.8), randf_range(0.18, 0.34)))
 
 func _spawn_floating_text(p_pos: Vector2, p_text: String, p_color: Color, p_size: int = 18, p_life: float = 0.85, p_pop: float = 1.35, p_arc_burst: bool = false) -> void:
-	floating_texts.append(FloatingTextItem.new(p_pos, p_text, p_color, p_size, p_life, p_pop, p_arc_burst))
+	var spawn_pos := p_pos
+	# 抗重叠错位：检测刚生成的近距离飘字，按扇形交替微调坐标避免堆叠糊成一团
+	var nearby := 0
+	for existing in floating_texts:
+		if existing.max_life - existing.life < 0.22 and existing.pos.distance_to(spawn_pos) < 34.0:
+			nearby += 1
+	if nearby > 0:
+		_text_stagger_idx = (_text_stagger_idx + 1) % 6
+		var side := -1.0 if (_text_stagger_idx % 2 == 0) else 1.0
+		var ring := float((_text_stagger_idx / 2) + 1)
+		spawn_pos += Vector2(side * (20.0 + ring * 14.0), -float(nearby) * 18.0)
+	floating_texts.append(FloatingTextItem.new(spawn_pos, p_text, p_color, p_size, p_life, p_pop, p_arc_burst))
 
 func _get_alive_enemies() -> Array[EnemyEntity]:
 	var out: Array[EnemyEntity] = []

@@ -111,6 +111,10 @@ func _build_all_sfx() -> void:
 	_streams["lightning"] = _make_sweep(0.15, 1520.0, 400.0, 0.45, 0.55)
 	_streams["shadow_burst"] = _make_impact(0.40, 115.0, 30.0, 0.85)
 	_streams["legendary_drop"] = _make_chord(0.58, [293.6, 369.9, 440.0, 587.3], 0.62)
+	_streams["orb_pickup"] = _make_bell(0.14, 740.0, 1180.0, 0.36)
+	_streams["boss_horn"] = _make_chord(0.75, [73.42, 110.0, 146.83, 220.0], 0.72)
+	_streams["rank_up"] = _make_chord(0.32, [587.3, 740.0, 880.0], 0.48)
+	_streams["ui_click"] = _make_bell(0.06, 480.0, 720.0, 0.24)
 
 func _build_bgm_tracks() -> void:
 	# 地牢推进进行曲（D 小调 120 BPM，16 拍 = 8 秒无缝循环）

@@ -67,6 +67,8 @@ var telegraph_elapsed: float = 0.0
 var telegraph_dmg_mult: float = 2.4
 
 var boss_pattern_index: int = 0
+var boss_phase2: bool = false
+var boss_enrage_just_triggered: bool = false
 
 static func create(p_type: Archetype, p_pos: Vector2, key_level: int, tyrannical: bool = false) -> EnemyEntity:
 	var e := EnemyEntity.new()
@@ -147,6 +149,8 @@ func get_effective_speed() -> float:
 		spd *= 0.70
 	if boss_haste_timer > 0.0:
 		spd *= 1.35
+	if boss_phase2:
+		spd *= 1.22
 	return spd
 
 func apply_bolster() -> void:
@@ -178,6 +182,10 @@ func apply_damage(raw_amount: float) -> float:
 	hit_flash = 0.14
 	hit_jitter = 0.16
 	visual_scale = Vector2(1.24, 0.76)
+	if archetype == Archetype.BOSS and not boss_phase2 and is_alive() and hp_ratio() <= 0.50:
+		boss_phase2 = true
+		boss_enrage_just_triggered = true
+		attack_cd *= 0.82
 	return final_dmg
 
 func apply_knockback(impulse: Vector2) -> void:

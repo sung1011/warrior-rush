@@ -52,6 +52,7 @@ var visual_scale: Vector2 = Vector2.ONE
 var visual_facing: float = -PI * 0.5
 var stride_phase: float = 0.0
 var cape_trail: PackedVector2Array = PackedVector2Array()
+var weapon_trail: Array[Vector2] = []
 var forced_mortal_strike: bool = false
 var hit_flash: float = 0.0
 
@@ -390,6 +391,7 @@ func tick_timers(dt: float, in_combat: bool) -> void:
 	if state == State.AUTO_ADVANCE or state == State.CHARGING:
 		stride_phase += dt * (18.0 if state == State.CHARGING else 11.0)
 	_update_cape_trail(dt)
+	_update_weapon_trail()
 	hit_flash = maxf(0.0, hit_flash - dt)
 	execute_anim_timer = maxf(0.0, execute_anim_timer - dt)
 	free_execute_timer = maxf(0.0, free_execute_timer - dt)
@@ -435,6 +437,20 @@ func _update_cape_trail(dt: float) -> void:
 		if diff.length() > seg_len * 1.25:
 			cur = prev + diff.normalized() * (seg_len * 1.25)
 		cape_trail[i] = cur
+
+func _update_weapon_trail() -> void:
+	var active := (swing_phase < 0.65) or (state == State.BLADESTORM) or (state == State.CHARGING) or (state == State.EXECUTING)
+	if not active:
+		if not weapon_trail.is_empty():
+			weapon_trail.pop_front()
+		return
+	var r := get_current_radius()
+	var w_ang := spin_angle if state == State.BLADESTORM else (visual_facing + get_weapon_swing_offset())
+	var reach := r * (2.65 if spec_id == "arms" else 2.25)
+	var tip := pos + lunge_offset + Vector2(0.0, -leap_height) + Vector2(cos(w_ang), sin(w_ang)) * reach
+	weapon_trail.append(tip)
+	while weapon_trail.size() > 8:
+		weapon_trail.pop_front()
 
 func apply_damage(raw_amount: float) -> float:
 	if state == State.DEAD or is_airborne_invulnerable():

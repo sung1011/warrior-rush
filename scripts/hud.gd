@@ -1,7 +1,7 @@
 class_name CombatHud
 extends CanvasLayer
 
-## v0.6 锻铁质感 9:16 竖屏单手 HUD：通透渐变底幕、专属图标扇形冷却徽章、缓降金属资源条、去噪顶部栏与动效弹窗
+## v0.7 锻铁质感 9:16 竖屏单手 HUD：实机地牢标题界面、电影感进场横幅、专属图标扇形冷却徽章、缓降金属资源条与哈迪斯风格心能卡
 
 signal anima_picked(anima_id: String)
 signal restart_requested(next_key: int)
@@ -9,6 +9,24 @@ signal restart_requested(next_key: int)
 var arena: CombatArena = null
 var left_handed: bool = false
 var _ui_font: Font = null
+var _opened_armory_from_title: bool = false
+
+# 战斗 HUD 根容器（在 TITLE 界面自动隐去，让实机火把地牢与战士完整展现）
+var _combat_hud_root: Control
+
+# 实机动态标题覆盖层
+var _title_overlay: Control
+var _title_loadout_lbl: Label
+var _title_record_lbl: Label
+var _title_start_btn: Button
+var _title_talent_btn: Button
+var _title_mute_btn: Button
+
+# 电影感非阻挡进场横幅（房间/首领入场/Boss P2 狂暴）
+var _banner_panel: PanelContainer
+var _banner_title_lbl: Label
+var _banner_sub_lbl: Label
+var _banner_tween: Tween = null
 
 # 顶部去噪控件（钥匙牌 + 房间进度点 + 计时器 + 战备 + 音频 + 折叠设置菜单）
 var _lbl_key: Label
@@ -107,6 +125,11 @@ func _build_ui() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
 
+	_combat_hud_root = Control.new()
+	_combat_hud_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_combat_hud_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_combat_hud_root)
+
 	# ==================== 顶部去噪浮雕信息栏 ====================
 	# 顶部柔和暗色渐变，让顶部信息清晰可读又不压抑画面
 	var top_grad := TextureRect.new()
@@ -114,7 +137,7 @@ func _build_ui() -> void:
 	top_grad.size = Vector2(540, 128)
 	top_grad.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top_grad.texture = _make_vertical_gradient(Color(0.03, 0.02, 0.05, 0.84), Color(0.03, 0.02, 0.05, 0.0))
-	root.add_child(top_grad)
+	_combat_hud_root.add_child(top_grad)
 
 	# 左上：锻铁大秘境钥匙牌（层数/词缀 + 4 格房间宝石进度）
 	var key_crest := PanelContainer.new()
@@ -122,7 +145,7 @@ func _build_ui() -> void:
 	key_crest.size = Vector2(218, 52)
 	key_crest.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	key_crest.add_theme_stylebox_override("panel", _make_box_style(Color(0.09, 0.08, 0.13, 0.86), Color(0.62, 0.48, 0.26, 0.85), 10))
-	root.add_child(key_crest)
+	_combat_hud_root.add_child(key_crest)
 
 	var crest_v := VBoxContainer.new()
 	crest_v.add_theme_constant_override("separation", 1)
@@ -149,7 +172,7 @@ func _build_ui() -> void:
 	timer_pill.size = Vector2(96, 46)
 	timer_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	timer_pill.add_theme_stylebox_override("panel", _make_box_style(Color(0.08, 0.07, 0.12, 0.84), Color(0.42, 0.36, 0.48, 0.80), 12))
-	root.add_child(timer_pill)
+	_combat_hud_root.add_child(timer_pill)
 
 	_lbl_timer = Label.new()
 	_lbl_timer.text = "00:00"
@@ -167,22 +190,26 @@ func _build_ui() -> void:
 	_btn_armory.add_theme_font_size_override("font_size", 13)
 	_btn_armory.add_theme_color_override("font_color", Color(1.0, 0.92, 0.68))
 	_btn_armory.pressed.connect(func():
+		SfxManager.play("ui_click", 0.03, -2.0)
 		_more_drawer.visible = false
 		open_armory(false, "loadout")
 	)
-	root.add_child(_btn_armory)
+	_combat_hud_root.add_child(_btn_armory)
 
 	_btn_mute = _make_small_icon_btn("全开", Color(0.14, 0.13, 0.20, 0.90), Color(0.54, 0.48, 0.62))
 	_btn_mute.position = Vector2(414, 16)
 	_btn_mute.size = Vector2(60, 44)
 	_btn_mute.pressed.connect(_toggle_mute)
-	root.add_child(_btn_mute)
+	_combat_hud_root.add_child(_btn_mute)
 
 	_btn_more = _make_small_icon_btn("菜单", Color(0.14, 0.13, 0.20, 0.90), Color(0.54, 0.48, 0.62))
 	_btn_more.position = Vector2(480, 16)
 	_btn_more.size = Vector2(48, 44)
-	_btn_more.pressed.connect(func(): _more_drawer.visible = not _more_drawer.visible)
-	root.add_child(_btn_more)
+	_btn_more.pressed.connect(func():
+		SfxManager.play("ui_click", 0.04, -3.0)
+		_more_drawer.visible = not _more_drawer.visible
+	)
+	_combat_hud_root.add_child(_btn_more)
 
 	# 折叠辅助菜单气泡（收纳左手/右手切换与重开，释放顶部空间）
 	_more_drawer = PanelContainer.new()
@@ -190,7 +217,7 @@ func _build_ui() -> void:
 	_more_drawer.size = Vector2(156, 98)
 	_more_drawer.visible = false
 	_more_drawer.add_theme_stylebox_override("panel", _make_box_style(Color(0.10, 0.09, 0.15, 0.96), Color(0.76, 0.60, 0.30), 10))
-	root.add_child(_more_drawer)
+	_combat_hud_root.add_child(_more_drawer)
 
 	var drawer_v := VBoxContainer.new()
 	drawer_v.add_theme_constant_override("separation", 6)
@@ -199,6 +226,7 @@ func _build_ui() -> void:
 	_btn_hand = _make_small_icon_btn("手型：右手", Color(0.18, 0.16, 0.25), Color(0.58, 0.52, 0.68))
 	_btn_hand.custom_minimum_size = Vector2(0, 38)
 	_btn_hand.pressed.connect(func():
+		SfxManager.play("ui_click", 0.03, -2.0)
 		_toggle_hand_mode()
 		_more_drawer.visible = false
 	)
@@ -207,6 +235,7 @@ func _build_ui() -> void:
 	_btn_restart = _make_small_icon_btn("重开本层", Color(0.28, 0.14, 0.18), Color(0.84, 0.36, 0.40))
 	_btn_restart.custom_minimum_size = Vector2(0, 38)
 	_btn_restart.pressed.connect(func():
+		SfxManager.play("ui_click", 0.03, -1.0)
 		_more_drawer.visible = false
 		hide_modals()
 		restart_requested.emit(arena.key_level if arena != null else 1)
@@ -221,14 +250,14 @@ func _build_ui() -> void:
 	_lbl_loadout.add_theme_font_size_override("font_size", 12)
 	_lbl_loadout.add_theme_color_override("font_color", Color(0.84, 0.80, 0.74, 0.90))
 	_lbl_loadout.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(_lbl_loadout)
+	_combat_hud_root.add_child(_lbl_loadout)
 
 	_anima_strip = HBoxContainer.new()
 	_anima_strip.position = Vector2(14, 90)
 	_anima_strip.size = Vector2(512, 24)
 	_anima_strip.add_theme_constant_override("separation", 6)
 	_anima_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(_anima_strip)
+	_combat_hud_root.add_child(_anima_strip)
 
 	# ==================== Boss 顶部锻铁大血条 & 施法条 ====================
 	_boss_box = VBoxContainer.new()
@@ -237,7 +266,7 @@ func _build_ui() -> void:
 	_boss_box.visible = false
 	_boss_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_boss_box.add_theme_constant_override("separation", 4)
-	root.add_child(_boss_box)
+	_combat_hud_root.add_child(_boss_box)
 
 	_boss_name_lbl = Label.new()
 	_boss_name_lbl.text = "铁棘领主 · 莫格"
@@ -265,7 +294,7 @@ func _build_ui() -> void:
 	_tip_panel.visible = false
 	_tip_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_tip_panel.add_theme_stylebox_override("panel", _make_box_style(Color(0.08, 0.08, 0.14, 0.90), Color(0.95, 0.76, 0.28), 10))
-	root.add_child(_tip_panel)
+	_combat_hud_root.add_child(_tip_panel)
 
 	_tip_label = Label.new()
 	_tip_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -282,7 +311,7 @@ func _build_ui() -> void:
 	_combo_panel.visible = false
 	_combo_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_combo_panel.add_theme_stylebox_override("panel", _make_box_style(Color(0.08, 0.07, 0.12, 0.86), Color(1.0, 0.78, 0.24), 10))
-	root.add_child(_combo_panel)
+	_combat_hud_root.add_child(_combo_panel)
 
 	var combo_v := VBoxContainer.new()
 	combo_v.add_theme_constant_override("separation", 3)
@@ -315,7 +344,7 @@ func _build_ui() -> void:
 	bottom_grad.size = Vector2(540, 314)
 	bottom_grad.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bottom_grad.texture = _make_vertical_gradient(Color(0.03, 0.02, 0.05, 0.0), Color(0.03, 0.02, 0.05, 0.90))
-	root.add_child(bottom_grad)
+	_combat_hud_root.add_child(bottom_grad)
 
 	# 动态弹出第 5 键：【斩杀】猩红鎏金圆环徽章
 	_btn_execute = UiWidgets.SkillOrbButton.new()
@@ -327,26 +356,26 @@ func _build_ui() -> void:
 		if arena != null:
 			arena.try_execute()
 	)
-	root.add_child(_btn_execute)
+	_combat_hud_root.add_child(_btn_execute)
 
 	# 紧凑金属浮雕缓降资源条（生命 + 战意 + 带 80 过载宝石的怒气条）
 	_hp_bar = UiWidgets.TactileBar.new()
 	_hp_bar.position = Vector2(18, 720)
 	_hp_bar.size = Vector2(304, 22)
 	_hp_bar.configure(Color(0.20, 0.74, 0.36), Color(0.62, 0.50, 0.30), 13, _ui_font)
-	root.add_child(_hp_bar)
+	_combat_hud_root.add_child(_hp_bar)
 
 	_fury_bar = UiWidgets.TactileBar.new()
 	_fury_bar.position = Vector2(330, 720)
 	_fury_bar.size = Vector2(192, 22)
 	_fury_bar.configure(Color(0.96, 0.62, 0.16), Color(0.76, 0.58, 0.28), 12, _ui_font)
-	root.add_child(_fury_bar)
+	_combat_hud_root.add_child(_fury_bar)
 
 	_rage_bar = UiWidgets.TactileBar.new()
 	_rage_bar.position = Vector2(18, 747)
 	_rage_bar.size = Vector2(504, 19)
 	_rage_bar.configure(Color(0.92, 0.28, 0.14), Color(0.72, 0.52, 0.28), 12, _ui_font, 0.80)
-	root.add_child(_rage_bar)
+	_combat_hud_root.add_child(_rage_bar)
 
 	# 4 枚专属暗黑锻铁技能徽章（冲锋 / 大风车 / 大跳 / 盾反）
 	_btn_charge = UiWidgets.SkillOrbButton.new()
@@ -355,7 +384,7 @@ func _build_ui() -> void:
 		if arena != null:
 			arena.try_charge()
 	)
-	root.add_child(_btn_charge)
+	_combat_hud_root.add_child(_btn_charge)
 
 	_btn_bladestorm = UiWidgets.SkillOrbButton.new()
 	_btn_bladestorm.configure(ArtAssets.icon_bladestorm, "大风车", Color(1.0, 0.78, 0.20), _ui_font)
@@ -363,12 +392,12 @@ func _build_ui() -> void:
 		if arena != null:
 			arena.try_bladestorm()
 	)
-	root.add_child(_btn_bladestorm)
+	_combat_hud_root.add_child(_btn_bladestorm)
 
 	_btn_leap = UiWidgets.SkillOrbButton.new()
 	_btn_leap.configure(ArtAssets.icon_leap, "大跳", Color(0.36, 0.94, 0.54), _ui_font)
 	_btn_leap.gui_input.connect(_on_leap_button_input)
-	root.add_child(_btn_leap)
+	_combat_hud_root.add_child(_btn_leap)
 
 	_btn_reflect = UiWidgets.SkillOrbButton.new()
 	_btn_reflect.configure(ArtAssets.icon_reflect, "盾反", Color(0.36, 0.88, 1.0), _ui_font)
@@ -376,9 +405,15 @@ func _build_ui() -> void:
 		if arena != null:
 			arena.try_reflect()
 	)
-	root.add_child(_btn_reflect)
+	_combat_hud_root.add_child(_btn_reflect)
 
 	_layout_skill_arc()
+
+	# ==================== 电影感房间 / 首领进场横幅（非阻挡） ====================
+	_build_banner(root)
+
+	# ==================== 实机火把地牢标题界面 ====================
+	_build_title_overlay(root)
 
 	# ==================== 弹窗层 ====================
 	_modal_backdrop = ColorRect.new()
@@ -390,6 +425,235 @@ func _build_ui() -> void:
 	_build_anima_modal()
 	_build_armory_modal()
 	_build_result_modal()
+
+func _build_banner(root: Control) -> void:
+	_banner_panel = PanelContainer.new()
+	_banner_panel.position = Vector2(34, 152)
+	_banner_panel.size = Vector2(472, 76)
+	_banner_panel.visible = false
+	_banner_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := _make_box_style(Color(0.06, 0.05, 0.09, 0.92), Color(1.0, 0.78, 0.28), 12)
+	sb.border_width_top = 3
+	sb.border_width_bottom = 3
+	sb.content_margin_left = 14
+	sb.content_margin_right = 14
+	sb.content_margin_top = 8
+	sb.content_margin_bottom = 8
+	_banner_panel.add_theme_stylebox_override("panel", sb)
+	root.add_child(_banner_panel)
+
+	var bv := VBoxContainer.new()
+	bv.add_theme_constant_override("separation", 3)
+	bv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_banner_panel.add_child(bv)
+
+	_banner_title_lbl = Label.new()
+	_banner_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_banner_title_lbl.add_theme_font_size_override("font_size", 22)
+	_banner_title_lbl.add_theme_color_override("font_color", Color(1.0, 0.90, 0.42))
+	_banner_title_lbl.add_theme_color_override("font_outline_color", Color(0.03, 0.02, 0.05, 0.95))
+	_banner_title_lbl.add_theme_constant_override("outline_size", 4)
+	_banner_title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bv.add_child(_banner_title_lbl)
+
+	_banner_sub_lbl = Label.new()
+	_banner_sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_banner_sub_lbl.add_theme_font_size_override("font_size", 13)
+	_banner_sub_lbl.add_theme_color_override("font_color", Color(0.90, 0.88, 0.86))
+	_banner_sub_lbl.add_theme_color_override("font_outline_color", Color(0.03, 0.02, 0.05, 0.92))
+	_banner_sub_lbl.add_theme_constant_override("outline_size", 3)
+	_banner_sub_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bv.add_child(_banner_sub_lbl)
+
+func show_banner(title_txt: String, subtitle_txt: String, accent: Color = Color(1.0, 0.82, 0.30)) -> void:
+	if _banner_panel == null:
+		return
+	if _banner_tween != null and _banner_tween.is_valid():
+		_banner_tween.kill()
+	_banner_title_lbl.text = title_txt
+	_banner_title_lbl.add_theme_color_override("font_color", accent.lightened(0.22))
+	_banner_sub_lbl.text = subtitle_txt
+	var sb := _banner_panel.get_theme_stylebox("panel") as StyleBoxFlat
+	if sb != null:
+		sb.border_color = accent
+	_banner_panel.visible = true
+	_banner_panel.position = Vector2(34, 152)
+	_banner_panel.pivot_offset = _banner_panel.size * 0.5
+	_banner_panel.scale = Vector2(0.86, 0.86)
+	_banner_panel.modulate = Color(1.0, 1.0, 1.0, 0.0)
+	_banner_tween = create_tween()
+	_banner_tween.set_parallel(true)
+	_banner_tween.tween_property(_banner_panel, "scale", Vector2.ONE, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_banner_tween.tween_property(_banner_panel, "modulate:a", 1.0, 0.18)
+	_banner_tween.chain().tween_interval(1.75)
+	_banner_tween.chain().set_parallel(true)
+	_banner_tween.tween_property(_banner_panel, "modulate:a", 0.0, 0.40)
+	_banner_tween.tween_property(_banner_panel, "position:y", 138.0, 0.40).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	_banner_tween.chain().tween_callback(func(): _banner_panel.visible = false)
+
+func _build_title_overlay(root: Control) -> void:
+	_title_overlay = Control.new()
+	_title_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_title_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_title_overlay)
+
+	# 顶部/底部柔和暗角幕布，中央 y=195..605 完全留给实机火把地牢与战士立姿
+	var top_veil := TextureRect.new()
+	top_veil.position = Vector2(0, 0)
+	top_veil.size = Vector2(540, 230)
+	top_veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_veil.texture = _make_vertical_gradient(Color(0.025, 0.02, 0.04, 0.90), Color(0.025, 0.02, 0.04, 0.0))
+	_title_overlay.add_child(top_veil)
+
+	var bot_veil := TextureRect.new()
+	bot_veil.position = Vector2(0, 560)
+	bot_veil.size = Vector2(540, 400)
+	bot_veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bot_veil.texture = _make_vertical_gradient(Color(0.025, 0.02, 0.04, 0.0), Color(0.025, 0.02, 0.04, 0.94))
+	_title_overlay.add_child(bot_veil)
+
+	# 右上角音效切换快捷按钮
+	_title_mute_btn = _make_small_icon_btn("全开", Color(0.14, 0.13, 0.20, 0.90), Color(0.62, 0.50, 0.30))
+	_title_mute_btn.position = Vector2(458, 16)
+	_title_mute_btn.size = Vector2(66, 40)
+	_title_mute_btn.pressed.connect(_toggle_mute)
+	_title_overlay.add_child(_title_mute_btn)
+
+	# 顶部锻金主徽标
+	var crest_box := VBoxContainer.new()
+	crest_box.position = Vector2(24, 52)
+	crest_box.size = Vector2(492, 134)
+	crest_box.add_theme_constant_override("separation", 4)
+	crest_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_title_overlay.add_child(crest_box)
+
+	var badge_lbl := Label.new()
+	badge_lbl.text = "◆ 暗黑魔兽风 · 单手竖屏战士肉鸽 ◆"
+	badge_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	badge_lbl.add_theme_font_size_override("font_size", 13)
+	badge_lbl.add_theme_color_override("font_color", Color(0.95, 0.76, 0.34))
+	badge_lbl.add_theme_color_override("font_outline_color", Color(0.03, 0.02, 0.04, 0.95))
+	badge_lbl.add_theme_constant_override("outline_size", 3)
+	badge_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	crest_box.add_child(badge_lbl)
+
+	var main_title := Label.new()
+	main_title.text = "WARRIOR RUSH"
+	main_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	main_title.add_theme_font_size_override("font_size", 46)
+	main_title.add_theme_color_override("font_color", Color(1.0, 0.87, 0.38))
+	main_title.add_theme_color_override("font_outline_color", Color(0.12, 0.05, 0.02, 0.98))
+	main_title.add_theme_constant_override("outline_size", 7)
+	main_title.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.85))
+	main_title.add_theme_constant_override("shadow_offset_y", 4)
+	main_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	crest_box.add_child(main_title)
+
+	var sub_title := Label.new()
+	sub_title.text = "冲锋打断 · 大风车割草 · 英雄飞跃 · 盾反斩杀"
+	sub_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub_title.add_theme_font_size_override("font_size", 14)
+	sub_title.add_theme_color_override("font_color", Color(0.90, 0.86, 0.80))
+	sub_title.add_theme_color_override("font_outline_color", Color(0.03, 0.02, 0.05, 0.92))
+	sub_title.add_theme_constant_override("outline_size", 3)
+	sub_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	crest_box.add_child(sub_title)
+
+	# 底部锻铁战备卡与主行动按钮区
+	var summary_card := PanelContainer.new()
+	summary_card.position = Vector2(32, 622)
+	summary_card.size = Vector2(476, 82)
+	summary_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sum_sb := _make_box_style(Color(0.08, 0.07, 0.12, 0.90), Color(0.68, 0.52, 0.26, 0.90), 12)
+	sum_sb.content_margin_left = 14
+	sum_sb.content_margin_right = 14
+	sum_sb.content_margin_top = 10
+	sum_sb.content_margin_bottom = 10
+	summary_card.add_theme_stylebox_override("panel", sum_sb)
+	_title_overlay.add_child(summary_card)
+
+	var sum_v := VBoxContainer.new()
+	sum_v.add_theme_constant_override("separation", 5)
+	sum_v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	summary_card.add_child(sum_v)
+
+	_title_loadout_lbl = Label.new()
+	_title_loadout_lbl.text = "武器战 · 风剑 + 蛋盾徽记"
+	_title_loadout_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_title_loadout_lbl.add_theme_font_size_override("font_size", 15)
+	_title_loadout_lbl.add_theme_color_override("font_color", Color(1.0, 0.92, 0.68))
+	_title_loadout_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sum_v.add_child(_title_loadout_lbl)
+
+	_title_record_lbl = Label.new()
+	_title_record_lbl.text = "历史最高：未通关  |  勇气 0  |  传奇 2/6"
+	_title_record_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_title_record_lbl.add_theme_font_size_override("font_size", 13)
+	_title_record_lbl.add_theme_color_override("font_color", Color(0.80, 0.78, 0.86))
+	_title_record_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sum_v.add_child(_title_record_lbl)
+
+	# 主 CTA：锻金开始冲锋大键
+	_title_start_btn = Button.new()
+	_title_start_btn.position = Vector2(32, 718)
+	_title_start_btn.size = Vector2(476, 68)
+	_title_start_btn.focus_mode = Control.FOCUS_NONE
+	_title_start_btn.text = "★ 开始冲锋 · 挑战 M+1 ★"
+	_title_start_btn.add_theme_font_size_override("font_size", 22)
+	_title_start_btn.add_theme_color_override("font_color", Color(1.0, 0.96, 0.82))
+	_title_start_btn.add_theme_color_override("font_outline_color", Color(0.18, 0.06, 0.02, 0.95))
+	_title_start_btn.add_theme_constant_override("outline_size", 4)
+	_apply_btn_style(_title_start_btn, Color(0.76, 0.34, 0.10, 0.98), Color(1.0, 0.82, 0.32), 14)
+	_title_start_btn.pressed.connect(func():
+		SfxManager.play("ui_click", 0.03, 0.0)
+		if arena != null:
+			arena.begin_run_from_title()
+	)
+	_title_overlay.add_child(_title_start_btn)
+
+	# 次级并排入口：战备库 & 战士天赋树
+	var sec_row := HBoxContainer.new()
+	sec_row.position = Vector2(32, 800)
+	sec_row.size = Vector2(476, 54)
+	sec_row.add_theme_constant_override("separation", 12)
+	_title_overlay.add_child(sec_row)
+
+	var btn_title_armory := Button.new()
+	btn_title_armory.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn_title_armory.focus_mode = Control.FOCUS_NONE
+	btn_title_armory.text = "◆ 战备库 & 专精"
+	btn_title_armory.add_theme_font_size_override("font_size", 16)
+	btn_title_armory.add_theme_color_override("font_color", Color(0.95, 0.92, 0.86))
+	_apply_btn_style(btn_title_armory, Color(0.16, 0.14, 0.22, 0.95), Color(0.72, 0.56, 0.30), 12)
+	btn_title_armory.pressed.connect(func():
+		SfxManager.play("ui_click", 0.03, -2.0)
+		open_armory(false, "loadout")
+	)
+	sec_row.add_child(btn_title_armory)
+
+	_title_talent_btn = Button.new()
+	_title_talent_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_title_talent_btn.focus_mode = Control.FOCUS_NONE
+	_title_talent_btn.text = "★ 战士天赋树"
+	_title_talent_btn.add_theme_font_size_override("font_size", 16)
+	_title_talent_btn.add_theme_color_override("font_color", Color(0.96, 0.88, 1.0))
+	_apply_btn_style(_title_talent_btn, Color(0.24, 0.16, 0.34, 0.95), Color(0.74, 0.52, 0.96), 12)
+	_title_talent_btn.pressed.connect(func():
+		SfxManager.play("ui_click", 0.03, -2.0)
+		open_armory(false, "talents")
+	)
+	sec_row.add_child(_title_talent_btn)
+
+	# 底部操作说明小字
+	var hint_lbl := Label.new()
+	hint_lbl.position = Vector2(24, 872)
+	hint_lbl.size = Vector2(492, 26)
+	hint_lbl.text = "单手点按技能 · 拖拽大跳慢动作瞄准 · 键鼠 1-5 / 空格 / Tab"
+	hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint_lbl.add_theme_font_size_override("font_size", 12)
+	hint_lbl.add_theme_color_override("font_color", Color(0.72, 0.70, 0.78, 0.85))
+	hint_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_title_overlay.add_child(hint_lbl)
 
 func _build_anima_modal() -> void:
 	_anima_panel = PanelContainer.new()
@@ -453,6 +717,7 @@ func _build_armory_modal() -> void:
 	_btn_tab_loadout.text = "专精 & 传奇装备"
 	_btn_tab_loadout.add_theme_font_size_override("font_size", 15)
 	_btn_tab_loadout.pressed.connect(func():
+		SfxManager.play("ui_click", 0.03, -2.0)
 		_armory_tab = "loadout"
 		_refresh_armory_ui()
 	)
@@ -465,6 +730,7 @@ func _build_armory_modal() -> void:
 	_btn_tab_talents.text = "战士天赋树"
 	_btn_tab_talents.add_theme_font_size_override("font_size", 15)
 	_btn_tab_talents.pressed.connect(func():
+		SfxManager.play("ui_click", 0.03, -2.0)
 		_armory_tab = "talents"
 		_refresh_armory_ui()
 	)
@@ -500,6 +766,7 @@ func _build_armory_modal() -> void:
 		sb.text = "%s\n(%s)" % [s["name"], s["weapon_tag"]]
 		sb.add_theme_font_size_override("font_size", 15)
 		sb.pressed.connect(func():
+			SfxManager.play("ui_click", 0.03, -1.0)
 			GameData.selected_spec_id = sid
 			GameData.save_progress()
 			_refresh_armory_ui()
@@ -643,6 +910,7 @@ func open_armory(from_result: bool = false, default_tab: String = "loadout") -> 
 	if arena.phase == CombatArena.RunPhase.ANIMA_SELECT:
 		return
 	_reopen_result_after_armory = from_result
+	_opened_armory_from_title = (arena.phase == CombatArena.RunPhase.TITLE)
 	_armory_tab = default_tab
 	if not from_result:
 		arena.open_armory_pause()
@@ -653,7 +921,9 @@ func open_armory(from_result: bool = false, default_tab: String = "loadout") -> 
 	_refresh_armory_ui()
 
 func _close_armory() -> void:
+	SfxManager.play("ui_click", 0.03, -2.0)
 	_armory_panel.visible = false
+	_opened_armory_from_title = false
 	if arena != null:
 		arena.close_armory_pause()
 	if _reopen_result_after_armory:
@@ -758,6 +1028,7 @@ func _rebuild_legendary_slot_list(container: VBoxContainer, slot_name: String, e
 			btn.add_theme_color_override("font_color", Color(0.98, 0.96, 0.94))
 			_apply_btn_style(btn, col.darkened(0.68) if equipped else Color(0.15, 0.14, 0.20), col if equipped else Color(0.38, 0.36, 0.48), 10)
 			btn.pressed.connect(func():
+				SfxManager.play("ui_click", 0.03, -1.0)
 				if slot_name == "weapon":
 					GameData.equipped_weapon_id = lid
 				else:
@@ -793,7 +1064,10 @@ func _toggle_hand_mode() -> void:
 	_layout_skill_arc()
 
 func _toggle_mute() -> void:
-	_btn_mute.text = SfxManager.cycle_audio_mode()
+	var mode_txt := SfxManager.cycle_audio_mode()
+	_btn_mute.text = mode_txt
+	if _title_mute_btn != null:
+		_title_mute_btn.text = mode_txt
 
 func _pop_modal(panel: PanelContainer) -> void:
 	panel.visible = true
@@ -860,6 +1134,7 @@ func show_anima_choices(options: Array) -> void:
 	_pop_modal(_anima_panel)
 
 	for child in _anima_cards_box.get_children():
+		_anima_cards_box.remove_child(child)
 		child.queue_free()
 
 	for opt in options:
@@ -867,22 +1142,72 @@ func show_anima_choices(options: Array) -> void:
 		var meta: Dictionary = GameData.ARCHETYPE_META.get(arch_id, {"label": "战士", "color": Color.WHITE})
 		var accent: Color = meta["color"]
 
-		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(0, 146)
-		btn.focus_mode = Control.FOCUS_NONE
-		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		btn.text = "【%s】  %s\n\n%s" % [meta["label"], opt["name"], opt["desc"]]
-		btn.add_theme_font_size_override("font_size", 17)
-		btn.add_theme_color_override("font_color", Color(0.97, 0.95, 0.92))
-		_apply_btn_style(btn, Color(0.13, 0.11, 0.18, 0.96), accent, 14)
+		# 哈迪斯风格锻铁祝福卡：左侧流派霓虹色条 + 顶部流派铭牌 + 鎏金标题 + 高对比机制说明
+		var card_btn := Button.new()
+		card_btn.custom_minimum_size = Vector2(0, 148)
+		card_btn.focus_mode = Control.FOCUS_NONE
+		card_btn.text = ""
+		var card_sb := _make_box_style(Color(0.11, 0.10, 0.16, 0.98), accent, 14)
+		card_sb.border_width_left = 6
+		card_sb.content_margin_left = 14
+		card_sb.content_margin_right = 14
+		card_sb.content_margin_top = 12
+		card_sb.content_margin_bottom = 12
+		var card_hover := card_sb.duplicate() as StyleBoxFlat
+		card_hover.bg_color = Color(0.16, 0.14, 0.23, 0.99)
+		card_hover.border_color = accent.lightened(0.22)
+		var card_press := card_sb.duplicate() as StyleBoxFlat
+		card_press.bg_color = Color(0.08, 0.07, 0.12, 0.98)
+		card_btn.add_theme_stylebox_override("normal", card_sb)
+		card_btn.add_theme_stylebox_override("hover", card_hover)
+		card_btn.add_theme_stylebox_override("pressed", card_press)
+
+		var inner := VBoxContainer.new()
+		inner.set_anchors_preset(Control.PRESET_FULL_RECT)
+		inner.offset_left = 18
+		inner.offset_top = 12
+		inner.offset_right = -14
+		inner.offset_bottom = -10
+		inner.add_theme_constant_override("separation", 6)
+		inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card_btn.add_child(inner)
+
+		var top_row := HBoxContainer.new()
+		top_row.add_theme_constant_override("separation", 8)
+		top_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		inner.add_child(top_row)
+
+		var arch_tag := Label.new()
+		arch_tag.text = "◆ %s" % str(meta["label"])
+		arch_tag.add_theme_font_size_override("font_size", 13)
+		arch_tag.add_theme_color_override("font_color", accent.lightened(0.18))
+		arch_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		top_row.add_child(arch_tag)
+
+		var card_title := Label.new()
+		card_title.text = str(opt["name"])
+		card_title.add_theme_font_size_override("font_size", 20)
+		card_title.add_theme_color_override("font_color", Color(1.0, 0.94, 0.78))
+		card_title.add_theme_color_override("font_outline_color", Color(0.04, 0.03, 0.06, 0.95))
+		card_title.add_theme_constant_override("outline_size", 3)
+		card_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		inner.add_child(card_title)
+
+		var card_desc := Label.new()
+		card_desc.text = str(opt["desc"])
+		card_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		card_desc.add_theme_font_size_override("font_size", 14)
+		card_desc.add_theme_color_override("font_color", Color(0.88, 0.87, 0.92))
+		card_desc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		inner.add_child(card_desc)
 
 		var chosen_id: String = opt["id"]
-		btn.pressed.connect(func():
+		card_btn.pressed.connect(func():
+			SfxManager.play("ui_click", 0.03, 0.0)
 			hide_modals()
 			anima_picked.emit(chosen_id)
 		)
-		_anima_cards_box.add_child(btn)
+		_anima_cards_box.add_child(card_btn)
 
 func show_victory(summary: Dictionary) -> void:
 	_more_drawer.visible = false
@@ -974,6 +1299,7 @@ func hide_modals() -> void:
 	_armory_panel.visible = false
 	_result_panel.visible = false
 	_reopen_result_after_armory = false
+	_opened_armory_from_title = false
 
 # ======================== 每帧刷新 HUD ========================
 
@@ -981,6 +1307,28 @@ func _process(delta: float) -> void:
 	if arena == null:
 		return
 	_pulse_t += delta * 7.0
+
+	var in_title := (arena.phase == CombatArena.RunPhase.TITLE)
+	var hide_combat_hud := in_title or (arena.phase == CombatArena.RunPhase.ARMORY and _opened_armory_from_title)
+	_combat_hud_root.visible = not hide_combat_hud
+	_title_overlay.visible = in_title
+
+	var w := arena.warrior
+	var spec_name: String = str(GameData.get_spec_by_id(w.spec_id).get("name", "武器战"))
+	var w_short: String = str(GameData.get_legendary_by_id(w.weapon_id).get("short_name", "无武器"))
+	var t_short: String = str(GameData.get_legendary_by_id(w.trinket_id).get("short_name", "无饰品"))
+
+	if in_title:
+		var best_str := ("M+%d" % GameData.highest_key_cleared) if GameData.highest_key_cleared > 0 else "未通关"
+		var boss_info := GameData.get_boss_variant_for_key(arena.key_level)
+		_title_loadout_lbl.text = "%s · %s + %s" % [spec_name, w_short, t_short]
+		_title_record_lbl.text = "最高：%s  |  勇气 %d  |  传奇 %d/6  |  %s" % [best_str, GameData.valor_points, GameData.unlocked_legendaries.size(), str(boss_info["name"])]
+		_title_start_btn.text = "★ 开始冲锋 · 挑战 M+%d (%s) ★" % [arena.key_level, str(arena.current_affix.get("name", "常规"))]
+		_title_talent_btn.text = "★ 战士天赋树 ●" if GameData.can_upgrade_any_talent() else "★ 战士天赋树"
+		var t_pulse := 1.0 + sin(_pulse_t * 0.55) * 0.015
+		_title_start_btn.pivot_offset = _title_start_btn.size * 0.5
+		_title_start_btn.scale = Vector2(t_pulse, t_pulse)
+		return
 
 	if _tip_timer > 0.0:
 		_tip_timer -= delta
@@ -993,16 +1341,11 @@ func _process(delta: float) -> void:
 			_leap_drag_active = true
 			arena.begin_leap_aim()
 
-	var w := arena.warrior
-
 	_lbl_key.text = "M+%d · %s" % [arena.key_level, arena.current_affix.get("name", "常规")]
 	_lbl_key.add_theme_color_override("font_color", arena.current_affix.get("color", Color.WHITE))
 	_lbl_room.text = _format_room_pips(arena.current_room)
 	_btn_armory.text = "战备★" if GameData.can_upgrade_any_talent() else "战备"
 
-	var spec_name: String = str(GameData.get_spec_by_id(w.spec_id).get("name", "武器战"))
-	var w_short: String = str(GameData.get_legendary_by_id(w.weapon_id).get("short_name", "无武器"))
-	var t_short: String = str(GameData.get_legendary_by_id(w.trinket_id).get("short_name", "无饰品"))
 	var extra_stack := (" | 灵魂 %d/10" % w.shadowmourne_stacks) if w.weapon_id == "shadowmourne" else ""
 	_lbl_loadout.text = "%s · %s + %s%s  |  勇气 %d" % [spec_name, w_short, t_short, extra_stack, GameData.valor_points]
 
@@ -1020,8 +1363,10 @@ func _process(delta: float) -> void:
 	var boss := arena.get_active_boss()
 	if boss != null:
 		_boss_box.visible = true
-		_boss_name_lbl.text = "%s  (%d%%)" % [boss.display_name, int(round(boss.hp_ratio() * 100.0))]
-		_boss_hp_bar.set_state(delta, boss.hp_ratio(), "%d / %d" % [int(round(boss.hp)), int(round(boss.max_hp))], 0.0, boss.hp_ratio() <= w.get_execute_threshold())
+		var phase_tag := " · ★狂暴P2" if boss.boss_phase2 else ""
+		_boss_name_lbl.text = "%s%s  (%d%%)" % [boss.display_name, phase_tag, int(round(boss.hp_ratio() * 100.0))]
+		_boss_name_lbl.add_theme_color_override("font_color", Color(1.0, 0.46, 0.24) if boss.boss_phase2 else Color(1.0, 0.84, 0.76))
+		_boss_hp_bar.set_state(delta, boss.hp_ratio(), "%d / %d" % [int(round(boss.hp)), int(round(boss.max_hp))], 0.0, boss.hp_ratio() <= w.get_execute_threshold() or boss.boss_phase2)
 		if boss.is_casting:
 			_boss_cast_bar.visible = true
 			var tip := "【盾反 / 打断!】" if (boss.cast_kind == "boss_fireball" or boss.cast_kind == "flame_volley" or boss.cast_kind == "poison_spit") else "【冲锋打断!】"
