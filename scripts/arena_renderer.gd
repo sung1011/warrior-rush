@@ -319,7 +319,7 @@ static func _draw_enemies(arena: CombatArena, c: CanvasItem, z: float) -> void:
 		# 4. Blender 3D 预渲染怪物（4 帧）与 Boss（6 帧：行军 / 施法蓄力 / 狂暴重击）序列帧动画 + 法线
 		var is_boss := (e.archetype == EnemyEntity.Archetype.BOSS)
 		var sheet := ArtAssets.get_enemy_sheet(e.archetype, e.boss_variant)
-		var spr_scale_mult := 4.40 if is_boss else (4.05 if e.archetype == EnemyEntity.Archetype.ELITE else 3.92)
+		var spr_scale_mult := 4.78 if is_boss else (4.45 if e.archetype == EnemyEntity.Archetype.ELITE else 4.35)
 		var draw_sz := r * spr_scale_mult
 		var mod := Color(2.5, 2.4, 2.2, 1.0) if e.hit_flash > 0.0 else (Color(1.22, 0.88, 0.85, 1.0) if e.boss_phase2 else Color.WHITE)
 		if sheet != null:
@@ -514,6 +514,8 @@ static func _draw_projectiles(arena: CombatArena, c: CanvasItem, z: float) -> vo
 			c.draw_circle(sp, r * 0.48, Color(1.0, 0.98, 0.88))
 
 static func _draw_enemy_overhead_bars(arena: CombatArena, c: CanvasItem, z: float) -> void:
+	if arena.phase == CombatArena.RunPhase.TITLE:
+		return
 	for e in arena._get_alive_enemies():
 		var sp := arena._world_to_screen(e.pos)
 		var r := e.radius * z
@@ -555,13 +557,13 @@ static func draw_vfx_additive_layer(arena: CombatArena, c: CanvasItem) -> void:
 		var flicker := 0.92 + 0.14 * sin(arena._torch_phase * 1.4 + float(r_idx) * 1.3)
 		for side: float in [-1.0, 1.0]:
 			for ty_off: float in [-180.0, 0.0, 180.0]:
-				var tp := arena._world_to_screen(Vector2(side * (GameData.ARENA_HALF_WIDTH + 2.0), cy + ty_off)) + Vector2(0.0, -6.0 * z)
+				var tp := arena._world_to_screen(Vector2(side * (GameData.ARENA_HALF_WIDTH + 2.0), cy + ty_off)) + Vector2(0.0, -7.0 * z)
 				if tp.y < -150.0 or tp.y > vp.y + 150.0:
 					continue
 				if glow_tex != null:
-					_draw_tex_centered(c, glow_tex, tp, 152.0 * z * flicker, 0.0, Color(1.0, 0.44, 0.12, 0.16))
-					_draw_tex_centered(c, glow_tex, tp, 74.0 * z * flicker, 0.0, Color(1.0, 0.72, 0.24, 0.30))
-					_draw_tex_centered(c, glow_tex, tp, 28.0 * z * flicker, 0.0, Color(1.0, 0.96, 0.76, 0.66))
+					_draw_tex_centered(c, glow_tex, tp, 138.0 * z * flicker, 0.0, Color(1.0, 0.44, 0.10, 0.14))
+					_draw_tex_centered(c, glow_tex, tp, 62.0 * z * flicker, 0.0, Color(1.0, 0.66, 0.20, 0.24))
+					_draw_tex_centered(c, glow_tex, tp, 24.0 * z * flicker, 0.0, Color(1.0, 0.86, 0.48, 0.44))
 				var ember_t := fmod(arena._torch_phase * 0.24 + absf(ty_off) * 0.01 + (0.4 if side > 0 else 0.0), 1.0)
 				var ember_pos := tp + Vector2(sin(arena._torch_phase + ty_off) * 9.0, -ember_t * 48.0 * z)
 				c.draw_circle(ember_pos, 2.4 * z, Color(1.0, 0.80, 0.30, (1.0 - ember_t) * 0.90))
@@ -571,7 +573,7 @@ static func draw_vfx_additive_layer(arena: CombatArena, c: CanvasItem) -> void:
 			if not d.broken and d.kind == DestructibleEntity.Kind.BRAZIER:
 				var bp := arena._world_to_screen(d.pos) + Vector2(0.0, -6.0 * z)
 				var fl := 0.92 + 0.12 * sin(arena._torch_phase * 2.1 + d.pos.x)
-				_draw_tex_centered(c, glow_tex, bp, 72.0 * z * fl, 0.0, Color(1.0, 0.48, 0.12, 0.26))
+				_draw_tex_centered(c, glow_tex, bp, 58.0 * z * fl, 0.0, Color(1.0, 0.42, 0.10, 0.18))
 
 	# 2. 全屏漂浮暗黑地牢微尘与余烬颗粒（增强景深空气感）
 	for i in range(16):

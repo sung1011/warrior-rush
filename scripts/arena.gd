@@ -155,7 +155,7 @@ func _setup_render_layers() -> void:
 func _setup_dynamic_lighting() -> void:
 	_ambient_mod = CanvasModulate.new()
 	_ambient_mod.name = "DungeonAmbientModulate"
-	_ambient_mod.color = Color(0.76, 0.78, 0.87, 1.0)
+	_ambient_mod.color = Color(0.84, 0.85, 0.92, 1.0)
 	add_child(_ambient_mod)
 
 	var light_tex := ArtAssets.tex_glow_soft
@@ -169,9 +169,9 @@ func _setup_dynamic_lighting() -> void:
 		pl.texture = light_tex
 		pl.blend_mode = Light2D.BLEND_MODE_ADD
 		pl.color = Color(1.0, 0.62, 0.26, 1.0)
-		pl.energy = 0.86
-		pl.height = 46.0
-		pl.texture_scale = 2.65
+		pl.energy = 0.92
+		pl.height = 48.0
+		pl.texture_scale = 3.35
 		pl.range_z_min = -10
 		pl.range_z_max = 10
 		pl.enabled = false
@@ -414,8 +414,8 @@ func _update_dynamic_lighting() -> void:
 					"pos": sp,
 					"dist": sp.distance_squared_to(center_screen),
 					"phase": float(r_idx) * 1.3 + ty_off * 0.017 + side * 0.7,
-					"scale": 2.70,
-					"energy": 0.88,
+					"scale": 3.35,
+					"energy": 0.92,
 				})
 	for d in destructibles:
 		if not d.broken and d.kind == DestructibleEntity.Kind.BRAZIER:
@@ -426,8 +426,8 @@ func _update_dynamic_lighting() -> void:
 				"pos": bp,
 				"dist": bp.distance_squared_to(center_screen) * 0.72,
 				"phase": d.pos.x * 0.03 + d.pos.y * 0.01,
-				"scale": 2.25,
-				"energy": 0.82,
+				"scale": 2.65,
+				"energy": 0.86,
 			})
 
 	candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["dist"]) < float(b["dist"]))
@@ -2146,14 +2146,15 @@ func _update_vfx_and_text(dt: float) -> void:
 	floating_texts = next_txt
 
 func _update_camera(dt: float) -> void:
-	# 视野微前瞻（向最近目标/行进前方偏移），自然保留上方战场视野
-	var look_ahead := Vector2(0.0, -56.0)
-	var alive := _get_alive_enemies()
-	var nearest := _find_nearest_enemy(warrior.pos, alive)
-	if nearest != null:
-		var delta := nearest.pos - warrior.pos
-		if delta.length() > 10.0:
-			look_ahead += delta.normalized() * minf(delta.length() * 0.22, 34.0)
+	# 视野微前瞻（向最近目标/行进前方偏移），自然保留上方战场视野；标题界面居中取景避免怪物遮挡副标题
+	var look_ahead := Vector2(0.0, -34.0) if phase == RunPhase.TITLE else Vector2(0.0, -56.0)
+	if phase != RunPhase.TITLE:
+		var alive := _get_alive_enemies()
+		var nearest := _find_nearest_enemy(warrior.pos, alive)
+		if nearest != null:
+			var delta := nearest.pos - warrior.pos
+			if delta.length() > 10.0:
+				look_ahead += delta.normalized() * minf(delta.length() * 0.22, 34.0)
 	var desired_pos := warrior.pos + look_ahead
 	cam_pos = cam_pos.lerp(desired_pos, clampf(dt * 7.2, 0.0, 1.0))
 
