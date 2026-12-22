@@ -100,33 +100,37 @@ static func draw_floor_layer(arena: CombatArena, c: CanvasItem) -> void:
 		c.draw_line(Vector2(rect.end.x, rect.position.y), rect.end, Color(0.46, 0.40, 0.50), 3.0)
 		c.draw_line(Vector2(rect.end.x - 2.5, rect.position.y), Vector2(rect.end.x - 2.5, rect.end.y), Color(0.04, 0.03, 0.06), 2.0)
 
-		# 壁柱火把铁座（含 Boss 房绯红战旗装饰）
+		# 5b. Blender 55° 立体雕花哥特壁柱与火把铁座
 		for side: float in [-1.0, 1.0]:
 			for ty_off: float in [-180.0, 0.0, 180.0]:
-				var tp := arena._world_to_screen(Vector2(side * (GameData.ARENA_HALF_WIDTH + 3.0), cy + ty_off))
-				c.draw_circle(tp + Vector2(0, 4.0 * z), 13.5 * z, Color(0.03, 0.02, 0.04, 0.68))
-				c.draw_circle(tp, 12.5 * z, Color(0.24, 0.20, 0.26))
-				c.draw_arc(tp, 12.5 * z, 0.0, TAU, 16, Color(0.62, 0.48, 0.28), 2.4)
-				c.draw_circle(tp, 6.5 * z, Color(0.95, 0.44, 0.12))
+				var tp := arena._world_to_screen(Vector2(side * (GameData.ARENA_HALF_WIDTH + 6.0), cy + ty_off))
+				if ArtAssets.spr_prop_pillar != null:
+					_draw_ground_shadow(c, tp + Vector2(0, 16.0 * z), 22.0 * z, 12.0 * z)
+					_draw_tex_centered(c, ArtAssets.spr_prop_pillar, tp + Vector2(0, -4.0 * z), 56.0 * z, 0.0, Color.WHITE)
+				else:
+					c.draw_circle(tp + Vector2(0, 4.0 * z), 13.5 * z, Color(0.03, 0.02, 0.04, 0.68))
+					c.draw_circle(tp, 12.5 * z, Color(0.24, 0.20, 0.26))
 
-		# 6. 房间北侧锻铁符文门闸
+		# 6. 房间北侧 Blender 3D 锻铁符文门柱与光栅门闸
 		if r_idx < 4:
-			var g1 := arena._world_to_screen(Vector2(-82.0, y_top))
-			var g2 := arena._world_to_screen(Vector2(82.0, y_top))
+			var g1 := arena._world_to_screen(Vector2(-86.0, y_top))
+			var g2 := arena._world_to_screen(Vector2(86.0, y_top))
 			var gate_open := r_idx < arena.current_room
-			for gp: Vector2 in [g1, g2]:
-				c.draw_circle(gp + Vector2(0, 4.0 * z), 14.0 * z, Color(0, 0, 0, 0.58))
-				c.draw_circle(gp, 13.0 * z, Color(0.22, 0.19, 0.26))
-				c.draw_arc(gp, 13.0 * z, 0.0, TAU, 16, Color(0.80, 0.62, 0.30), 2.6)
 			if gate_open:
-				c.draw_line(g1, g2, Color(0.22, 0.88, 0.56, 0.26), 10.0 * z)
+				c.draw_line(g1, g2, Color(0.22, 0.88, 0.56, 0.28), 10.0 * z)
 			else:
-				c.draw_line(g1, g2, Color(0.16, 0.12, 0.18), 13.0 * z)
-				c.draw_line(g1, g2, Color(0.80, 0.20, 0.24, 0.92), 6.0 * z)
+				c.draw_line(g1, g2, Color(0.14, 0.11, 0.17), 13.0 * z)
+				c.draw_line(g1, g2, Color(0.84, 0.22, 0.24, 0.92), 5.5 * z)
 				for bar_i in range(5):
 					var bp := g1.lerp(g2, float(bar_i + 1) / 6.0)
 					c.draw_circle(bp, 4.5 * z, Color(0.92, 0.72, 0.30))
 					c.draw_circle(bp, 2.0 * z, Color(1.0, 0.94, 0.68))
+			for gp: Vector2 in [g1, g2]:
+				if ArtAssets.spr_prop_arch_gate != null:
+					_draw_ground_shadow(c, gp + Vector2(0, 14.0 * z), 26.0 * z, 14.0 * z)
+					_draw_tex_centered(c, ArtAssets.spr_prop_arch_gate, gp + Vector2(0, -10.0 * z), 68.0 * z, 0.0, Color.WHITE)
+				else:
+					c.draw_circle(gp, 13.0 * z, Color(0.22, 0.19, 0.26))
 
 	_draw_hazards(arena, c, z)
 	_draw_enemy_telegraphs(arena, c, z)
@@ -212,15 +216,19 @@ static func draw_entity_layer(arena: CombatArena, c: CanvasItem) -> void:
 
 static func _draw_destructibles(arena: CombatArena, c: CanvasItem, z: float) -> void:
 	for d in arena.destructibles:
-		if d.broken:
-			continue
 		var sp := arena._world_to_screen(d.pos)
 		var r := d.radius * z
-		_draw_ground_shadow(c, sp + Vector2(0, 6.5 * z), r * 1.15, r * 0.72)
+		if d.broken:
+			# 击碎后保留 Blender 3D 碎裂木桶板 / 倾倒火盆残骸，增强战场真实破坏感
+			var br_tex := ArtAssets.spr_prop_barrel_broken if d.kind == DestructibleEntity.Kind.BARREL else ArtAssets.spr_prop_brazier_broken
+			if br_tex != null:
+				_draw_tex_centered(c, br_tex, sp + Vector2(0, 2.0 * z), r * 2.65, 0.0, Color(0.85, 0.84, 0.88, 0.86))
+			continue
+		_draw_ground_shadow(c, sp + Vector2(0, 8.0 * z), r * 1.25, r * 0.78)
 		if d.kind == DestructibleEntity.Kind.BARREL and ArtAssets.spr_prop_barrel != null:
-			_draw_tex_centered(c, ArtAssets.spr_prop_barrel, sp, r * 2.45, float(int(d.pos.y)) * 0.02, Color.WHITE)
+			_draw_tex_centered(c, ArtAssets.spr_prop_barrel, sp + Vector2(0, -3.0 * z), r * 2.75, 0.0, Color.WHITE)
 		elif d.kind == DestructibleEntity.Kind.BRAZIER and ArtAssets.spr_prop_brazier != null:
-			_draw_tex_centered(c, ArtAssets.spr_prop_brazier, sp, r * 2.55, 0.0, Color.WHITE)
+			_draw_tex_centered(c, ArtAssets.spr_prop_brazier, sp + Vector2(0, -3.0 * z), r * 2.85, 0.0, Color.WHITE)
 		else:
 			c.draw_circle(sp, r, Color(0.46, 0.28, 0.15))
 
@@ -308,15 +316,35 @@ static func _draw_enemies(arena: CombatArena, c: CanvasItem, z: float) -> void:
 		if e.slow_timer > 0.0:
 			c.draw_arc(ground_sp, r + 2.0 * z, 0.0, TAU, 18, Color(0.38, 0.88, 1.0, 0.88), 2.0 * z)
 
-		# 4. 4x 超采样手绘暗黑 2.5D 怪物 / Boss 精灵绘制（放大比例强化竖屏辨识度）
-		var spr := ArtAssets.get_enemy_sprite(e.archetype, e.boss_variant)
-		var spr_scale_mult := 4.15 if e.archetype == EnemyEntity.Archetype.BOSS else (3.95 if e.archetype == EnemyEntity.Archetype.ELITE else 3.85)
+		# 4. Blender 3D 预渲染怪物（4 帧）与 Boss（6 帧：行军 / 施法蓄力 / 狂暴重击）序列帧动画 + 法线
+		var is_boss := (e.archetype == EnemyEntity.Archetype.BOSS)
+		var sheet := ArtAssets.get_enemy_sheet(e.archetype, e.boss_variant)
+		var spr_scale_mult := 4.40 if is_boss else (4.05 if e.archetype == EnemyEntity.Archetype.ELITE else 3.92)
 		var draw_sz := r * spr_scale_mult
 		var mod := Color(2.5, 2.4, 2.2, 1.0) if e.hit_flash > 0.0 else (Color(1.22, 0.88, 0.85, 1.0) if e.boss_phase2 else Color.WHITE)
-		if spr != null:
-			c.draw_set_transform(sp, e.visual_facing + sway, e.visual_scale)
-			c.draw_texture_rect(spr, Rect2(-draw_sz * 0.5, -draw_sz * 0.5, draw_sz, draw_sz), false, mod)
-			c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		if sheet != null:
+			var f_count: int = 6 if is_boss else 4
+			var f_idx: int = 0
+			if is_boss:
+				if e.is_casting or e.is_telegraphing:
+					var prog: float = clampf(e.cast_elapsed / maxf(0.01, e.cast_duration), 0.0, 1.0) if e.is_casting else 0.7
+					f_idx = 4 if prog < 0.65 else 5
+				elif e.boss_phase2:
+					f_idx = int(floorf(walk_t * 1.45)) % 6
+				else:
+					f_idx = int(floorf(walk_t * 0.95)) % 4
+			else:
+				if e.is_casting or e.is_telegraphing:
+					f_idx = 3
+				else:
+					f_idx = int(floorf(walk_t * 1.15)) % 4
+			_draw_sheet_frame(c, sheet, f_idx, f_count, sp, draw_sz, e.visual_facing + sway, e.visual_scale, mod)
+		else:
+			var spr := ArtAssets.get_enemy_sprite(e.archetype, e.boss_variant)
+			if spr != null:
+				c.draw_set_transform(sp, e.visual_facing + sway, e.visual_scale)
+				c.draw_texture_rect(spr, Rect2(-draw_sz * 0.5, -draw_sz * 0.5, draw_sz, draw_sz), false, mod)
+				c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 		# 烈焰织法者环绕烈焰法球
 		if e.archetype == EnemyEntity.Archetype.BOSS and e.boss_variant == "flame_weaver":
@@ -396,16 +424,30 @@ static func _draw_warrior(arena: CombatArena, c: CanvasItem, z: float) -> void:
 		if w.spec_id == "fury":
 			_draw_weapon_sprite(c, wp_tex, sp, sword_angle + 1.35, wp_len * 0.92, w.visual_scale)
 
-	# 4. 4x 超采样手绘暗黑 2.5D 战士战甲精灵
-	var body_spr := ArtAssets.get_warrior_sprite(w.spec_id)
-	var body_sz := r * 4.05
+	# 4. Blender 3D 预渲染 8 帧战士序列帧动画（含法线贴图 CanvasTexture，随待机/冲锋奔跑/蓄力重劈实时切帧）
+	var body_sheet := ArtAssets.get_warrior_sheet(w.spec_id)
+	var body_sz := r * 4.18
 	var body_mod := Color(2.5, 2.4, 2.2, 1.0) if w.hit_flash > 0.0 else (Color(1.28, 1.08, 0.62, 1.0) if w.is_avatar_active() else Color.WHITE)
-	if body_spr != null:
-		c.draw_set_transform(sp, w.visual_facing + walk_sway, w.visual_scale)
-		c.draw_texture_rect(body_spr, Rect2(-body_sz * 0.5, -body_sz * 0.5, body_sz, body_sz), false, body_mod)
-		c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	var w_frame: int = 0
+	if w.state == WarriorEntity.State.BLADESTORM:
+		w_frame = 6 + (int(floorf(w.spin_angle * 1.6)) & 1)
+	elif w.state == WarriorEntity.State.EXECUTING or w.swing_anim_timer > 0.0:
+		w_frame = 6 if w.swing_phase < 0.24 else 7
+	elif walking or w.state == WarriorEntity.State.CHARGING:
+		w_frame = 2 + (int(floorf(w.stride_phase * 0.85)) % 4)
+	else:
+		w_frame = int(floorf(arena._torch_phase * 0.55)) % 2
 
-	# 防战左手重型塔盾精灵
+	if body_sheet != null:
+		_draw_sheet_frame(c, body_sheet, w_frame, 8, sp, body_sz, w.visual_facing + walk_sway, w.visual_scale, body_mod)
+	else:
+		var body_spr := ArtAssets.get_warrior_sprite(w.spec_id)
+		if body_spr != null:
+			c.draw_set_transform(sp, w.visual_facing + walk_sway, w.visual_scale)
+			c.draw_texture_rect(body_spr, Rect2(-body_sz * 0.5, -body_sz * 0.5, body_sz, body_sz), false, body_mod)
+			c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+	# 防战左手重型塔盾精灵（Blender 3D PBR + 法线）
 	if w.spec_id == "prot" and ArtAssets.spr_shield_prot != null:
 		var dir := Vector2(cos(w.visual_facing), sin(w.visual_facing))
 		var perp := Vector2(-dir.y, dir.x)
@@ -414,6 +456,15 @@ static func _draw_warrior(arena: CombatArena, c: CanvasItem, z: float) -> void:
 
 	if w.shield_hp > 0.0:
 		c.draw_arc(sp, r * 1.56, 0.0, TAU, 26, Color(0.45, 0.88, 1.0, 0.88), 3.2 * z)
+
+static func _draw_sheet_frame(c: CanvasItem, sheet: Texture2D, frame_idx: int, frame_count: int, pos: Vector2, size: float, rot: float, vscale: Vector2, mod: Color) -> void:
+	var fw: float = float(sheet.get_width()) / float(maxi(1, frame_count))
+	var fh: float = float(sheet.get_height())
+	var idx: int = clampi(frame_idx, 0, frame_count - 1)
+	var src := Rect2(float(idx) * fw, 0.0, fw, fh)
+	c.draw_set_transform(pos, rot, vscale)
+	c.draw_texture_rect_region(sheet, Rect2(-size * 0.5, -size * 0.5, size, size), src, mod)
+	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 static func _draw_weapon_sprite(c: CanvasItem, tex: Texture2D, origin: Vector2, angle: float, size: float, vscale: Vector2) -> void:
 	# 握柄位于贴图左侧 x = 0.18 处，让武器自然绕战士手部旋转挥劈
@@ -504,13 +555,13 @@ static func draw_vfx_additive_layer(arena: CombatArena, c: CanvasItem) -> void:
 		var flicker := 0.92 + 0.14 * sin(arena._torch_phase * 1.4 + float(r_idx) * 1.3)
 		for side: float in [-1.0, 1.0]:
 			for ty_off: float in [-180.0, 0.0, 180.0]:
-				var tp := arena._world_to_screen(Vector2(side * (GameData.ARENA_HALF_WIDTH + 2.0), cy + ty_off))
+				var tp := arena._world_to_screen(Vector2(side * (GameData.ARENA_HALF_WIDTH + 2.0), cy + ty_off)) + Vector2(0.0, -6.0 * z)
 				if tp.y < -150.0 or tp.y > vp.y + 150.0:
 					continue
 				if glow_tex != null:
-					_draw_tex_centered(c, glow_tex, tp, 240.0 * z * flicker, 0.0, Color(1.0, 0.42, 0.10, 0.25))
-					_draw_tex_centered(c, glow_tex, tp, 108.0 * z * flicker, 0.0, Color(1.0, 0.72, 0.24, 0.38))
-					_draw_tex_centered(c, glow_tex, tp, 34.0 * z * flicker, 0.0, Color(1.0, 0.96, 0.74, 0.68))
+					_draw_tex_centered(c, glow_tex, tp, 152.0 * z * flicker, 0.0, Color(1.0, 0.44, 0.12, 0.16))
+					_draw_tex_centered(c, glow_tex, tp, 74.0 * z * flicker, 0.0, Color(1.0, 0.72, 0.24, 0.30))
+					_draw_tex_centered(c, glow_tex, tp, 28.0 * z * flicker, 0.0, Color(1.0, 0.96, 0.76, 0.66))
 				var ember_t := fmod(arena._torch_phase * 0.24 + absf(ty_off) * 0.01 + (0.4 if side > 0 else 0.0), 1.0)
 				var ember_pos := tp + Vector2(sin(arena._torch_phase + ty_off) * 9.0, -ember_t * 48.0 * z)
 				c.draw_circle(ember_pos, 2.4 * z, Color(1.0, 0.80, 0.30, (1.0 - ember_t) * 0.90))
@@ -518,9 +569,9 @@ static func draw_vfx_additive_layer(arena: CombatArena, c: CanvasItem) -> void:
 	if glow_tex != null:
 		for d in arena.destructibles:
 			if not d.broken and d.kind == DestructibleEntity.Kind.BRAZIER:
-				var bp := arena._world_to_screen(d.pos)
+				var bp := arena._world_to_screen(d.pos) + Vector2(0.0, -6.0 * z)
 				var fl := 0.92 + 0.12 * sin(arena._torch_phase * 2.1 + d.pos.x)
-				_draw_tex_centered(c, glow_tex, bp, 92.0 * z * fl, 0.0, Color(1.0, 0.48, 0.12, 0.32))
+				_draw_tex_centered(c, glow_tex, bp, 72.0 * z * fl, 0.0, Color(1.0, 0.48, 0.12, 0.26))
 
 	# 2. 全屏漂浮暗黑地牢微尘与余烬颗粒（增强景深空气感）
 	for i in range(16):

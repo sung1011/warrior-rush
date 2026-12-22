@@ -17,10 +17,13 @@ static var tex_crater_decal: Texture2D
 static var tex_smoke_puff: Texture2D
 static var tex_blood_splat: Texture2D
 
-# 2.5D 4x超采样角色、武器、怪物、Boss 与地牢道具精灵
+# 2.5D Blender 预渲染角色序列帧图集（含法线贴图 CanvasTexture）、武器、怪物、Boss 与地牢道具精灵
 static var spr_warrior_arms: Texture2D
 static var spr_warrior_fury: Texture2D
 static var spr_warrior_prot: Texture2D
+static var spr_warrior_arms_sheet: Texture2D
+static var spr_warrior_fury_sheet: Texture2D
+static var spr_warrior_prot_sheet: Texture2D
 static var spr_weapon_thunderfury: Texture2D
 static var spr_weapon_shadowmourne: Texture2D
 static var spr_weapon_earthshaker: Texture2D
@@ -28,11 +31,21 @@ static var spr_shield_prot: Texture2D
 static var spr_enemy_grunt: Texture2D
 static var spr_enemy_caster: Texture2D
 static var spr_enemy_elite: Texture2D
+static var spr_enemy_grunt_sheet: Texture2D
+static var spr_enemy_caster_sheet: Texture2D
+static var spr_enemy_elite_sheet: Texture2D
 static var spr_boss_iron_lord: Texture2D
 static var spr_boss_flame_weaver: Texture2D
 static var spr_boss_patchwerk: Texture2D
+static var spr_boss_iron_lord_sheet: Texture2D
+static var spr_boss_flame_weaver_sheet: Texture2D
+static var spr_boss_patchwerk_sheet: Texture2D
 static var spr_prop_barrel: Texture2D
+static var spr_prop_barrel_broken: Texture2D
 static var spr_prop_brazier: Texture2D
+static var spr_prop_brazier_broken: Texture2D
+static var spr_prop_pillar: Texture2D
+static var spr_prop_arch_gate: Texture2D
 
 # 专属技能图标
 static var icon_charge: Texture2D
@@ -46,14 +59,30 @@ static var shader_vignette: Shader
 static var shader_power_aura: Shader
 static var shader_metallic_sheen: Shader
 static var mat_additive: CanvasItemMaterial
+static var mat_unshaded: CanvasItemMaterial
+
+static func _make_lit_tex(diff_path: String, norm_path: String = "", shininess: float = 0.68) -> Texture2D:
+	var diff := load(diff_path) as Texture2D
+	if diff == null:
+		return null
+	if norm_path != "" and ResourceLoader.exists(norm_path):
+		var norm := load(norm_path) as Texture2D
+		if norm != null:
+			var ct := CanvasTexture.new()
+			ct.diffuse_texture = diff
+			ct.normal_texture = norm
+			ct.specular_color = Color(1.0, 0.94, 0.84, 1.0)
+			ct.specular_shininess = shininess
+			return ct
+	return diff
 
 static func ensure_loaded() -> void:
 	if _loaded:
 		return
 	_loaded = true
 
-	tex_stone_floor = load("res://assets/textures/dungeon_stone_tile.png")
-	tex_boss_carpet = load("res://assets/textures/boss_carpet_tile.png")
+	tex_stone_floor = _make_lit_tex("res://assets/textures/dungeon_stone_tile.png", "res://assets/textures/dungeon_stone_normal.png", 0.38)
+	tex_boss_carpet = _make_lit_tex("res://assets/textures/boss_carpet_tile.png", "res://assets/textures/boss_carpet_normal.png", 0.30)
 	tex_glow_soft = load("res://assets/textures/vfx_glow_soft.png")
 	tex_slash_crescent = load("res://assets/textures/vfx_slash_crescent.png")
 	tex_vortex_flame = load("res://assets/textures/vfx_vortex_flame.png")
@@ -63,21 +92,34 @@ static func ensure_loaded() -> void:
 	tex_smoke_puff = load("res://assets/textures/vfx_smoke_puff.png")
 	tex_blood_splat = load("res://assets/textures/vfx_blood_splat.png")
 
-	spr_warrior_arms = load("res://assets/textures/sprites/warrior_arms.png")
-	spr_warrior_fury = load("res://assets/textures/sprites/warrior_fury.png")
-	spr_warrior_prot = load("res://assets/textures/sprites/warrior_prot.png")
-	spr_weapon_thunderfury = load("res://assets/textures/sprites/weapon_thunderfury.png")
-	spr_weapon_shadowmourne = load("res://assets/textures/sprites/weapon_shadowmourne.png")
-	spr_weapon_earthshaker = load("res://assets/textures/sprites/weapon_earthshaker.png")
-	spr_shield_prot = load("res://assets/textures/sprites/shield_prot.png")
-	spr_enemy_grunt = load("res://assets/textures/sprites/enemy_grunt.png")
-	spr_enemy_caster = load("res://assets/textures/sprites/enemy_caster.png")
-	spr_enemy_elite = load("res://assets/textures/sprites/enemy_elite.png")
-	spr_boss_iron_lord = load("res://assets/textures/sprites/boss_iron_lord.png")
-	spr_boss_flame_weaver = load("res://assets/textures/sprites/boss_flame_weaver.png")
-	spr_boss_patchwerk = load("res://assets/textures/sprites/boss_patchwerk.png")
-	spr_prop_barrel = load("res://assets/textures/sprites/prop_barrel.png")
-	spr_prop_brazier = load("res://assets/textures/sprites/prop_brazier.png")
+	spr_warrior_arms = _make_lit_tex("res://assets/textures/sprites/warrior_arms.png", "res://assets/textures/sprites/warrior_arms_n.png", 0.78)
+	spr_warrior_fury = _make_lit_tex("res://assets/textures/sprites/warrior_fury.png", "res://assets/textures/sprites/warrior_fury_n.png", 0.76)
+	spr_warrior_prot = _make_lit_tex("res://assets/textures/sprites/warrior_prot.png", "res://assets/textures/sprites/warrior_prot_n.png", 0.82)
+	spr_warrior_arms_sheet = _make_lit_tex("res://assets/textures/sprites/warrior_arms_sheet.png", "res://assets/textures/sprites/warrior_arms_sheet_n.png", 0.78)
+	spr_warrior_fury_sheet = _make_lit_tex("res://assets/textures/sprites/warrior_fury_sheet.png", "res://assets/textures/sprites/warrior_fury_sheet_n.png", 0.76)
+	spr_warrior_prot_sheet = _make_lit_tex("res://assets/textures/sprites/warrior_prot_sheet.png", "res://assets/textures/sprites/warrior_prot_sheet_n.png", 0.82)
+	spr_weapon_thunderfury = _make_lit_tex("res://assets/textures/sprites/weapon_thunderfury.png", "res://assets/textures/sprites/weapon_thunderfury_n.png", 0.88)
+	spr_weapon_shadowmourne = _make_lit_tex("res://assets/textures/sprites/weapon_shadowmourne.png", "res://assets/textures/sprites/weapon_shadowmourne_n.png", 0.84)
+	spr_weapon_earthshaker = _make_lit_tex("res://assets/textures/sprites/weapon_earthshaker.png", "res://assets/textures/sprites/weapon_earthshaker_n.png", 0.75)
+	spr_shield_prot = _make_lit_tex("res://assets/textures/sprites/shield_prot.png", "res://assets/textures/sprites/shield_prot_n.png", 0.85)
+	spr_enemy_grunt = _make_lit_tex("res://assets/textures/sprites/enemy_grunt.png", "res://assets/textures/sprites/enemy_grunt_n.png", 0.62)
+	spr_enemy_caster = _make_lit_tex("res://assets/textures/sprites/enemy_caster.png", "res://assets/textures/sprites/enemy_caster_n.png", 0.52)
+	spr_enemy_elite = _make_lit_tex("res://assets/textures/sprites/enemy_elite.png", "res://assets/textures/sprites/enemy_elite_n.png", 0.76)
+	spr_enemy_grunt_sheet = _make_lit_tex("res://assets/textures/sprites/enemy_grunt_sheet.png", "res://assets/textures/sprites/enemy_grunt_sheet_n.png", 0.62)
+	spr_enemy_caster_sheet = _make_lit_tex("res://assets/textures/sprites/enemy_caster_sheet.png", "res://assets/textures/sprites/enemy_caster_sheet_n.png", 0.52)
+	spr_enemy_elite_sheet = _make_lit_tex("res://assets/textures/sprites/enemy_elite_sheet.png", "res://assets/textures/sprites/enemy_elite_sheet_n.png", 0.76)
+	spr_boss_iron_lord = _make_lit_tex("res://assets/textures/sprites/boss_iron_lord.png", "res://assets/textures/sprites/boss_iron_lord_n.png", 0.82)
+	spr_boss_flame_weaver = _make_lit_tex("res://assets/textures/sprites/boss_flame_weaver.png", "res://assets/textures/sprites/boss_flame_weaver_n.png", 0.70)
+	spr_boss_patchwerk = _make_lit_tex("res://assets/textures/sprites/boss_patchwerk.png", "res://assets/textures/sprites/boss_patchwerk_n.png", 0.58)
+	spr_boss_iron_lord_sheet = _make_lit_tex("res://assets/textures/sprites/boss_iron_lord_sheet.png", "res://assets/textures/sprites/boss_iron_lord_sheet_n.png", 0.82)
+	spr_boss_flame_weaver_sheet = _make_lit_tex("res://assets/textures/sprites/boss_flame_weaver_sheet.png", "res://assets/textures/sprites/boss_flame_weaver_sheet_n.png", 0.70)
+	spr_boss_patchwerk_sheet = _make_lit_tex("res://assets/textures/sprites/boss_patchwerk_sheet.png", "res://assets/textures/sprites/boss_patchwerk_sheet_n.png", 0.58)
+	spr_prop_barrel = _make_lit_tex("res://assets/textures/sprites/prop_barrel.png", "res://assets/textures/sprites/prop_barrel_n.png", 0.45)
+	spr_prop_barrel_broken = _make_lit_tex("res://assets/textures/sprites/prop_barrel_broken.png", "res://assets/textures/sprites/prop_barrel_broken_n.png", 0.40)
+	spr_prop_brazier = _make_lit_tex("res://assets/textures/sprites/prop_brazier.png", "res://assets/textures/sprites/prop_brazier_n.png", 0.72)
+	spr_prop_brazier_broken = _make_lit_tex("res://assets/textures/sprites/prop_brazier_broken.png", "res://assets/textures/sprites/prop_brazier_broken_n.png", 0.65)
+	spr_prop_pillar = _make_lit_tex("res://assets/textures/sprites/prop_pillar.png", "res://assets/textures/sprites/prop_pillar_n.png", 0.55)
+	spr_prop_arch_gate = _make_lit_tex("res://assets/textures/sprites/prop_arch_gate.png", "res://assets/textures/sprites/prop_arch_gate_n.png", 0.62)
 
 	icon_charge = load("res://assets/icons/skill_charge.png")
 	icon_bladestorm = load("res://assets/icons/skill_bladestorm.png")
@@ -91,6 +133,10 @@ static func ensure_loaded() -> void:
 
 	mat_additive = CanvasItemMaterial.new()
 	mat_additive.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	mat_additive.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+
+	mat_unshaded = CanvasItemMaterial.new()
+	mat_unshaded.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
 
 static func get_warrior_sprite(spec_id: String) -> Texture2D:
 	ensure_loaded()
@@ -101,6 +147,16 @@ static func get_warrior_sprite(spec_id: String) -> Texture2D:
 			return spr_warrior_prot
 		_:
 			return spr_warrior_arms
+
+static func get_warrior_sheet(spec_id: String) -> Texture2D:
+	ensure_loaded()
+	match spec_id:
+		"fury":
+			return spr_warrior_fury_sheet
+		"prot":
+			return spr_warrior_prot_sheet
+		_:
+			return spr_warrior_arms_sheet
 
 static func get_weapon_sprite(weapon_id: String) -> Texture2D:
 	ensure_loaded()
@@ -129,6 +185,24 @@ static func get_enemy_sprite(archetype: int, boss_variant: String = "") -> Textu
 			return spr_enemy_caster
 		_:
 			return spr_enemy_grunt
+
+static func get_enemy_sheet(archetype: int, boss_variant: String = "") -> Texture2D:
+	ensure_loaded()
+	match archetype:
+		EnemyEntity.Archetype.BOSS:
+			match boss_variant:
+				"flame_weaver":
+					return spr_boss_flame_weaver_sheet
+				"patchwerk":
+					return spr_boss_patchwerk_sheet
+				_:
+					return spr_boss_iron_lord_sheet
+		EnemyEntity.Archetype.ELITE:
+			return spr_enemy_elite_sheet
+		EnemyEntity.Archetype.CASTER:
+			return spr_enemy_caster_sheet
+		_:
+			return spr_enemy_grunt_sheet
 
 static func get_additive_material() -> CanvasItemMaterial:
 	ensure_loaded()

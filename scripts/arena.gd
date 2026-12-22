@@ -46,6 +46,12 @@ var _entity_layer: ArenaRenderLayer
 var _vfx_add_layer: ArenaRenderLayer
 var _text_layer: ArenaRenderLayer
 
+# v0.9 Godot 2D 法线贴图实时动态光照池（环境光压暗 + 6 盏动态火把/火盆点光 + 战士技能光 + Boss 光源）
+var _ambient_mod: CanvasModulate = null
+var _torch_lights: Array[PointLight2D] = []
+var _warrior_light: PointLight2D = null
+var _boss_light: PointLight2D = null
+
 # 后处理着色器材质引用
 var _vignette_mat: ShaderMaterial = null
 var _power_aura_mat: ShaderMaterial = null
@@ -108,6 +114,7 @@ func _ready() -> void:
 	if _default_font == null:
 		_default_font = ThemeDB.fallback_font
 	_setup_render_layers()
+	_setup_dynamic_lighting()
 	_setup_post_process_layer()
 	var init_key := maxi(1, GameData.highest_key_cleared)
 	start_new_run(init_key, true)
@@ -141,8 +148,60 @@ func _setup_render_layers() -> void:
 	_text_layer = ArenaRenderLayer.new()
 	_text_layer.name = "WorldTextLayer"
 	_text_layer.z_index = 4
+	_text_layer.material = ArtAssets.mat_unshaded
 	_text_layer.draw_callback = _draw_world_text_layer
 	add_child(_text_layer)
+
+func _setup_dynamic_lighting() -> void:
+	_ambient_mod = CanvasModulate.new()
+	_ambient_mod.name = "DungeonAmbientModulate"
+	_ambient_mod.color = Color(0.76, 0.78, 0.87, 1.0)
+	add_child(_ambient_mod)
+
+	var light_tex := ArtAssets.tex_glow_soft
+	if light_tex == null:
+		return
+
+	_torch_lights.clear()
+	for i in range(6):
+		var pl := PointLight2D.new()
+		pl.name = "TorchLight_%d" % i
+		pl.texture = light_tex
+		pl.blend_mode = Light2D.BLEND_MODE_ADD
+		pl.color = Color(1.0, 0.62, 0.26, 1.0)
+		pl.energy = 0.86
+		pl.height = 46.0
+		pl.texture_scale = 2.65
+		pl.range_z_min = -10
+		pl.range_z_max = 10
+		pl.enabled = false
+		add_child(pl)
+		_torch_lights.append(pl)
+
+	_warrior_light = PointLight2D.new()
+	_warrior_light.name = "WarriorSkillLight"
+	_warrior_light.texture = light_tex
+	_warrior_light.blend_mode = Light2D.BLEND_MODE_ADD
+	_warrior_light.color = Color(1.0, 0.88, 0.66, 1.0)
+	_warrior_light.energy = 0.56
+	_warrior_light.height = 54.0
+	_warrior_light.texture_scale = 2.35
+	_warrior_light.range_z_min = -10
+	_warrior_light.range_z_max = 10
+	add_child(_warrior_light)
+
+	_boss_light = PointLight2D.new()
+	_boss_light.name = "BossAuraLight"
+	_boss_light.texture = light_tex
+	_boss_light.blend_mode = Light2D.BLEND_MODE_ADD
+	_boss_light.color = Color(1.0, 0.30, 0.22, 1.0)
+	_boss_light.energy = 0.88
+	_boss_light.height = 58.0
+	_boss_light.texture_scale = 2.95
+	_boss_light.range_z_min = -10
+	_boss_light.range_z_max = 10
+	_boss_light.enabled = false
+	add_child(_boss_light)
 
 func _setup_post_process_layer() -> void:
 	var post_layer := get_node_or_null("../PostProcessLayer") as CanvasLayer
@@ -310,6 +369,7 @@ func _process(delta: float) -> void:
 			warrior._update_cape_trail(raw_dt)
 		_update_camera(raw_dt)
 		_update_post_process(raw_dt)
+		_update_dynamic_lighting()
 		_queue_redraw_all()
 		return
 
@@ -317,6 +377,7 @@ func _process(delta: float) -> void:
 		hitstop_timer -= raw_dt
 		_update_camera(raw_dt)
 		_update_post_process(raw_dt)
+		_update_dynamic_lighting()
 		_queue_redraw_all()
 		return
 
@@ -331,7 +392,128 @@ func _process(delta: float) -> void:
 	_update_simulation(sim_dt)
 	_update_camera(raw_dt)
 	_update_post_process(raw_dt)
+	_update_dynamic_lighting()
 	_queue_redraw_all()
+
+func _update_dynamic_lighting() -> void:
+	if _torch_lights.is_empty():
+		return
+	var z := get_effective_zoom()
+	var center_screen := Vector2(GameData.VIEWPORT_WIDTH * 0.5, GameData.VIEWPORT_HEIGHT * 0.46)
+
+	# 1. 收集当前屏幕内可见的壁柱火把与未碎火盆，按距离画面中心由近到远分配 6 盏动态 PointLight2D
+	var candidates: Array[Dictionary] = []
+	for r_idx in range(1, 5):
+		var cy := -float(r_idx - 1) * GameData.ROOM_LENGTH
+		for side: float in [-1.0, 1.0]:
+			for ty_off: float in [-180.0, 0.0, 180.0]:
+				var sp := _world_to_screen(Vector2(side * (GameData.ARENA_HALF_WIDTH + 2.0), cy + ty_off)) + Vector2(0.0, -6.0 * z)
+				if sp.y < -140.0 or sp.y > GameData.VIEWPORT_HEIGHT + 140.0:
+					continue
+				candidates.append({
+					"pos": sp,
+					"dist": sp.distance_squared_to(center_screen),
+					"phase": float(r_idx) * 1.3 + ty_off * 0.017 + side * 0.7,
+					"scale": 2.70,
+					"energy": 0.88,
+				})
+	for d in destructibles:
+		if not d.broken and d.kind == DestructibleEntity.Kind.BRAZIER:
+			var bp := _world_to_screen(d.pos) + Vector2(0.0, -6.0 * z)
+			if bp.y < -120.0 or bp.y > GameData.VIEWPORT_HEIGHT + 120.0:
+				continue
+			candidates.append({
+				"pos": bp,
+				"dist": bp.distance_squared_to(center_screen) * 0.72,
+				"phase": d.pos.x * 0.03 + d.pos.y * 0.01,
+				"scale": 2.25,
+				"energy": 0.82,
+			})
+
+	candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["dist"]) < float(b["dist"]))
+
+	for i in range(_torch_lights.size()):
+		var pl: PointLight2D = _torch_lights[i]
+		if i < candidates.size():
+			var item: Dictionary = candidates[i]
+			var fl := 0.90 + 0.12 * sin(_torch_phase * 1.45 + float(item["phase"])) + 0.05 * sin(_torch_phase * 3.1 + float(item["phase"]) * 2.0)
+			pl.enabled = true
+			pl.position = item["pos"]
+			pl.texture_scale = float(item["scale"]) * z * (0.96 + 0.05 * fl)
+			pl.energy = float(item["energy"]) * fl
+			pl.height = 46.0 * z
+		else:
+			pl.enabled = false
+
+	# 2. 战士动态主光源（常态暖火把金属高光，释放大风车/天神/盾反/斩杀/冲锋时瞬间切色增能）
+	if _warrior_light != null:
+		if warrior.state == WarriorEntity.State.DEAD:
+			_warrior_light.enabled = false
+		else:
+			_warrior_light.enabled = true
+			_warrior_light.position = _world_to_screen(warrior.pos + warrior.lunge_offset) + Vector2(0.0, -warrior.leap_height * z)
+			var w_col := Color(1.0, 0.88, 0.68, 1.0)
+			var w_energy := 0.58
+			var w_scale := 2.35
+			if warrior.state == WarriorEntity.State.BLADESTORM:
+				w_col = Color(1.0, 0.50, 0.14, 1.0) if warrior.bladestorm_overloaded else Color(1.0, 0.78, 0.34, 1.0)
+				w_energy = 1.42 if warrior.bladestorm_overloaded else 1.18
+				w_scale = 3.55
+			elif warrior.is_avatar_active():
+				w_col = Color(1.0, 0.76, 0.24, 1.0)
+				w_energy = 1.24 + 0.14 * sin(_torch_phase * 2.2)
+				w_scale = 3.30
+			elif warrior.is_reflecting() or warrior.recent_perfect_reflect_flash > 0.0:
+				w_col = Color(0.36, 0.92, 1.0, 1.0)
+				w_energy = 1.30
+				w_scale = 2.95
+			elif warrior.state == WarriorEntity.State.EXECUTING:
+				w_col = Color(1.0, 0.24, 0.28, 1.0)
+				w_energy = 1.32
+				w_scale = 2.90
+			elif warrior.state == WarriorEntity.State.CHARGING:
+				w_col = Color(1.0, 0.68, 0.22, 1.0)
+				w_energy = 1.12
+				w_scale = 2.75
+			elif warrior.weapon_id == "thunderfury":
+				w_col = Color(0.76, 0.94, 1.0, 1.0)
+				w_energy = 0.66
+			elif warrior.weapon_id == "shadowmourne":
+				w_col = Color(0.86, 0.66, 1.0, 1.0)
+				w_energy = 0.66
+			_warrior_light.color = w_col
+			_warrior_light.energy = w_energy
+			_warrior_light.texture_scale = w_scale * z
+			_warrior_light.height = (54.0 + warrior.leap_height * 0.6) * z
+
+	# 3. 守关 Boss 动态压迫光源（二阶段狂暴化作熔岩怒焰）
+	if _boss_light != null:
+		var boss := get_active_boss()
+		if boss != null and boss.is_alive():
+			var bsp := _world_to_screen(boss.pos)
+			if bsp.y > -180.0 and bsp.y < GameData.VIEWPORT_HEIGHT + 180.0:
+				_boss_light.enabled = true
+				_boss_light.position = bsp
+				var pulse := 0.92 + 0.14 * sin(_torch_phase * 2.0)
+				if boss.boss_phase2:
+					_boss_light.color = Color(1.0, 0.28, 0.12, 1.0)
+					_boss_light.energy = 1.42 * pulse
+					_boss_light.texture_scale = 3.65 * z
+				else:
+					match boss.boss_variant:
+						"flame_weaver":
+							_boss_light.color = Color(1.0, 0.50, 0.16, 1.0)
+						"patchwerk":
+							_boss_light.color = Color(0.45, 0.96, 0.34, 1.0)
+						_:
+							_boss_light.color = Color(1.0, 0.34, 0.24, 1.0)
+					_boss_light.energy = 0.88 * pulse
+					_boss_light.texture_scale = 2.95 * z
+				_boss_light.height = 60.0 * z
+			else:
+				_boss_light.enabled = false
+		else:
+			_boss_light.enabled = false
 
 func _update_post_process(dt: float) -> void:
 	var fighting := (phase == RunPhase.FIGHTING and warrior.state != WarriorEntity.State.DEAD)
