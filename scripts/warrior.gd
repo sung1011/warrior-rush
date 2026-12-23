@@ -94,8 +94,10 @@ var leap_height: float = 0.0
 var reflect_timer: float = 0.0
 var reflect_elapsed: float = 0.0
 var reflect_used_spell: bool = false
+var reflect_perfect_icd: float = 0.0
 var free_execute_timer: float = 0.0
 var recent_perfect_reflect_flash: float = 0.0
+var post_leap_grace: float = 0.0
 
 # 连环斩杀状态
 var execute_chain_window: float = 0.0
@@ -148,14 +150,24 @@ func reset_for_run(start_pos: Vector2, keep_anima: bool = false) -> void:
 	bladestorm_timer = 0.0
 	reflect_timer = 0.0
 	reflect_elapsed = 0.0
+	reflect_used_spell = false
+	reflect_perfect_icd = 0.0
 	free_execute_timer = 0.0
 	recent_perfect_reflect_flash = 0.0
+	post_leap_grace = 0.0
 	execute_chain_window = 0.0
 	execute_chain_stacks = 0
 	execute_anim_timer = 0.0
 	leap_height = 0.0
 	if not keep_anima:
 		anima_ids.clear()
+
+func sync_starting_talents() -> void:
+	apply_loadout(GameData.selected_spec_id, GameData.equipped_weapon_id, GameData.equipped_trinket_id, true)
+	var war_ready_rank := GameData.get_talent_rank("war_ready")
+	rage = clampf(40.0 + float(war_ready_rank) * 25.0, 0.0, GameData.MAX_RAGE)
+	charge_charges = get_max_charge_charges()
+	charge_cd = 0.0
 
 func start_swing(is_heavy: bool) -> void:
 	swing_dir = -swing_dir
@@ -406,6 +418,8 @@ func tick_timers(dt: float, in_combat: bool) -> void:
 	execute_anim_timer = maxf(0.0, execute_anim_timer - dt)
 	free_execute_timer = maxf(0.0, free_execute_timer - dt)
 	recent_perfect_reflect_flash = maxf(0.0, recent_perfect_reflect_flash - dt)
+	reflect_perfect_icd = maxf(0.0, reflect_perfect_icd - dt)
+	post_leap_grace = maxf(0.0, post_leap_grace - dt)
 
 	if avatar_timer > 0.0:
 		avatar_timer = maxf(0.0, avatar_timer - dt)

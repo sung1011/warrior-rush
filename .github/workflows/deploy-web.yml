@@ -25,6 +25,9 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Verify UI font glyph coverage
+        run: python3 tools/check_font_glyphs.py
+
       - name: Cache Godot 4.8 engine and Web export templates
         id: cache-godot
         uses: actions/cache@v4

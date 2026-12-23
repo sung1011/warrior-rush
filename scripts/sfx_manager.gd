@@ -34,19 +34,35 @@ func _ready() -> void:
 
 	_build_all_sfx()
 	_build_bgm_tracks()
+	apply_saved_audio_mode(GameData.audio_mode)
+
+func apply_saved_audio_mode(mode_idx: int) -> void:
+	match mode_idx:
+		1:
+			audio_mode = AudioMode.SFX_ONLY
+			muted = false
+			_bgm_player.stop()
+		2:
+			audio_mode = AudioMode.MUTE_ALL
+			muted = true
+			_bgm_player.stop()
+		_:
+			audio_mode = AudioMode.ALL
+			muted = false
 
 func cycle_audio_mode() -> String:
+	var label := "全开"
 	match audio_mode:
 		AudioMode.ALL:
 			audio_mode = AudioMode.SFX_ONLY
 			muted = false
 			_bgm_player.stop()
-			return "仅效"
+			label = "仅效"
 		AudioMode.SFX_ONLY:
 			audio_mode = AudioMode.MUTE_ALL
 			muted = true
 			_bgm_player.stop()
-			return "静音"
+			label = "静音"
 		_:
 			audio_mode = AudioMode.ALL
 			muted = false
@@ -54,7 +70,10 @@ func cycle_audio_mode() -> String:
 				var target := _current_bgm
 				_current_bgm = ""
 				play_bgm(target)
-			return "全开"
+			label = "全开"
+	GameData.audio_mode = int(audio_mode)
+	GameData.save_progress()
+	return label
 
 func get_audio_mode_label() -> String:
 	match audio_mode:

@@ -5,7 +5,9 @@ extends RefCounted
 ## 无缝手绘石砖/皇家地毯/AO 阴影 + 持久贴花 + 4x超采样角色/Boss/传奇武器/道具精灵 + 实时剑尖拖尾 + 旋风烈焰 Additive 辉光层 + 粗描边抗重叠飘字
 
 static func draw_floor_layer(arena: CombatArena, c: CanvasItem) -> void:
-	var vp := Vector2(GameData.VIEWPORT_WIDTH, GameData.VIEWPORT_HEIGHT)
+	var vp := c.get_viewport_rect().size
+	if vp.x <= 1.0 or vp.y <= 1.0:
+		vp = Vector2(GameData.VIEWPORT_WIDTH, GameData.VIEWPORT_HEIGHT)
 	c.draw_rect(Rect2(Vector2.ZERO, vp), Color(0.032, 0.028, 0.048))
 
 	var stone_tex := ArtAssets.tex_stone_floor
@@ -212,7 +214,6 @@ static func draw_entity_layer(arena: CombatArena, c: CanvasItem) -> void:
 	_draw_debris(arena, c, z)
 	_draw_leap_aim_guide(arena, c, z)
 	_draw_projectiles(arena, c, z)
-	_draw_enemy_overhead_bars(arena, c, z)
 
 static func _draw_destructibles(arena: CombatArena, c: CanvasItem, z: float) -> void:
 	for d in arena.destructibles:
@@ -353,6 +354,13 @@ static func _draw_enemies(arena: CombatArena, c: CanvasItem, z: float) -> void:
 				var op := sp + Vector2(cos(oa), sin(oa)) * (r * 1.72)
 				c.draw_circle(op, 9.0 * z, Color(1.0, 0.50, 0.12))
 				c.draw_circle(op, 4.2 * z, Color(1.0, 0.96, 0.78))
+
+		# 近战抬手前摇红金闪光预警（便于玩家视觉把握精准盾反时机）
+		if e.attack_windup_pending and e.attack_windup_max > 0.01:
+			var wp_prog := clampf(1.0 - (e.attack_windup / e.attack_windup_max), 0.0, 1.0)
+			var w_col := Color(1.0, 0.36, 0.18, 0.55 + wp_prog * 0.40) if (e.archetype == EnemyEntity.Archetype.BOSS or e.archetype == EnemyEntity.Archetype.ELITE) else Color(1.0, 0.62, 0.24, 0.45 + wp_prog * 0.38)
+			var w_rad := r + (10.0 + wp_prog * 7.0) * z
+			c.draw_arc(sp, w_rad, e.visual_facing - 0.72, e.visual_facing + 0.72, 12, w_col, (2.6 + wp_prog * 2.2) * z)
 
 		# 眩晕 / 恐惧状态环
 		if e.stun_timer > 0.0:
@@ -519,26 +527,29 @@ static func _draw_enemy_overhead_bars(arena: CombatArena, c: CanvasItem, z: floa
 	for e in arena._get_alive_enemies():
 		var sp := arena._world_to_screen(e.pos)
 		var r := e.radius * z
-		var bw := (78.0 if e.archetype == EnemyEntity.Archetype.BOSS else (54.0 if e.archetype == EnemyEntity.Archetype.ELITE else 40.0))
-		var bh := 6.0 if e.archetype == EnemyEntity.Archetype.BOSS else 5.0
+		var is_boss := (e.archetype == EnemyEntity.Archetype.BOSS)
+		var bw := (78.0 if is_boss else (54.0 if e.archetype == EnemyEntity.Archetype.ELITE else 40.0))
+		var bh := 6.0 if is_boss else 5.0
 		var bar_pos := Vector2(sp.x - bw * 0.5, sp.y - r * 1.38 - 16.0)
 
-		c.draw_rect(Rect2(bar_pos - Vector2(1.5, 1.5), Vector2(bw + 3.0, bh + 3.0)), Color(0.04, 0.03, 0.06, 0.92))
-		var ratio := e.hp_ratio()
-		var hp_col := Color(1.0, 0.16, 0.28) if e.is_executable(arena.warrior.get_execute_threshold()) else Color(0.88, 0.24, 0.24)
-		c.draw_rect(Rect2(bar_pos, Vector2(bw * ratio, bh)), hp_col)
-		c.draw_rect(Rect2(bar_pos, Vector2(bw * ratio, bh * 0.42)), Color(1.0, 0.90, 0.86, 0.28))
+		# Boss 已有顶部大血条，省略头顶重复小血条让 Boss 立绘与施法条更清爽
+		if not is_boss:
+			c.draw_rect(Rect2(bar_pos - Vector2(1.5, 1.5), Vector2(bw + 3.0, bh + 3.0)), Color(0.04, 0.03, 0.06, 0.92))
+			var ratio := e.hp_ratio()
+			var hp_col := Color(1.0, 0.16, 0.28) if e.is_executable(arena.warrior.get_execute_threshold()) else Color(0.88, 0.24, 0.24)
+			c.draw_rect(Rect2(bar_pos, Vector2(bw * ratio, bh)), hp_col)
+			c.draw_rect(Rect2(bar_pos, Vector2(bw * ratio, bh * 0.42)), Color(1.0, 0.90, 0.86, 0.28))
 
 		if e.is_casting:
-			var cw := bw + 22.0
-			var cpos := Vector2(sp.x - cw * 0.5, bar_pos.y - 13.0)
+			var cw := bw + 26.0
+			var cpos := Vector2(sp.x - cw * 0.5, (bar_pos.y - 6.0) if is_boss else (bar_pos.y - 14.0))
 			var cprog := clampf(e.cast_elapsed / maxf(0.01, e.cast_duration), 0.0, 1.0)
-			c.draw_rect(Rect2(cpos - Vector2(1.5, 1.5), Vector2(cw + 3.0, 10.0)), Color(0.08, 0.05, 0.03, 0.95))
+			c.draw_rect(Rect2(cpos - Vector2(1.5, 1.5), Vector2(cw + 3.0, 10.0)), Color(0.08, 0.05, 0.03, 0.96))
 			c.draw_rect(Rect2(cpos, Vector2(cw * cprog, 7.0)), Color(1.0, 0.84, 0.14))
 			if arena._default_font != null:
 				var warn := "! " + e.cast_name
-				c.draw_string_outline(arena._default_font, Vector2(sp.x - 52.0, cpos.y - 3.0), warn, HORIZONTAL_ALIGNMENT_CENTER, 104.0, 12, 3, Color(0.06, 0.03, 0.02))
-				c.draw_string(arena._default_font, Vector2(sp.x - 52.0, cpos.y - 3.0), warn, HORIZONTAL_ALIGNMENT_CENTER, 104.0, 12, Color(1.0, 0.95, 0.45))
+				c.draw_string_outline(arena._default_font, Vector2(sp.x - 70.0, cpos.y - 3.0), warn, HORIZONTAL_ALIGNMENT_CENTER, 140.0, 12, 3, Color(0.06, 0.03, 0.02))
+				c.draw_string(arena._default_font, Vector2(sp.x - 70.0, cpos.y - 3.0), warn, HORIZONTAL_ALIGNMENT_CENTER, 140.0, 12, Color(1.0, 0.95, 0.45))
 
 # ======================== ADDITIVE 辉光特效层 (BLEND_MODE_ADD) ========================
 
@@ -549,7 +560,9 @@ static func draw_vfx_additive_layer(arena: CombatArena, c: CanvasItem) -> void:
 	var vortex_tex := ArtAssets.tex_vortex_flame
 	var star_tex := ArtAssets.tex_hit_star
 	var rune_tex := ArtAssets.tex_rune_ring
-	var vp := Vector2(GameData.VIEWPORT_WIDTH, GameData.VIEWPORT_HEIGHT)
+	var vp := c.get_viewport_rect().size
+	if vp.x <= 1.0 or vp.y <= 1.0:
+		vp = Vector2(GameData.VIEWPORT_WIDTH, GameData.VIEWPORT_HEIGHT)
 
 	# 1. 地牢火把暖光池 + 飘升发光火星 + 房间火盆暖光
 	for r_idx in range(1, 5):
@@ -575,11 +588,11 @@ static func draw_vfx_additive_layer(arena: CombatArena, c: CanvasItem) -> void:
 				var fl := 0.92 + 0.12 * sin(arena._torch_phase * 2.1 + d.pos.x)
 				_draw_tex_centered(c, glow_tex, bp, 58.0 * z * fl, 0.0, Color(1.0, 0.42, 0.10, 0.18))
 
-	# 2. 全屏漂浮暗黑地牢微尘与余烬颗粒（增强景深空气感）
+	# 2. 全屏漂浮暗黑地牢微尘与余烬颗粒（适配任意全面屏高度）
 	for i in range(16):
 		var fi := float(i)
-		var px := fmod(fi * 97.3 + sin(arena._torch_phase * 0.18 + fi) * 34.0 + 540.0, 540.0)
-		var py := fmod(960.0 - fmod(arena._torch_phase * (9.0 + fmod(fi * 3.7, 10.0)) + fi * 67.0, 960.0), 960.0)
+		var px := fmod(fi * 97.3 + sin(arena._torch_phase * 0.18 + fi) * 34.0 + vp.x, vp.x)
+		var py := fmod(vp.y - fmod(arena._torch_phase * (9.0 + fmod(fi * 3.7, 10.0)) + fi * 67.0, vp.y), vp.y)
 		var alpha := 0.16 + 0.16 * sin(arena._torch_phase * 0.8 + fi * 1.9)
 		var col := Color(1.0, 0.68, 0.28, alpha) if (i % 3 == 0) else Color(0.68, 0.74, 0.95, alpha * 0.7)
 		c.draw_circle(Vector2(px, py), 1.8 + fmod(fi, 2.0), col)
@@ -738,12 +751,19 @@ static func _draw_weapon_ribbon_trail(arena: CombatArena, c: CanvasItem, z: floa
 		c.draw_line(p1, p2, Color(1.0, 0.98, 0.92, t * 0.48), (1.0 + t * 3.2) * z)
 
 static func draw_world_text_layer(arena: CombatArena, c: CanvasItem) -> void:
+	var z := arena.get_effective_zoom()
+	# 先在 Additive 辉光层之上绘制敌人血条与黄色可打断施法条，确保绝不被刀光/大风车掩埋
+	_draw_enemy_overhead_bars(arena, c, z)
 	if arena._default_font == null:
 		return
+	var vp := c.get_viewport_rect().size
+	if vp.y <= 1.0:
+		vp = Vector2(GameData.VIEWPORT_WIDTH, GameData.VIEWPORT_HEIGHT)
+	var fade_y := vp.y - 236.0
 	for t in arena.floating_texts:
 		var sp := arena._world_to_screen(t.pos)
 		# 靠近底部技能区自动淡出，绝不与下方血条/技能圆环重影
-		var hud_fade := clampf((728.0 - sp.y) / 68.0, 0.0, 1.0)
+		var hud_fade := clampf((fade_y - sp.y) / 68.0, 0.0, 1.0)
 		if hud_fade <= 0.02:
 			continue
 		var col := t.color
@@ -751,8 +771,8 @@ static func draw_world_text_layer(arena: CombatArena, c: CanvasItem) -> void:
 		var sz := int(round(float(t.font_size) * t.get_scale()))
 		var out_col := t.outline_color
 		out_col.a = col.a * 0.95
-		c.draw_string_outline(arena._default_font, sp + Vector2(-115.0, 0.0), t.text, HORIZONTAL_ALIGNMENT_CENTER, 230.0, sz, t.outline_size, out_col)
-		c.draw_string(arena._default_font, sp + Vector2(-115.0, 0.0), t.text, HORIZONTAL_ALIGNMENT_CENTER, 230.0, sz, col)
+		c.draw_string_outline(arena._default_font, sp + Vector2(-240.0, 0.0), t.text, HORIZONTAL_ALIGNMENT_CENTER, 480.0, sz, t.outline_size, out_col)
+		c.draw_string(arena._default_font, sp + Vector2(-240.0, 0.0), t.text, HORIZONTAL_ALIGNMENT_CENTER, 480.0, sz, col)
 
 static func _draw_tex_centered(c: CanvasItem, tex: Texture2D, pos: Vector2, size: float, rot: float, mod: Color) -> void:
 	c.draw_set_transform(pos, rot, Vector2.ONE)

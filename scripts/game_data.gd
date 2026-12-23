@@ -59,7 +59,7 @@ const LEAP_DMG_MULT := 2.2
 const LEAP_RADIUS := 112.0
 const LEAP_MAX_RANGE := 320.0
 const LEAP_AIR_TIME := 0.42
-const LEAP_SLOWMO_DURATION := 0.35
+const LEAP_SLOWMO_DURATION := 0.85
 const LEAP_SLOWMO_SCALE := 0.24
 
 const REFLECT_CD := 9.0
@@ -329,6 +329,9 @@ var equipped_weapon_id: String = "thunderfury"
 var equipped_trinket_id: String = "bulwark_azzinoth"
 var valor_points: int = 30 # 开局赠送 30 勇气点，方便立即可点第 1 个天赋体验！
 var highest_key_cleared: int = 0
+var current_key_level: int = 1
+var audio_mode: int = 0
+var left_handed: bool = false
 var best_times: Dictionary = {}
 var talent_ranks: Dictionary = {}
 
@@ -384,6 +387,7 @@ func record_run_result(victory: bool, key_lv: int, upgrade: int, room_reached: i
 	if victory:
 		earned = 25 + key_lv * 18 + upgrade * 12
 		highest_key_cleared = maxi(highest_key_cleared, key_lv)
+		current_key_level = maxi(current_key_level, key_lv + upgrade)
 		var k := str(key_lv)
 		if not best_times.has(k) or elapsed < float(best_times[k]):
 			best_times[k] = elapsed
@@ -414,6 +418,9 @@ func save_progress() -> void:
 		"equipped_trinket_id": equipped_trinket_id,
 		"valor_points": valor_points,
 		"highest_key_cleared": highest_key_cleared,
+		"current_key_level": current_key_level,
+		"audio_mode": audio_mode,
+		"left_handed": left_handed,
 		"best_times": best_times,
 		"talent_ranks": talent_ranks,
 	}
@@ -446,13 +453,18 @@ func load_progress() -> void:
 	equipped_trinket_id = str(data.get("equipped_trinket_id", equipped_trinket_id))
 	valor_points = int(data.get("valor_points", valor_points))
 	highest_key_cleared = int(data.get("highest_key_cleared", highest_key_cleared))
+	current_key_level = maxi(1, int(data.get("current_key_level", maxi(1, highest_key_cleared))))
+	audio_mode = clampi(int(data.get("audio_mode", audio_mode)), 0, 2)
+	left_handed = bool(data.get("left_handed", left_handed))
 	if data.has("best_times") and data["best_times"] is Dictionary:
 		best_times = data["best_times"]
 	if data.has("talent_ranks") and data["talent_ranks"] is Dictionary:
 		talent_ranks = data["talent_ranks"]
 
 static func get_boss_variant_for_key(key_level: int) -> Dictionary:
-	var idx := (maxi(1, key_level) - 1) % BOSS_VARIANTS.size()
+	# 错位轮换：确保 +3 跳层（M+1->M+4->M+7）与 +1 逐层都能轮流遇到全部 3 位守关 Boss
+	var k := maxi(1, key_level) - 1
+	var idx := (k + int(k / 3)) % BOSS_VARIANTS.size()
 	return BOSS_VARIANTS[idx]
 
 static func get_talent_by_id(talent_id: String) -> Dictionary:

@@ -110,6 +110,7 @@ var stat_executes: int = 0
 
 var _torch_phase: float = 0.0
 var _default_font: Font = null
+var paused_by_menu: bool = false
 
 func _ready() -> void:
 	ArtAssets.ensure_loaded()
@@ -120,7 +121,7 @@ func _ready() -> void:
 	_setup_render_layers()
 	_setup_dynamic_lighting()
 	_setup_post_process_layer()
-	var init_key := maxi(1, GameData.highest_key_cleared)
+	var init_key := maxi(1, GameData.current_key_level)
 	start_new_run(init_key, true)
 
 func _setup_render_layers() -> void:
@@ -292,12 +293,17 @@ func start_new_run(p_key_level: int, start_in_title: bool = false) -> void:
 func begin_run_from_title() -> void:
 	if phase != RunPhase.TITLE:
 		return
-	warrior.apply_loadout(GameData.selected_spec_id, GameData.equipped_weapon_id, GameData.equipped_trinket_id, true)
+	warrior.sync_starting_talents()
+	paused_by_menu = false
 	phase = RunPhase.FIGHTING
 	SfxManager.play("charge", 0.04, 1.5)
 	SfxManager.play_bgm("dungeon")
 	var spec_name: String = str(GameData.get_spec_by_id(warrior.spec_id).get("name", "武器战"))
-	banner_requested.emit("M+%d · %s" % [key_level, current_affix["name"]], "%s 冲锋入阵 · 房间 1/4" % spec_name, current_affix["color"])
+	banner_requested.emit("M+%d · %s" % [key_level, current_affix["name"]], "%s 冲锋入阵 · 房1/4 · 波1/2" % spec_name, current_affix["color"])
+
+func return_to_title() -> void:
+	paused_by_menu = false
+	start_new_run(key_level, true)
 
 func open_armory_pause() -> void:
 	if phase == RunPhase.TITLE or phase == RunPhase.FIGHTING or phase == RunPhase.TRANSITIONING:
@@ -306,7 +312,10 @@ func open_armory_pause() -> void:
 		cancel_leap_aim()
 
 func close_armory_pause() -> void:
-	warrior.apply_loadout(GameData.selected_spec_id, GameData.equipped_weapon_id, GameData.equipped_trinket_id, false)
+	if _phase_before_armory == RunPhase.TITLE:
+		warrior.sync_starting_talents()
+	else:
+		warrior.apply_loadout(GameData.selected_spec_id, GameData.equipped_weapon_id, GameData.equipped_trinket_id, false)
 	if phase == RunPhase.ARMORY:
 		phase = _phase_before_armory
 
@@ -319,6 +328,16 @@ func apply_selected_anima(anima_id: String) -> void:
 	vfx_items.append(VfxItem.make_light_burst(warrior.pos, 96.0, Color(1.0, 0.86, 0.34), 0.28))
 	if not info.is_empty():
 		_spawn_floating_text(warrior.pos + Vector2(0, -54), "★ 心能生效: " + str(info["name"]), Color(1.0, 0.88, 0.34), 22, 1.45, 1.42)
+
+func _safe_wave2_pos(candidate: Vector2, cy: float) -> Vector2:
+	var p := candidate
+	var diff := p - warrior.pos
+	if diff.length() < 118.0:
+		var push_dir := diff.normalized() if diff.length_squared() > 1.0 else Vector2(0.0, -1.0)
+		p = warrior.pos + push_dir * 130.0
+	p.x = clampf(p.x, -GameData.ARENA_HALF_WIDTH + 28.0, GameData.ARENA_HALF_WIDTH - 28.0)
+	p.y = clampf(p.y, cy - 210.0, cy + 160.0)
+	return p
 
 func _spawn_room_contents(room_idx: int) -> void:
 	var cy := -float(room_idx - 1) * GameData.ROOM_LENGTH
@@ -352,13 +371,13 @@ func _spawn_room_wave(room_idx: int, wave_idx: int) -> void:
 			else:
 				var melee_count := 5 if teeming else 4
 				for i in range(melee_count):
-					var p := Vector2(randf_range(-135.0, 135.0), cy + randf_range(-110.0, 30.0))
+					var p := _safe_wave2_pos(Vector2(randf_range(-135.0, 135.0), cy + randf_range(-110.0, 30.0)), cy)
 					enemies.append(EnemyEntity.create(EnemyEntity.Archetype.MELEE, p, key_level))
 					spawned_positions.append(p)
-				var ep := Vector2(0.0, cy - 95.0)
+				var ep := _safe_wave2_pos(Vector2(0.0, cy - 95.0), cy)
 				enemies.append(EnemyEntity.create(EnemyEntity.Archetype.ELITE, ep, key_level))
 				spawned_positions.append(ep)
-				var cp := Vector2(105.0, cy - 165.0)
+				var cp := _safe_wave2_pos(Vector2(105.0, cy - 165.0), cy)
 				enemies.append(EnemyEntity.create(EnemyEntity.Archetype.CASTER, cp, key_level))
 				spawned_positions.append(cp)
 		2:
@@ -372,14 +391,14 @@ func _spawn_room_wave(room_idx: int, wave_idx: int) -> void:
 			else:
 				var melee_count := 6 if teeming else 5
 				for i in range(melee_count):
-					var p := Vector2(randf_range(-140.0, 140.0), cy + randf_range(-120.0, 35.0))
+					var p := _safe_wave2_pos(Vector2(randf_range(-140.0, 140.0), cy + randf_range(-120.0, 35.0)), cy)
 					enemies.append(EnemyEntity.create(EnemyEntity.Archetype.MELEE, p, key_level))
 					spawned_positions.append(p)
-				var ep := Vector2(-24.0, cy - 95.0)
+				var ep := _safe_wave2_pos(Vector2(-24.0, cy - 95.0), cy)
 				enemies.append(EnemyEntity.create(EnemyEntity.Archetype.ELITE, ep, key_level))
 				spawned_positions.append(ep)
 				for cx: float in [-115.0, 115.0]:
-					var cp := Vector2(cx, cy - 170.0)
+					var cp := _safe_wave2_pos(Vector2(cx, cy - 170.0), cy)
 					enemies.append(EnemyEntity.create(EnemyEntity.Archetype.CASTER, cp, key_level))
 					spawned_positions.append(cp)
 		3:
@@ -394,15 +413,15 @@ func _spawn_room_wave(room_idx: int, wave_idx: int) -> void:
 			else:
 				var melee_count := 7 if teeming else 5
 				for i in range(melee_count):
-					var p := Vector2(randf_range(-145.0, 145.0), cy + randf_range(-125.0, 40.0))
+					var p := _safe_wave2_pos(Vector2(randf_range(-145.0, 145.0), cy + randf_range(-125.0, 40.0)), cy)
 					enemies.append(EnemyEntity.create(EnemyEntity.Archetype.MELEE, p, key_level))
 					spawned_positions.append(p)
 				for ex: float in [-78.0, 78.0]:
-					var ep := Vector2(ex, cy - 90.0)
+					var ep := _safe_wave2_pos(Vector2(ex, cy - 90.0), cy)
 					enemies.append(EnemyEntity.create(EnemyEntity.Archetype.ELITE, ep, key_level))
 					spawned_positions.append(ep)
 				for cx: float in [-125.0, 125.0]:
-					var cp := Vector2(cx, cy - 175.0)
+					var cp := _safe_wave2_pos(Vector2(cx, cy - 175.0), cy)
 					enemies.append(EnemyEntity.create(EnemyEntity.Archetype.CASTER, cp, key_level))
 					spawned_positions.append(cp)
 		4:
@@ -430,7 +449,7 @@ func _process(delta: float) -> void:
 	zoom_punch = lerpf(zoom_punch, 0.0, clampf(raw_dt * 12.0, 0.0, 1.0))
 	_frame_shake = Vector2(randf_range(-shake_intensity, shake_intensity), randf_range(-shake_intensity, shake_intensity)) if shake_intensity > 0.25 else Vector2.ZERO
 
-	if phase == RunPhase.TITLE or phase == RunPhase.ANIMA_SELECT or phase == RunPhase.ARMORY or phase == RunPhase.VICTORY or phase == RunPhase.DEFEAT:
+	if paused_by_menu or phase == RunPhase.TITLE or phase == RunPhase.ANIMA_SELECT or phase == RunPhase.ARMORY or phase == RunPhase.VICTORY or phase == RunPhase.DEFEAT:
 		if phase == RunPhase.TITLE:
 			warrior._update_cape_trail(raw_dt)
 		_update_camera(raw_dt)
@@ -465,7 +484,8 @@ func _update_dynamic_lighting() -> void:
 	if _torch_lights.is_empty():
 		return
 	var z := get_effective_zoom()
-	var center_screen := Vector2(GameData.VIEWPORT_WIDTH * 0.5, GameData.VIEWPORT_HEIGHT * 0.46)
+	var vp := get_viewport_size()
+	var center_screen := Vector2(vp.x * 0.5, vp.y * 0.5 - 42.0)
 
 	# 1. 收集当前屏幕内可见的壁柱火把与未碎火盆，按距离画面中心由近到远分配 6 盏动态 PointLight2D
 	var candidates: Array[Dictionary] = []
@@ -474,7 +494,7 @@ func _update_dynamic_lighting() -> void:
 		for side: float in [-1.0, 1.0]:
 			for ty_off: float in [-180.0, 0.0, 180.0]:
 				var sp := _world_to_screen(Vector2(side * (GameData.ARENA_HALF_WIDTH + 2.0), cy + ty_off)) + Vector2(0.0, -6.0 * z)
-				if sp.y < -140.0 or sp.y > GameData.VIEWPORT_HEIGHT + 140.0:
+				if sp.y < -140.0 or sp.y > vp.y + 140.0:
 					continue
 				candidates.append({
 					"pos": sp,
@@ -486,7 +506,7 @@ func _update_dynamic_lighting() -> void:
 	for d in destructibles:
 		if not d.broken and d.kind == DestructibleEntity.Kind.BRAZIER:
 			var bp := _world_to_screen(d.pos) + Vector2(0.0, -6.0 * z)
-			if bp.y < -120.0 or bp.y > GameData.VIEWPORT_HEIGHT + 120.0:
+			if bp.y < -120.0 or bp.y > vp.y + 120.0:
 				continue
 			candidates.append({
 				"pos": bp,
@@ -557,7 +577,7 @@ func _update_dynamic_lighting() -> void:
 		var boss := get_active_boss()
 		if boss != null and boss.is_alive():
 			var bsp := _world_to_screen(boss.pos)
-			if bsp.y > -180.0 and bsp.y < GameData.VIEWPORT_HEIGHT + 180.0:
+			if bsp.y > -180.0 and bsp.y < vp.y + 180.0:
 				_boss_light.enabled = true
 				_boss_light.position = bsp
 				var pulse := 0.92 + 0.14 * sin(_torch_phase * 2.0)
@@ -598,7 +618,7 @@ func _update_post_process(dt: float) -> void:
 		var crimson := maxf(execute_vignette, low_hp * (0.45 + 0.35 * sin(_torch_phase * 1.4)))
 		_vignette_mat.set_shader_parameter("crimson_pulse", crimson)
 		_vignette_mat.set_shader_parameter("avatar_glow", _aura_avatar * (0.75 + 0.25 * sin(_torch_phase * 1.8)))
-		_vignette_mat.set_shader_parameter("slowmo_tint", 1.0 if is_aiming_leap else 0.0)
+		_vignette_mat.set_shader_parameter("slowmo_tint", 1.0 if (is_aiming_leap and leap_slowmo_remaining > 0.0) else 0.0)
 		_vignette_mat.set_shader_parameter("impact_flash", screen_flash_alpha)
 		_vignette_mat.set_shader_parameter("impact_color", screen_flash_color)
 
@@ -800,6 +820,18 @@ func _fire_avatar_sword_wave(alive_enemies: Array[EnemyEntity]) -> void:
 	projectiles.append(wave)
 	SfxManager.play("cleave", 0.08, -2.0)
 
+func _is_point_in_danger(pt: Vector2, pad: float = 12.0) -> bool:
+	var wr := warrior.get_current_radius()
+	for e in _get_alive_enemies():
+		if e.is_telegraphing and pt.distance_to(e.telegraph_pos) <= e.telegraph_radius + wr + pad:
+			return true
+	for h in hazards:
+		if h.kind == HazardEntity.Kind.VOLCANO_PLUME and pt.distance_to(h.pos) <= h.radius + wr + pad:
+			return true
+		if h.kind == HazardEntity.Kind.BLOOD_POOL and pt.distance_to(h.pos) <= h.radius + pad * 0.5:
+			return true
+	return false
+
 func _tick_auto_combat(dt: float, alive_enemies: Array[EnemyEntity]) -> void:
 	var target := _find_nearest_enemy(warrior.pos, alive_enemies)
 	if target == null:
@@ -813,8 +845,14 @@ func _tick_auto_combat(dt: float, alive_enemies: Array[EnemyEntity]) -> void:
 
 	var reach := GameData.MELEE_RANGE + target.radius
 	if dist > reach:
+		var step := to_target.normalized() * warrior.get_move_speed() * dt
+		var next_pos := warrior.pos + step
+		# 刚跳出或正处于安全区时，避免自动寻敌一头扎进正在蓄力的红圈/火山/血池
+		if not _is_point_in_danger(warrior.pos, 4.0) and _is_point_in_danger(next_pos, 10.0):
+			warrior.state = WarriorEntity.State.AUTO_ATTACK
+			return
 		warrior.state = WarriorEntity.State.AUTO_ADVANCE
-		warrior.pos += to_target.normalized() * warrior.get_move_speed() * dt
+		warrior.pos = next_pos
 	else:
 		warrior.state = WarriorEntity.State.AUTO_ATTACK
 		warrior.attack_timer -= dt
@@ -1257,8 +1295,9 @@ func update_leap_aim_offset(screen_drag_delta: Vector2, is_in_cancel_zone: bool 
 	leap_aim_canceled = is_in_cancel_zone
 	if leap_aim_canceled:
 		return
-	# v0.2 防手指遮挡：拖拽落点自动上移 56px，确保拇指不挡住落点圆圈
-	var world_offset := screen_drag_delta * 1.45 + Vector2(0.0, -56.0)
+	# 向上拖时自动保留防拇指遮挡上移；向下拖时允许自由向身后/下方撤退躲圈
+	var up_bias := clampf(-screen_drag_delta.y / 64.0, 0.0, 1.0) * -42.0
+	var world_offset := screen_drag_delta * 1.55 + Vector2(0.0, up_bias)
 	if world_offset.length() > GameData.LEAP_MAX_RANGE:
 		world_offset = world_offset.normalized() * GameData.LEAP_MAX_RANGE
 	var candidate := warrior.pos + world_offset
@@ -1272,6 +1311,11 @@ func cancel_leap_aim() -> void:
 	leap_slowmo_remaining = 0.0
 
 func commit_leap(use_aim_pos: bool, allow_buffer: bool = true) -> bool:
+	if phase == RunPhase.TRANSITIONING and allow_buffer and warrior.state != WarriorEntity.State.DEAD:
+		cancel_leap_aim()
+		_queue_action("leap")
+		buffer_timer = 0.55
+		return false
 	if use_aim_pos and leap_aim_canceled:
 		cancel_leap_aim()
 		_spawn_floating_text(warrior.pos + Vector2(0, -30), "已取消大跳", Color(0.76, 0.78, 0.85), 15, 0.6, 1.1)
@@ -1334,6 +1378,7 @@ func _tick_leap(dt: float) -> void:
 
 func _on_leap_land() -> void:
 	warrior.state = WarriorEntity.State.AUTO_ADVANCE
+	warrior.post_leap_grace = 0.60
 	warrior.apply_squash(1.34, 0.68)
 	warrior.add_rage(GameData.LEAP_RAGE_GAIN)
 	_gain_fury(10.0)
@@ -1431,11 +1476,15 @@ func try_reflect(allow_buffer: bool = true) -> bool:
 	warrior.reflect_timer = GameData.REFLECT_DURATION
 	warrior.reflect_elapsed = 0.0
 	warrior.reflect_used_spell = false
+	warrior.reflect_perfect_icd = 0.0
 	SfxManager.play("reflect_up", 0.05)
 	_spawn_floating_text(warrior.pos + Vector2(0, -34), "法术反射!", Color(0.45, 0.85, 1.0), 18, 0.75, 1.25)
 	return true
 
 func _trigger_perfect_reflect_bonus() -> void:
+	if warrior.reflect_perfect_icd > 0.0:
+		return
+	warrior.reflect_perfect_icd = 0.38
 	stat_perfect_reflects += 1
 	add_combo_hit(2, 18.0)
 	warrior.add_rage(GameData.REFLECT_PERFECT_RAGE)
@@ -1462,7 +1511,7 @@ func _trigger_perfect_reflect_bonus() -> void:
 	_apply_bulwark_trinket_proc()
 	if warrior.has_anima("turn_the_tables"):
 		warrior.free_execute_timer = 3.0
-		_spawn_floating_text(warrior.pos + Vector2(0, -78), "反客为主: 免费斩杀!", Color(1.0, 0.28, 0.38), 19, 1.0, 1.35)
+		_spawn_floating_text(warrior.pos + Vector2(0, -88), "反客为主: 免费斩杀!", Color(1.0, 0.28, 0.38), 19, 1.05, 1.32)
 
 func _apply_bulwark_trinket_proc() -> void:
 	if warrior.trinket_id != "bulwark_azzinoth":
@@ -1486,14 +1535,25 @@ func find_execute_target() -> EnemyEntity:
 	var threshold := warrior.get_execute_threshold()
 	var free_any := warrior.free_execute_timer > 0.0
 	var best: EnemyEntity = null
-	var best_dist := INF
+	var best_score := -INF
 	for e in _get_alive_enemies():
 		var d := warrior.pos.distance_to(e.pos)
 		if d > GameData.EXECUTE_RANGE:
 			continue
-		if (free_any or e.is_executable(threshold)) and d < best_dist:
+		var exec_ready := e.is_executable(threshold)
+		if not free_any and not exec_ready:
+			continue
+		# 免费斩杀优先收割可连环击杀的残血目标，其次优先 Boss/精英，再按距离选近
+		var score := -d
+		if exec_ready:
+			score += 600.0
+		elif e.archetype == EnemyEntity.Archetype.BOSS:
+			score += 320.0
+		elif e.archetype == EnemyEntity.Archetype.ELITE:
+			score += 180.0
+		if score > best_score:
 			best = e
-			best_dist = d
+			best_score = score
 	return best
 
 func can_use_execute() -> bool:
@@ -1694,10 +1754,12 @@ func _update_enemies(dt: float, alive_enemies: Array[EnemyEntity]) -> void:
 					continue
 
 		if e.stun_timer > 0.0:
+			e.cancel_melee_windup()
 			e.stun_timer -= dt
 			continue
 
 		if e.fear_timer > 0.0:
+			e.cancel_melee_windup()
 			e.fear_timer -= dt
 			var away := (e.pos - warrior.pos).normalized()
 			e.pos += away * e.get_effective_speed() * 0.85 * dt
@@ -1705,6 +1767,7 @@ func _update_enemies(dt: float, alive_enemies: Array[EnemyEntity]) -> void:
 			continue
 
 		if e.is_casting:
+			e.cancel_melee_windup()
 			e.cast_elapsed += dt
 			if e.cast_elapsed >= e.cast_duration:
 				e.is_casting = false
@@ -1712,10 +1775,24 @@ func _update_enemies(dt: float, alive_enemies: Array[EnemyEntity]) -> void:
 			continue
 
 		if e.is_telegraphing:
+			e.cancel_melee_windup()
 			e.telegraph_elapsed += dt
 			if e.telegraph_elapsed >= e.telegraph_duration:
 				e.is_telegraphing = false
 				_complete_enemy_telegraph(e)
+			continue
+
+		if e.attack_windup_pending:
+			var to_w_wu := warrior.pos - e.pos
+			if to_w_wu.length() > 0.001:
+				e.facing_angle = to_w_wu.angle()
+			e.attack_windup -= dt
+			if e.attack_windup <= 0.0:
+				var dmg_to_deal := e.attack_windup_dmg
+				e.cancel_melee_windup()
+				var hit_reach := e.attack_range + warrior.get_current_radius() + 26.0
+				if warrior.pos.distance_to(e.pos) <= hit_reach:
+					_enemy_melee_hit_warrior(e, dmg_to_deal)
 			continue
 
 		var to_w := warrior.pos - e.pos
@@ -1753,6 +1830,20 @@ func _update_enemies(dt: float, alive_enemies: Array[EnemyEntity]) -> void:
 				var push := diff.normalized() * (min_d - d) * 0.45
 				a.pos -= push
 				b.pos += push
+		# 战士与敌人（尤其是 Boss）保持柔和体积分离，避免双方完全叠成一团看不清轮廓
+		if warrior.state != WarriorEntity.State.LEAPING and warrior.state != WarriorEntity.State.CHARGING and warrior.state != WarriorEntity.State.DEAD:
+			var wdiff := a.pos - warrior.pos
+			var wmin := a.radius + warrior.get_current_radius() + 4.0
+			var wd := wdiff.length()
+			if wd > 0.01 and wd < wmin:
+				var overlap := wmin - wd
+				var dir_sep := wdiff.normalized()
+				var enemy_share := 0.28 if a.archetype == EnemyEntity.Archetype.BOSS else 0.72
+				a.pos += dir_sep * overlap * enemy_share
+				warrior.pos -= dir_sep * overlap * (1.0 - enemy_share)
+				warrior.pos.x = clampf(warrior.pos.x, -GameData.ARENA_HALF_WIDTH + warrior.get_current_radius(), GameData.ARENA_HALF_WIDTH - warrior.get_current_radius())
+				warrior.pos.y = clampf(warrior.pos.y, room_center_y - 250.0, room_center_y + 250.0)
+				_clamp_enemy_pos(a)
 
 func _ai_melee(e: EnemyEntity, to_w: Vector2, dist: float, dt: float) -> void:
 	var reach := e.attack_range + warrior.get_current_radius()
@@ -1760,7 +1851,7 @@ func _ai_melee(e: EnemyEntity, to_w: Vector2, dist: float, dt: float) -> void:
 		e.pos += to_w.normalized() * e.get_effective_speed() * dt
 	elif e.attack_timer <= 0.0:
 		e.attack_timer = e.attack_cd
-		_enemy_melee_hit_warrior(e, e.atk)
+		e.start_melee_windup(e.atk, 0.34)
 
 func _ai_caster(e: EnemyEntity, to_w: Vector2, dist: float, dt: float) -> void:
 	if dist > e.attack_range and e.root_timer <= 0.0:
@@ -1781,7 +1872,7 @@ func _ai_elite(e: EnemyEntity, to_w: Vector2, dist: float, dt: float) -> void:
 		e.pos += to_w.normalized() * e.get_effective_speed() * dt
 	elif e.attack_timer <= 0.0:
 		e.attack_timer = e.attack_cd
-		_enemy_melee_hit_warrior(e, e.atk)
+		e.start_melee_windup(e.atk, 0.38)
 
 func _ai_boss(e: EnemyEntity, to_w: Vector2, dist: float, dt: float) -> void:
 	if e.special_cd <= 0.0:
@@ -1846,7 +1937,7 @@ func _ai_boss(e: EnemyEntity, to_w: Vector2, dist: float, dt: float) -> void:
 			p.source_enemy = e
 			projectiles.append(p)
 		else:
-			_enemy_melee_hit_warrior(e, e.atk)
+			e.start_melee_windup(e.atk, 0.38)
 
 func _complete_enemy_cast(e: EnemyEntity) -> void:
 	match e.cast_kind:
@@ -1944,12 +2035,11 @@ func _enemy_melee_hit_warrior(e: EnemyEntity, raw_dmg: float) -> void:
 	if perfect:
 		_trigger_perfect_reflect_bonus()
 		_deal_warrior_damage(e, raw_dmg * GameData.REFLECT_PERFECT_MULT, true, true)
-		return
-
-	var taken := warrior.apply_damage(raw_dmg)
-	if taken > 0.0:
-		SfxManager.play("hurt", 0.10, -2.0)
-		_spawn_floating_text(warrior.pos + Vector2(0, -20), "-%d" % int(round(taken)), Color(1.0, 0.35, 0.32), 16, 0.7, 1.15)
+	else:
+		var taken := warrior.apply_damage(raw_dmg)
+		if taken > 0.0:
+			SfxManager.play("hurt", 0.10, -2.0)
+			_spawn_floating_text(warrior.pos + Vector2(0, -20), "-%d" % int(round(taken)), Color(1.0, 0.35, 0.32), 16, 0.7, 1.15)
 
 	if warrior.is_reflecting() and warrior.has_anima("revenge_bash"):
 		var ang := (e.pos - warrior.pos).angle()
@@ -1974,14 +2064,16 @@ func _update_projectiles(dt: float) -> void:
 		var consumed := false
 		if p.team == ProjectileEntity.OwnerTeam.ENEMY:
 			if warrior.pos.distance_to(p.pos) <= warrior.get_current_radius() + p.radius:
+				var perfect := warrior.is_perfect_reflect()
 				if warrior.is_airborne_invulnerable():
 					pass
-				elif warrior.is_reflecting() and not warrior.reflect_used_spell:
-					warrior.reflect_used_spell = true
+				elif warrior.is_reflecting() and (perfect or not warrior.reflect_used_spell):
+					# 精准盾反窗口内可反弹整轮齐射（如三连炎爆），常规盾反反弹首枚法术
+					if not perfect:
+						warrior.reflect_used_spell = true
 					p.team = ProjectileEntity.OwnerTeam.PLAYER
 					p.is_reflected = true
 					p.life = 2.5
-					var perfect := warrior.is_perfect_reflect()
 					p.damage *= (GameData.REFLECT_PERFECT_MULT if perfect else 1.8)
 					p.color = Color(0.42, 0.94, 1.0)
 					if p.source_enemy != null and p.source_enemy.is_alive():
@@ -2298,16 +2390,23 @@ func _spawn_directional_sparks(p_pos: Vector2, base_dir: Vector2, count: int, co
 
 func _spawn_floating_text(p_pos: Vector2, p_text: String, p_color: Color, p_size: int = 18, p_life: float = 0.85, p_pop: float = 1.35, p_arc_burst: bool = false) -> void:
 	var spawn_pos := p_pos
-	# 抗重叠错位：检测刚生成的近距离飘字，按扇形交替微调坐标避免堆叠糊成一团
+	# 抗重叠错位：大号机制提示垂直分层，普攻数字扇形错位，避免重叠糊成一团
+	var is_callout := (p_size >= 19 or p_text.length() >= 5)
 	var nearby := 0
 	for existing in floating_texts:
-		if existing.max_life - existing.life < 0.22 and existing.pos.distance_to(spawn_pos) < 34.0:
+		var age := existing.max_life - existing.life
+		var age_win := 0.45 if is_callout else 0.24
+		var dist_win := 56.0 if is_callout else 36.0
+		if age < age_win and existing.pos.distance_to(spawn_pos) < dist_win:
 			nearby += 1
 	if nearby > 0:
-		_text_stagger_idx = (_text_stagger_idx + 1) % 6
-		var side := -1.0 if (_text_stagger_idx % 2 == 0) else 1.0
-		var ring := float((_text_stagger_idx / 2) + 1)
-		spawn_pos += Vector2(side * (20.0 + ring * 14.0), -float(nearby) * 18.0)
+		if is_callout:
+			spawn_pos += Vector2(0.0, -float(nearby) * 28.0)
+		else:
+			_text_stagger_idx = (_text_stagger_idx + 1) % 6
+			var side := -1.0 if (_text_stagger_idx % 2 == 0) else 1.0
+			var ring := float((_text_stagger_idx / 2) + 1)
+			spawn_pos += Vector2(side * (20.0 + ring * 14.0), -float(nearby) * 18.0)
 	floating_texts.append(FloatingTextItem.new(spawn_pos, p_text, p_color, p_size, p_life, p_pop, p_arc_burst))
 
 func _get_alive_enemies() -> Array[EnemyEntity]:
@@ -2333,10 +2432,17 @@ func get_active_boss() -> EnemyEntity:
 			return e
 	return null
 
+func get_viewport_size() -> Vector2:
+	var vp := get_viewport_rect().size
+	if vp.x <= 1.0 or vp.y <= 1.0:
+		return Vector2(GameData.VIEWPORT_WIDTH, GameData.VIEWPORT_HEIGHT)
+	return vp
+
 # ======================== 分层 2.5D 渲染桥接 ========================
 
 func _world_to_screen(world_pos: Vector2) -> Vector2:
-	var viewport_center := Vector2(GameData.VIEWPORT_WIDTH * 0.5, GameData.VIEWPORT_HEIGHT * 0.46)
+	var vp := get_viewport_size()
+	var viewport_center := Vector2(vp.x * 0.5, vp.y * 0.5 - 42.0)
 	var z := get_effective_zoom()
 	return viewport_center + (world_pos - cam_pos) * z + cam_punch + _frame_shake
 

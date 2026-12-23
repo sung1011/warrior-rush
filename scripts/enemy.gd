@@ -48,6 +48,9 @@ var visual_scale: Vector2 = Vector2.ONE
 var visual_facing: float = PI * 0.5
 var hit_jitter: float = 0.0
 var attack_windup: float = 0.0
+var attack_windup_max: float = 0.36
+var attack_windup_pending: bool = false
+var attack_windup_dmg: float = 0.0
 
 # 黄色可打断施法条
 var is_casting: bool = false
@@ -196,7 +199,6 @@ func tick_visuals(dt: float, room_center_y: float) -> void:
 	visual_scale = visual_scale.lerp(Vector2.ONE, clampf(dt * 12.0, 0.0, 1.0))
 	visual_facing = lerp_angle(visual_facing, facing_angle, clampf(dt * 14.0, 0.0, 1.0))
 	hit_jitter = maxf(0.0, hit_jitter - dt)
-	attack_windup = maxf(0.0, attack_windup - dt)
 	if knockback_vel.length_squared() > 9.0:
 		pos += knockback_vel * dt
 		knockback_vel *= exp(-11.0 * dt)
@@ -204,6 +206,18 @@ func tick_visuals(dt: float, room_center_y: float) -> void:
 		pos.y = clampf(pos.y, room_center_y - GameData.ROOM_LENGTH * 0.45, room_center_y + GameData.ROOM_LENGTH * 0.45)
 	else:
 		knockback_vel = Vector2.ZERO
+
+func start_melee_windup(p_dmg: float, p_duration: float = 0.34) -> void:
+	attack_windup_pending = true
+	attack_windup_dmg = p_dmg
+	attack_windup_max = p_duration
+	attack_windup = p_duration
+	visual_scale = Vector2(0.90, 1.14)
+
+func cancel_melee_windup() -> void:
+	attack_windup_pending = false
+	attack_windup = 0.0
+	attack_windup_dmg = 0.0
 
 func apply_bleed(dps: float, duration: float) -> void:
 	bleed_dps = maxf(bleed_dps, dps)

@@ -43,6 +43,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_TAB:
 			if arena.phase == CombatArena.RunPhase.ARMORY:
 				hud._close_armory()
+			elif arena.phase == CombatArena.RunPhase.VICTORY or arena.phase == CombatArena.RunPhase.DEFEAT:
+				hud.open_armory(true, "loadout")
 			else:
 				hud.open_armory(false)
 		KEY_F5:
