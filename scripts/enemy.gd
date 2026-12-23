@@ -84,30 +84,30 @@ static func create(p_type: Archetype, p_pos: Vector2, key_level: int, tyrannical
 		Archetype.MELEE:
 			e.display_name = "地牢爪牙"
 			e.radius = 16.0
-			e.max_hp = 210.0 * hp_scale
-			e.atk = 32.0 * dmg_scale
-			e.move_speed = 128.0
+			e.max_hp = 260.0 * hp_scale
+			e.atk = 30.0 * dmg_scale
+			e.move_speed = 114.0
 			e.attack_range = 48.0
-			e.attack_cd = 1.15
-			e.attack_timer = randf_range(0.3, 0.9)
+			e.attack_cd = 1.25
+			e.attack_timer = randf_range(0.35, 0.95)
 		Archetype.CASTER:
 			e.display_name = "烈焰秘术师"
 			e.radius = 17.0
-			e.max_hp = 185.0 * hp_scale
-			e.atk = 62.0 * dmg_scale
-			e.move_speed = 92.0
+			e.max_hp = 330.0 * hp_scale
+			e.atk = 58.0 * dmg_scale
+			e.move_speed = 86.0
 			e.attack_range = 250.0
 			e.attack_cd = 2.4
-			e.special_cd = randf_range(1.1, 2.0)
+			e.special_cd = randf_range(0.9, 1.55)
 		Archetype.ELITE:
 			e.display_name = "碎颅重甲卫"
 			e.radius = 25.0
-			e.max_hp = 680.0 * hp_scale
-			e.atk = 68.0 * dmg_scale
-			e.move_speed = 94.0
+			e.max_hp = 1120.0 * hp_scale
+			e.atk = 64.0 * dmg_scale
+			e.move_speed = 86.0
 			e.attack_range = 60.0
-			e.attack_cd = 1.55
-			e.special_cd = 2.6
+			e.attack_cd = 1.65
+			e.special_cd = 2.0
 		Archetype.BOSS:
 			var variant := GameData.get_boss_variant_for_key(key_level)
 			e.boss_variant = str(variant["id"])
@@ -117,27 +117,27 @@ static func create(p_type: Archetype, p_pos: Vector2, key_level: int, tyrannical
 			match e.boss_variant:
 				"flame_weaver":
 					e.radius = 30.0
-					e.max_hp = 2150.0 * hp_scale * boss_hp_mult
-					e.atk = 86.0 * dmg_scale * boss_dmg_mult
-					e.move_speed = 112.0
+					e.max_hp = 3900.0 * hp_scale * boss_hp_mult
+					e.atk = 82.0 * dmg_scale * boss_dmg_mult
+					e.move_speed = 104.0
 					e.attack_range = 175.0
-					e.attack_cd = 1.6
+					e.attack_cd = 1.65
 					e.special_cd = 1.8
 				"patchwerk":
 					e.radius = 38.0
-					e.max_hp = 2700.0 * hp_scale * boss_hp_mult
-					e.atk = 92.0 * dmg_scale * boss_dmg_mult
-					e.move_speed = 94.0
+					e.max_hp = 4900.0 * hp_scale * boss_hp_mult
+					e.atk = 88.0 * dmg_scale * boss_dmg_mult
+					e.move_speed = 88.0
 					e.attack_range = 76.0
-					e.attack_cd = 1.4
+					e.attack_cd = 1.45
 					e.special_cd = 2.1
 				_:
 					e.radius = 34.0
-					e.max_hp = 2350.0 * hp_scale * boss_hp_mult
-					e.atk = 82.0 * dmg_scale * boss_dmg_mult
-					e.move_speed = 102.0
+					e.max_hp = 4300.0 * hp_scale * boss_hp_mult
+					e.atk = 78.0 * dmg_scale * boss_dmg_mult
+					e.move_speed = 96.0
 					e.attack_range = 72.0
-					e.attack_cd = 1.45
+					e.attack_cd = 1.5
 					e.special_cd = 2.2
 
 	e.hp = e.max_hp

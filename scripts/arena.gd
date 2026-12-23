@@ -3,7 +3,7 @@ extends Node2D
 
 ## 2.5D 竖屏单手战斗主世界：v0.2 手感精修(输入缓冲/PowerAuras/拖拽取消/轻引导) + v0.3 三系专精与 6 件传奇特效
 
-signal anima_choice_requested(options: Array)
+signal anima_choice_requested(options: Array, heading: String)
 signal run_victory(summary: Dictionary)
 signal run_defeat(summary: Dictionary)
 signal tip_triggered(message: String)
@@ -23,7 +23,11 @@ var phase: RunPhase = RunPhase.TITLE
 var _phase_before_armory: RunPhase = RunPhase.FIGHTING
 var key_level: int = 1
 var current_affix: Dictionary = {}
-var current_room: int = 1 # 1, 2, 3 = 战斗房, 4 = Boss 房
+var current_room: int = 1 # 1, 2, 3 = 战斗房(2波连战), 4 = Boss 房
+var room_wave: int = 1
+var room_max_waves: int = 2
+var _wave_spawn_delay: float = 0.0
+var _room_clear_delay: float = 0.0
 var room_center_y: float = 0.0
 var run_elapsed: float = 0.0
 
@@ -235,6 +239,10 @@ func start_new_run(p_key_level: int, start_in_title: bool = false) -> void:
 	key_level = maxi(1, p_key_level)
 	current_affix = GameData.get_affix_for_key(key_level)
 	current_room = 1
+	room_wave = 1
+	room_max_waves = 2
+	_wave_spawn_delay = 0.0
+	_room_clear_delay = 0.0
 	room_center_y = 0.0
 	run_elapsed = 0.0
 	volcanic_timer = 3.2
@@ -303,55 +311,113 @@ func close_armory_pause() -> void:
 		phase = _phase_before_armory
 
 func apply_selected_anima(anima_id: String) -> void:
+	# v0.10 非侵入实时生效：不暂停、不重设房间阶段，立即附魔战士并爆发金色光环
 	warrior.add_anima(anima_id)
 	var info := GameData.get_anima_by_id(anima_id)
 	SfxManager.play("anima", 0.04, 1.0)
+	vfx_items.append(VfxItem.make_shockwave(warrior.pos, 18.0, 125.0, Color(1.0, 0.84, 0.28), 0.36, 6.0))
+	vfx_items.append(VfxItem.make_light_burst(warrior.pos, 96.0, Color(1.0, 0.86, 0.34), 0.28))
 	if not info.is_empty():
-		_spawn_floating_text(warrior.pos + Vector2(0, -48), "心能: " + str(info["name"]), Color(1.0, 0.85, 0.35), 22, 1.4, 1.4)
-	current_room += 1
-	room_center_y = -float(current_room - 1) * GameData.ROOM_LENGTH
-	phase = RunPhase.TRANSITIONING
-	_spawn_room_contents(current_room)
+		_spawn_floating_text(warrior.pos + Vector2(0, -54), "★ 心能生效: " + str(info["name"]), Color(1.0, 0.88, 0.34), 22, 1.45, 1.42)
 
 func _spawn_room_contents(room_idx: int) -> void:
 	var cy := -float(room_idx - 1) * GameData.ROOM_LENGTH
-	var teeming: bool = str(current_affix.get("id", "")) == "teeming"
-	var tyrannical: bool = str(current_affix.get("id", "")) == "tyrannical"
+	room_wave = 1
+	room_max_waves = 1 if room_idx == 4 else 2
+	_wave_spawn_delay = 0.0
+	_room_clear_delay = 0.0
 
 	destructibles.append(DestructibleEntity.new(DestructibleEntity.Kind.BARREL, Vector2(-155, cy + 90)))
 	destructibles.append(DestructibleEntity.new(DestructibleEntity.Kind.BRAZIER, Vector2(155, cy + 40)))
 	destructibles.append(DestructibleEntity.new(DestructibleEntity.Kind.BARREL, Vector2(-145, cy - 110)))
 	destructibles.append(DestructibleEntity.new(DestructibleEntity.Kind.BRAZIER, Vector2(145, cy - 120)))
 
+	_spawn_room_wave(room_idx, 1)
+
+func _spawn_room_wave(room_idx: int, wave_idx: int) -> void:
+	var cy := -float(room_idx - 1) * GameData.ROOM_LENGTH
+	var teeming: bool = str(current_affix.get("id", "")) == "teeming"
+	var tyrannical: bool = str(current_affix.get("id", "")) == "tyrannical"
+	var spawned_positions: Array[Vector2] = []
+
 	match room_idx:
 		1:
-			var melee_count := 6 if teeming else 4
-			for i in range(melee_count):
-				var angle := float(i) / float(melee_count) * TAU
-				var p := Vector2(cos(angle) * 85.0, cy + sin(angle) * 45.0 + 10.0)
-				enemies.append(EnemyEntity.create(EnemyEntity.Archetype.MELEE, p, key_level))
-			enemies.append(EnemyEntity.create(EnemyEntity.Archetype.CASTER, Vector2(0.0, cy - 135.0), key_level))
+			if wave_idx == 1:
+				var melee_count := 5 if teeming else 4
+				for i in range(melee_count):
+					var angle := float(i) / float(melee_count) * TAU
+					var p := Vector2(cos(angle) * 86.0, cy + sin(angle) * 46.0 + 10.0)
+					enemies.append(EnemyEntity.create(EnemyEntity.Archetype.MELEE, p, key_level))
+				enemies.append(EnemyEntity.create(EnemyEntity.Archetype.CASTER, Vector2(0.0, cy - 135.0), key_level))
+			else:
+				var melee_count := 5 if teeming else 4
+				for i in range(melee_count):
+					var p := Vector2(randf_range(-135.0, 135.0), cy + randf_range(-110.0, 30.0))
+					enemies.append(EnemyEntity.create(EnemyEntity.Archetype.MELEE, p, key_level))
+					spawned_positions.append(p)
+				var ep := Vector2(0.0, cy - 95.0)
+				enemies.append(EnemyEntity.create(EnemyEntity.Archetype.ELITE, ep, key_level))
+				spawned_positions.append(ep)
+				var cp := Vector2(105.0, cy - 165.0)
+				enemies.append(EnemyEntity.create(EnemyEntity.Archetype.CASTER, cp, key_level))
+				spawned_positions.append(cp)
 		2:
-			var melee_count := 6 if teeming else 4
-			for i in range(melee_count):
-				var p := Vector2(randf_range(-130.0, 130.0), cy + randf_range(-30.0, 60.0))
-				enemies.append(EnemyEntity.create(EnemyEntity.Archetype.MELEE, p, key_level))
-			enemies.append(EnemyEntity.create(EnemyEntity.Archetype.ELITE, Vector2(0.0, cy - 55.0), key_level))
-			enemies.append(EnemyEntity.create(EnemyEntity.Archetype.CASTER, Vector2(-105.0, cy - 150.0), key_level))
+			if wave_idx == 1:
+				var melee_count := 5 if teeming else 4
+				for i in range(melee_count):
+					var p := Vector2(randf_range(-130.0, 130.0), cy + randf_range(-30.0, 60.0))
+					enemies.append(EnemyEntity.create(EnemyEntity.Archetype.MELEE, p, key_level))
+				enemies.append(EnemyEntity.create(EnemyEntity.Archetype.ELITE, Vector2(0.0, cy - 55.0), key_level))
+				enemies.append(EnemyEntity.create(EnemyEntity.Archetype.CASTER, Vector2(-105.0, cy - 150.0), key_level))
+			else:
+				var melee_count := 6 if teeming else 5
+				for i in range(melee_count):
+					var p := Vector2(randf_range(-140.0, 140.0), cy + randf_range(-120.0, 35.0))
+					enemies.append(EnemyEntity.create(EnemyEntity.Archetype.MELEE, p, key_level))
+					spawned_positions.append(p)
+				var ep := Vector2(-24.0, cy - 95.0)
+				enemies.append(EnemyEntity.create(EnemyEntity.Archetype.ELITE, ep, key_level))
+				spawned_positions.append(ep)
+				for cx: float in [-115.0, 115.0]:
+					var cp := Vector2(cx, cy - 170.0)
+					enemies.append(EnemyEntity.create(EnemyEntity.Archetype.CASTER, cp, key_level))
+					spawned_positions.append(cp)
 		3:
-			var melee_count := 8 if teeming else 5
-			for i in range(melee_count):
-				var p := Vector2(randf_range(-140.0, 140.0), cy + randf_range(-20.0, 75.0))
-				enemies.append(EnemyEntity.create(EnemyEntity.Archetype.MELEE, p, key_level))
-			enemies.append(EnemyEntity.create(EnemyEntity.Archetype.ELITE, Vector2(45.0, cy - 40.0), key_level))
-			enemies.append(EnemyEntity.create(EnemyEntity.Archetype.CASTER, Vector2(-120.0, cy - 155.0), key_level))
-			enemies.append(EnemyEntity.create(EnemyEntity.Archetype.CASTER, Vector2(120.0, cy - 155.0), key_level))
+			if wave_idx == 1:
+				var melee_count := 6 if teeming else 5
+				for i in range(melee_count):
+					var p := Vector2(randf_range(-140.0, 140.0), cy + randf_range(-20.0, 75.0))
+					enemies.append(EnemyEntity.create(EnemyEntity.Archetype.MELEE, p, key_level))
+				enemies.append(EnemyEntity.create(EnemyEntity.Archetype.ELITE, Vector2(45.0, cy - 40.0), key_level))
+				enemies.append(EnemyEntity.create(EnemyEntity.Archetype.CASTER, Vector2(-120.0, cy - 155.0), key_level))
+				enemies.append(EnemyEntity.create(EnemyEntity.Archetype.CASTER, Vector2(120.0, cy - 155.0), key_level))
+			else:
+				var melee_count := 7 if teeming else 5
+				for i in range(melee_count):
+					var p := Vector2(randf_range(-145.0, 145.0), cy + randf_range(-125.0, 40.0))
+					enemies.append(EnemyEntity.create(EnemyEntity.Archetype.MELEE, p, key_level))
+					spawned_positions.append(p)
+				for ex: float in [-78.0, 78.0]:
+					var ep := Vector2(ex, cy - 90.0)
+					enemies.append(EnemyEntity.create(EnemyEntity.Archetype.ELITE, ep, key_level))
+					spawned_positions.append(ep)
+				for cx: float in [-125.0, 125.0]:
+					var cp := Vector2(cx, cy - 175.0)
+					enemies.append(EnemyEntity.create(EnemyEntity.Archetype.CASTER, cp, key_level))
+					spawned_positions.append(cp)
 		4:
 			enemies.append(EnemyEntity.create(EnemyEntity.Archetype.BOSS, Vector2(0.0, cy - 80.0), key_level, tyrannical))
 			var add_count := 3 if teeming else 2
 			for i in range(add_count):
 				var x_off := -110.0 + float(i) * (220.0 / maxf(1.0, float(add_count - 1)))
 				enemies.append(EnemyEntity.create(EnemyEntity.Archetype.MELEE, Vector2(x_off, cy + 25.0), key_level))
+
+	if wave_idx > 1:
+		SfxManager.play("boss_horn", 0.06, -3.5)
+		for sp_pos in spawned_positions:
+			vfx_items.append(VfxItem.make_smoke(sp_pos, Vector2(0, -18), 16.0, 42.0, Color(0.55, 0.28, 0.65, 0.34), 0.42))
+		vfx_items.append(VfxItem.make_shockwave(Vector2(0.0, cy - 90.0), 22.0, 145.0, Color(1.0, 0.56, 0.24), 0.38, 5.5))
+		banner_requested.emit("援军压境 · 第 %d 房" % room_idx, "波次 %d/%d · 精英领衔突袭！" % [wave_idx, room_max_waves], Color(1.0, 0.62, 0.24))
 
 func _process(delta: float) -> void:
 	_torch_phase += delta * 6.0
@@ -572,7 +638,7 @@ func _update_simulation(dt: float) -> void:
 		_tick_volcanic_affix(dt, alive_enemies)
 		_check_last_stand_feedback()
 		_check_contextual_tips(alive_enemies)
-		_check_room_completion()
+		_check_room_completion(dt)
 
 	_update_loot_orbs(dt)
 	_update_vfx_and_text(dt)
@@ -686,11 +752,13 @@ func _update_transition(dt: float) -> void:
 			_flash_screen(Color(0.95, 0.22, 0.24), 0.20)
 			banner_requested.emit("★ 守关首领 · %s ★" % str(boss_info["name"]), str(boss_info.get("subtitle", "大秘境最终决战")), Color(1.0, 0.34, 0.28))
 		else:
-			banner_requested.emit("第 %d 房 · 迎敌！" % current_room, "清空怪物获取肉鸽心能祝福", Color(1.0, 0.82, 0.34))
+			var sub_txt := "2 波连战 · 击破可获战场赐福" if current_room == 2 else "2 波精英 · 突破解锁决战心能"
+			banner_requested.emit("第 %d 房 · 迎敌！" % current_room, sub_txt, Color(1.0, 0.82, 0.34))
 		return
 	var dir := to_dest.normalized()
 	warrior.facing_angle = dir.angle()
-	warrior.pos += dir * (warrior.get_move_speed() * 1.65) * dt
+	warrior.stride_phase += dt * 11.5
+	warrior.pos += dir * (warrior.get_move_speed() * 1.48) * dt
 
 func _update_warrior(dt: float, alive_enemies: Array[EnemyEntity]) -> void:
 	if warrior.state == WarriorEntity.State.DEAD:
@@ -793,7 +861,7 @@ func _perform_auto_swing(primary: EnemyEntity) -> void:
 				_apply_micro_knockback(e, warrior.pos, 20.0)
 			else:
 				_apply_micro_knockback(e, warrior.pos, 6.0)
-			if not thunderfury_procced and warrior.weapon_id == "thunderfury" and randf() < 0.35:
+			if not thunderfury_procced and warrior.weapon_id == "thunderfury" and randf() < 0.28:
 				thunderfury_procced = true
 				_trigger_chain_lightning(e)
 			if res["crit"]:
@@ -848,7 +916,7 @@ func _trigger_chain_lightning(first_target: EnemyEntity) -> void:
 		visited.append(curr.id)
 		vfx_items.append(VfxItem.make_lightning(prev_pos, curr.pos))
 		curr.slow_timer = maxf(curr.slow_timer, 2.5)
-		_deal_warrior_damage(curr, warrior.atk * 0.95, false, false, false, true)
+		_deal_warrior_damage(curr, warrior.atk * 0.75, false, false, false, true)
 		prev_pos = curr.pos
 		var next_target: EnemyEntity = null
 		var best_d := 190.0
@@ -1138,7 +1206,7 @@ func _do_bladestorm_tick() -> void:
 			var res := _deal_warrior_damage(e, dmg, false, false)
 			if warrior.bladestorm_overloaded:
 				e.apply_bleed(warrior.atk * 0.40, 3.0)
-			if not lightning_procced and warrior.weapon_id == "thunderfury" and randf() < 0.35:
+			if not lightning_procced and warrior.weapon_id == "thunderfury" and randf() < 0.28:
 				lightning_procced = true
 				_trigger_chain_lightning(e)
 			if res["crit"]:
@@ -2049,11 +2117,32 @@ func _update_loot_orbs(dt: float) -> void:
 					_spawn_floating_text(warrior.pos + Vector2(-18, -22), "+%d" % int(round(h)), Color(0.35, 0.96, 0.50), 15, 0.65, 1.15)
 	loot_orbs = kept
 
-func _check_room_completion() -> void:
+func _check_room_completion(dt: float) -> void:
 	if not _get_alive_enemies().is_empty():
+		_wave_spawn_delay = 0.0
+		_room_clear_delay = 0.0
 		return
-	projectiles.clear()
-	cancel_leap_aim()
+
+	# 1. 同一房间内还有后续增援波次：留 0.55s 击杀与吸球呼吸，再无缝刷出下一波
+	if room_wave < room_max_waves:
+		if _wave_spawn_delay <= 0.0:
+			_wave_spawn_delay = 0.55
+			return
+		_wave_spawn_delay -= dt
+		if _wave_spawn_delay <= 0.0:
+			room_wave += 1
+			_spawn_room_wave(current_room, room_wave)
+		return
+
+	# 2. 本房全部波次清空：留 0.65s 战利品磁吸与收尾喘息，再不暂停直接开门推进
+	if _room_clear_delay <= 0.0:
+		projectiles.clear()
+		cancel_leap_aim()
+		_room_clear_delay = 0.65
+		return
+	_room_clear_delay -= dt
+	if _room_clear_delay > 0.0:
+		return
 
 	if current_room >= 4:
 		phase = RunPhase.VICTORY
@@ -2085,9 +2174,25 @@ func _check_room_completion() -> void:
 			"max_style_grade": max_style_grade,
 		})
 	else:
-		phase = RunPhase.ANIMA_SELECT
-		var choices := GameData.pick_random_anima(warrior.anima_ids, 3)
-		anima_choice_requested.emit(choices)
+		# v0.10 AB 零打断心流：开门直接奔跑进下房！
+		# 第 1 房后 -> 顶部非暂停悬浮【流派心能 3 选 1】；第 2 房后 -> 即时【战场赐福】；第 3 房后 -> 顶部非暂停悬浮【Boss 决战心能】
+		var cleared_room := current_room
+		current_room += 1
+		room_center_y = -float(current_room - 1) * GameData.ROOM_LENGTH
+		phase = RunPhase.TRANSITIONING
+		_spawn_room_contents(current_room)
+
+		if cleared_room == 2:
+			warrior.grant_battle_blessing()
+			SfxManager.play("anima", 0.03, 1.5)
+			vfx_items.append(VfxItem.make_shockwave(warrior.pos, 20.0, 150.0, Color(1.0, 0.84, 0.28), 0.42, 7.0))
+			vfx_items.append(VfxItem.make_light_burst(warrior.pos, 115.0, Color(1.0, 0.88, 0.36), 0.32))
+			_spawn_floating_text(warrior.pos + Vector2(0, -56), "★ 战场赐福! 攻击+12% · 回血25% ★", Color(1.0, 0.88, 0.30), 22, 1.5, 1.45)
+			banner_requested.emit("★ 战场赐福 · 势如破竹 ★", "攻击 +12% · 回复 25% 生命 · +25 怒气", Color(1.0, 0.82, 0.28))
+		else:
+			var choices := GameData.pick_random_anima(warrior.anima_ids, 3)
+			var heading := "★ 决战心能 · Boss 战前强化" if cleared_room == 3 else "★ 流派心能 · 轻点即生效"
+			anima_choice_requested.emit(choices, heading)
 
 func _trigger_defeat() -> void:
 	if phase == RunPhase.DEFEAT:

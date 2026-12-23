@@ -80,10 +80,17 @@ var _leap_in_cancel: bool = false
 var _leap_press_pos: Vector2 = Vector2.ZERO
 var _leap_press_elapsed: float = 0.0
 
-# 弹窗层：心能 3 选 1 / 双页签战备库(专精传奇 + 战士天赋树) / 结算
+# 非暂停顶部悬浮心能快捷条（v0.10 AB 零打断方案）& 弹窗层（战备库 / 结算）
 var _modal_backdrop: ColorRect
 var _anima_panel: PanelContainer
-var _anima_cards_box: VBoxContainer
+var _anima_cards_box: HBoxContainer
+var _anima_heading_lbl: Label
+var _anima_timer_lbl: Label
+var _anima_timer_bar: UiWidgets.TactileBar
+var _anima_active: bool = false
+var _anima_timer: float = 0.0
+var _anima_duration: float = 10.0
+var _anima_pending_ids: Array[String] = []
 
 var _armory_panel: PanelContainer
 var _armory_tab: String = "loadout" # "loadout" | "talents"
@@ -477,7 +484,7 @@ func show_banner(title_txt: String, subtitle_txt: String, accent: Color = Color(
 	if sb != null:
 		sb.border_color = accent
 	var has_boss := (arena != null and arena.get_active_boss() != null) or (_boss_box != null and _boss_box.visible)
-	var base_y := 200.0 if has_boss else 148.0
+	var base_y := (322.0 if _anima_active else 200.0) if has_boss else (250.0 if _anima_active else 148.0)
 	_banner_panel.visible = true
 	_banner_panel.position = Vector2(34, base_y)
 	_banner_panel.pivot_offset = _banner_panel.size * 0.5
@@ -686,34 +693,52 @@ func _build_title_overlay(root: Control) -> void:
 	_title_overlay.add_child(hint_lbl)
 
 func _build_anima_modal() -> void:
+	# v0.10 非暂停顶部悬浮心能快捷条：直接挂载在战斗 HUD 层，不遮罩、不暂停、单手随时轻点生效
 	_anima_panel = PanelContainer.new()
-	_anima_panel.position = Vector2(26, 174)
-	_anima_panel.size = Vector2(488, 566)
+	_anima_panel.position = Vector2(14, 118)
+	_anima_panel.size = Vector2(512, 118)
 	_anima_panel.visible = false
-	_anima_panel.add_theme_stylebox_override("panel", _make_box_style(Color(0.11, 0.10, 0.15, 0.98), Color(0.95, 0.74, 0.28), 16))
-	_modal_backdrop.add_child(_anima_panel)
+	var sb := _make_box_style(Color(0.08, 0.07, 0.13, 0.92), Color(0.96, 0.76, 0.28, 0.92), 12)
+	sb.content_margin_left = 8
+	sb.content_margin_right = 8
+	sb.content_margin_top = 6
+	sb.content_margin_bottom = 8
+	_anima_panel.add_theme_stylebox_override("panel", sb)
+	_combat_hud_root.add_child(_anima_panel)
 
 	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 14)
+	vbox.add_theme_constant_override("separation", 5)
 	_anima_panel.add_child(vbox)
 
-	var title := Label.new()
-	title.text = "★ 房间清空 · 选择一项心能祝福 ★"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 21)
-	title.add_theme_color_override("font_color", Color(1.0, 0.86, 0.34))
-	vbox.add_child(title)
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 6)
+	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vbox.add_child(header)
 
-	var sub := Label.new()
-	sub.text = "每个词条都会改变战士技能形态与连招循环"
-	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sub.add_theme_font_size_override("font_size", 13)
-	sub.add_theme_color_override("font_color", Color(0.76, 0.76, 0.84))
-	vbox.add_child(sub)
+	_anima_heading_lbl = Label.new()
+	_anima_heading_lbl.text = "★ 流派心能 · 轻点即生效"
+	_anima_heading_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_anima_heading_lbl.add_theme_font_size_override("font_size", 13)
+	_anima_heading_lbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.36))
+	_anima_heading_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	header.add_child(_anima_heading_lbl)
 
-	_anima_cards_box = VBoxContainer.new()
+	_anima_timer_lbl = Label.new()
+	_anima_timer_lbl.text = "10s 自动选"
+	_anima_timer_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_anima_timer_lbl.add_theme_font_size_override("font_size", 11)
+	_anima_timer_lbl.add_theme_color_override("font_color", Color(0.84, 0.82, 0.90))
+	_anima_timer_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	header.add_child(_anima_timer_lbl)
+
+	_anima_timer_bar = UiWidgets.TactileBar.new()
+	_anima_timer_bar.custom_minimum_size = Vector2(0, 5)
+	_anima_timer_bar.configure(Color(1.0, 0.78, 0.24), Color(0.45, 0.36, 0.20), 8, _ui_font)
+	vbox.add_child(_anima_timer_bar)
+
+	_anima_cards_box = HBoxContainer.new()
 	_anima_cards_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_anima_cards_box.add_theme_constant_override("separation", 14)
+	_anima_cards_box.add_theme_constant_override("separation", 7)
 	vbox.add_child(_anima_cards_box)
 
 func _build_armory_modal() -> void:
@@ -1259,107 +1284,120 @@ func _input(event: InputEvent) -> void:
 
 # ======================== 弹窗展示 ========================
 
-func show_anima_choices(options: Array) -> void:
+func show_anima_choices(options: Array, heading: String = "★ 流派心能 · 轻点即生效") -> void:
+	if options.is_empty():
+		return
 	_more_drawer.visible = false
-	_modal_backdrop.visible = true
-	_armory_panel.visible = false
-	_result_panel.visible = false
-	_pop_modal(_anima_panel)
+	_anima_active = true
+	_anima_timer = _anima_duration
+	_anima_pending_ids.clear()
+	if _anima_heading_lbl != null:
+		_anima_heading_lbl.text = heading
+	if _anima_timer_lbl != null:
+		_anima_timer_lbl.text = "%ds 自动选" % int(ceilf(_anima_timer))
 
 	for child in _anima_cards_box.get_children():
 		_anima_cards_box.remove_child(child)
 		child.queue_free()
 
 	for opt in options:
-		var arch_id: String = opt["archetype"]
-		var meta: Dictionary = GameData.ARCHETYPE_META.get(arch_id, {"label": "战士", "color": Color.WHITE})
+		var arch_id: String = str(opt.get("archetype", "whirlwind"))
+		var meta: Dictionary = GameData.ARCHETYPE_META.get(arch_id, {"short_label": "战士", "color": Color.WHITE})
 		var accent: Color = meta["color"]
+		var chosen_id: String = str(opt["id"])
+		_anima_pending_ids.append(chosen_id)
 
-		# 哈迪斯风格锻铁祝福卡：左侧流派霓虹色条 + 顶部流派铭牌 + 鎏金标题 + 高对比机制说明
+		# 极简一行可扫读的悬浮流派卡：左侧流派彩条 + 鎏金卡名 + 6~9字核心效果
 		var card_btn := Button.new()
-		card_btn.custom_minimum_size = Vector2(0, 148)
+		card_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card_btn.custom_minimum_size = Vector2(0, 74)
 		card_btn.focus_mode = Control.FOCUS_NONE
 		card_btn.text = ""
-		var card_sb := _make_box_style(Color(0.11, 0.10, 0.16, 0.98), accent, 14)
-		card_sb.border_width_left = 6
-		card_sb.content_margin_left = 14
-		card_sb.content_margin_right = 14
-		card_sb.content_margin_top = 12
-		card_sb.content_margin_bottom = 12
+		var card_sb := _make_box_style(Color(0.12, 0.11, 0.18, 0.96), accent, 10)
+		card_sb.border_width_left = 4
+		card_sb.content_margin_left = 8
+		card_sb.content_margin_right = 6
+		card_sb.content_margin_top = 6
+		card_sb.content_margin_bottom = 6
 		var card_hover := card_sb.duplicate() as StyleBoxFlat
-		card_hover.bg_color = Color(0.16, 0.14, 0.23, 0.99)
-		card_hover.border_color = accent.lightened(0.22)
+		card_hover.bg_color = Color(0.18, 0.16, 0.27, 0.98)
+		card_hover.border_color = accent.lightened(0.24)
 		var card_press := card_sb.duplicate() as StyleBoxFlat
-		card_press.bg_color = Color(0.08, 0.07, 0.12, 0.98)
+		card_press.bg_color = Color(0.08, 0.07, 0.13, 0.96)
 		card_btn.add_theme_stylebox_override("normal", card_sb)
 		card_btn.add_theme_stylebox_override("hover", card_hover)
 		card_btn.add_theme_stylebox_override("pressed", card_press)
 
 		var inner := VBoxContainer.new()
 		inner.set_anchors_preset(Control.PRESET_FULL_RECT)
-		inner.offset_left = 18
-		inner.offset_top = 12
-		inner.offset_right = -14
-		inner.offset_bottom = -10
-		inner.add_theme_constant_override("separation", 6)
+		inner.offset_left = 10
+		inner.offset_top = 5
+		inner.offset_right = -6
+		inner.offset_bottom = -5
+		inner.add_theme_constant_override("separation", 2)
 		inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card_btn.add_child(inner)
 
-		var top_row := HBoxContainer.new()
-		top_row.add_theme_constant_override("separation", 8)
-		top_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		inner.add_child(top_row)
-
 		var arch_tag := Label.new()
-		arch_tag.text = "◆ %s" % str(meta["label"])
-		arch_tag.add_theme_font_size_override("font_size", 13)
+		arch_tag.text = "◆ %s" % str(meta.get("short_label", "战士"))
+		arch_tag.add_theme_font_size_override("font_size", 10)
 		arch_tag.add_theme_color_override("font_color", accent.lightened(0.18))
 		arch_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		top_row.add_child(arch_tag)
+		inner.add_child(arch_tag)
 
 		var card_title := Label.new()
 		card_title.text = str(opt["name"])
-		card_title.add_theme_font_size_override("font_size", 20)
+		card_title.add_theme_font_size_override("font_size", 14)
 		card_title.add_theme_color_override("font_color", Color(1.0, 0.94, 0.78))
 		card_title.add_theme_color_override("font_outline_color", Color(0.04, 0.03, 0.06, 0.95))
-		card_title.add_theme_constant_override("outline_size", 3)
+		card_title.add_theme_constant_override("outline_size", 2)
 		card_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		inner.add_child(card_title)
 
-		var card_desc := Label.new()
-		card_desc.text = str(opt["desc"])
-		card_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		card_desc.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		card_desc.add_theme_font_size_override("font_size", 15)
-		card_desc.add_theme_color_override("font_color", Color(0.90, 0.89, 0.94))
-		card_desc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		inner.add_child(card_desc)
+		var card_short := Label.new()
+		card_short.text = str(opt.get("short", opt["desc"]))
+		card_short.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		card_short.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		card_short.add_theme_font_size_override("font_size", 11)
+		card_short.add_theme_color_override("font_color", Color(0.88, 0.87, 0.94))
+		card_short.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		inner.add_child(card_short)
 
-		var foot_line := ColorRect.new()
-		foot_line.custom_minimum_size = Vector2(0, 1)
-		foot_line.color = Color(accent.r, accent.g, accent.b, 0.36)
-		foot_line.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		inner.add_child(foot_line)
-
-		var foot_lbl := Label.new()
-		foot_lbl.text = "★ 立即生效并进入下一房间 · 持续至本局大秘境结束"
-		foot_lbl.add_theme_font_size_override("font_size", 12)
-		foot_lbl.add_theme_color_override("font_color", accent.lightened(0.26))
-		foot_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		inner.add_child(foot_lbl)
-
-		var chosen_id: String = opt["id"]
 		card_btn.pressed.connect(func():
-			SfxManager.play("ui_click", 0.03, 0.0)
-			hide_modals()
-			anima_picked.emit(chosen_id)
+			_pick_quick_anima(chosen_id)
 		)
 		_anima_cards_box.add_child(card_btn)
 
+	# 顶部平滑滑入动画（绝不冻结画面、不盖全屏暗罩）
+	var has_boss := (arena != null and arena.get_active_boss() != null) or (_boss_box != null and _boss_box.visible)
+	var target_y := 192.0 if has_boss else 118.0
+	_anima_panel.visible = true
+	_anima_panel.scale = Vector2.ONE
+	_anima_panel.position = Vector2(14, target_y - 16.0)
+	_anima_panel.modulate = Color(1.0, 1.0, 1.0, 0.0)
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(_anima_panel, "position:y", target_y, 0.20).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_anima_panel, "modulate:a", 1.0, 0.16)
+
+func _pick_quick_anima(chosen_id: String) -> void:
+	if not _anima_active:
+		return
+	SfxManager.play("ui_click", 0.03, 0.0)
+	_dismiss_quick_anima()
+	anima_picked.emit(chosen_id)
+
+func _dismiss_quick_anima() -> void:
+	_anima_active = false
+	_anima_timer = 0.0
+	_anima_pending_ids.clear()
+	if _anima_panel != null:
+		_anima_panel.visible = false
+
 func show_victory(summary: Dictionary) -> void:
 	_more_drawer.visible = false
+	_dismiss_quick_anima()
 	_modal_backdrop.visible = true
-	_anima_panel.visible = false
 	_armory_panel.visible = false
 	_pop_modal(_result_panel)
 
@@ -1409,8 +1447,8 @@ func show_victory(summary: Dictionary) -> void:
 
 func show_defeat(summary: Dictionary) -> void:
 	_more_drawer.visible = false
+	_dismiss_quick_anima()
 	_modal_backdrop.visible = true
-	_anima_panel.visible = false
 	_armory_panel.visible = false
 	_pop_modal(_result_panel)
 
@@ -1442,7 +1480,7 @@ func show_defeat(summary: Dictionary) -> void:
 
 func hide_modals() -> void:
 	_modal_backdrop.visible = false
-	_anima_panel.visible = false
+	_dismiss_quick_anima()
 	_armory_panel.visible = false
 	_result_panel.visible = false
 	_reopen_result_after_armory = false
@@ -1481,6 +1519,8 @@ func _process(delta: float) -> void:
 		_tip_timer -= delta
 		if _tip_timer <= 0.0:
 			_tip_panel.visible = false
+	if _anima_active and _tip_panel.visible:
+		_tip_panel.visible = false
 
 	if _leap_pointer_down and not _leap_drag_active:
 		_leap_press_elapsed += delta
@@ -1494,7 +1534,8 @@ func _process(delta: float) -> void:
 	_btn_armory.text = "战备★" if GameData.can_upgrade_any_talent() else "战备"
 
 	var extra_stack := (" | 灵魂 %d/10" % w.shadowmourne_stacks) if w.weapon_id == "shadowmourne" else ""
-	_lbl_loadout.text = "%s · %s + %s%s  |  勇气 %d" % [spec_name, w_short, t_short, extra_stack, GameData.valor_points]
+	var bless_tag := (" | 赐福+%d%%" % (w.battle_blessing_stacks * 12)) if w.battle_blessing_stacks > 0 else ""
+	_lbl_loadout.text = "%s · %s + %s%s%s  |  勇气 %d" % [spec_name, w_short, t_short, extra_stack, bless_tag, GameData.valor_points]
 
 	_lbl_timer.text = _format_time(arena.run_elapsed)
 	if arena.run_elapsed <= 150.0:
@@ -1523,10 +1564,27 @@ func _process(delta: float) -> void:
 	else:
 		_boss_box.visible = false
 
-	# 右侧连击与战斗评价刷新（Boss 战自动让出上方横幅区域，绝不遮挡）
+	# 非暂停悬浮心能快捷条倒计时与动态零重叠定位（Boss 血条出现时平滑下移）
+	if _anima_active and _anima_panel != null:
+		var target_y := 192.0 if (boss != null) else 118.0
+		_anima_panel.position.y = lerpf(_anima_panel.position.y, target_y, clampf(delta * 10.0, 0.0, 1.0))
+		if arena.phase == CombatArena.RunPhase.FIGHTING or arena.phase == CombatArena.RunPhase.TRANSITIONING:
+			_anima_timer -= delta
+			var ratio := clampf(_anima_timer / maxf(0.1, _anima_duration), 0.0, 1.0)
+			if _anima_timer_lbl != null:
+				_anima_timer_lbl.text = "%ds 自动选" % maxi(1, int(ceilf(_anima_timer)))
+			if _anima_timer_bar != null:
+				_anima_timer_bar.set_state(delta, ratio, "", 0.0, _anima_timer <= 3.0)
+			if _anima_timer <= 0.0 and not _anima_pending_ids.is_empty():
+				_pick_quick_anima(_anima_pending_ids[0])
+
+	# 右侧连击与战斗评价刷新（自动避让 Boss 血条与顶部心能快捷条，绝不遮挡）
 	if arena.combo_count >= 2 and arena.phase == CombatArena.RunPhase.FIGHTING:
 		_combo_panel.visible = true
-		_combo_panel.position.y = 288.0 if (boss != null) else 234.0
+		if _anima_active:
+			_combo_panel.position.y = 318.0 if (boss != null) else 244.0
+		else:
+			_combo_panel.position.y = 288.0 if (boss != null) else 234.0
 		var rank: Dictionary = arena.get_style_rank()
 		var rank_grade: String = str(rank["grade"])
 		var rank_title: String = str(rank["title"])
@@ -1610,7 +1668,7 @@ func _format_room_pips(room_idx: int) -> String:
 			parts.append("◆")
 		else:
 			parts.append("◇")
-	var label := "Boss 决战" if room_idx == 4 else ("房间 %d/4" % room_idx)
+	var label := "Boss 决战" if room_idx == 4 else ("房%d/4 · 波%d/%d" % [room_idx, arena.room_wave, arena.room_max_waves])
 	return "%s  %s" % [" ".join(parts), label]
 
 func _has_casting_enemy() -> bool:

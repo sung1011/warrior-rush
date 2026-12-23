@@ -13,10 +13,10 @@ const ROOM_LENGTH := 760.0
 # 战士基础属性
 const BASE_MAX_HP := 1200.0
 const BASE_ATK := 58.0
-const BASE_MOVE_SPEED := 195.0
+const BASE_MOVE_SPEED := 178.0
 const BASE_CRIT_CHANCE := 0.14
 const BASE_CRIT_MULT := 1.85
-const BASE_ATTACK_INTERVAL := 0.56
+const BASE_ATTACK_INTERVAL := 0.62
 const MELEE_RANGE := 64.0
 
 # 怒气与战意
@@ -115,7 +115,7 @@ const LEGENDARIES := [
 		"short_name": "风剑",
 		"color": Color(0.38, 0.88, 1.0),
 		"starter": true,
-		"desc": "普攻与大风车有 35% 概率触发【连锁闪电】，弹射 3 名敌人造成 95% 电击伤害并减速。",
+		"desc": "普攻与大风车有 28% 概率触发【连锁闪电】，弹射 3 名敌人造成 75% 电击伤害并减速。",
 	},
 	{
 		"id": "shadowmourne",
@@ -298,27 +298,27 @@ const BOSS_VARIANTS := [
 ]
 
 const ARCHETYPE_META := {
-	"whirlwind": {"label": "旋风割草流", "color": Color(0.98, 0.72, 0.22)},
-	"slam": {"label": "裂地轰炸流", "color": Color(0.95, 0.38, 0.22)},
-	"execute": {"label": "处决弹反流", "color": Color(0.88, 0.22, 0.36)},
+	"whirlwind": {"label": "旋风割草流", "short_label": "旋风流", "color": Color(0.98, 0.72, 0.22)},
+	"slam": {"label": "裂地轰炸流", "short_label": "裂地流", "color": Color(0.95, 0.38, 0.22)},
+	"execute": {"label": "处决弹反流", "short_label": "斩杀流", "color": Color(0.88, 0.22, 0.36)},
 }
 
 const ANIMA_POWERS := [
-	{"id": "flying_axes", "name": "飞斧风暴", "archetype": "whirlwind", "desc": "大风车每 0.5 秒向随机敌人甩出 2 把穿透飞斧。"},
-	{"id": "vortex_pull", "name": "引力漩涡", "archetype": "whirlwind", "desc": "大风车期间持续将外围小怪向自身拉扯聚拢。"},
-	{"id": "endless_spin", "name": "无尽狂转", "archetype": "whirlwind", "desc": "大风车每击杀 1 名敌人，持续时间 +0.4 秒（上限 +2.4 秒）。"},
-	{"id": "flame_blades", "name": "烈焰刀锋", "archetype": "whirlwind", "desc": "大风车过载释放时在脚下留下灼烧火环，持续 3 秒。"},
-	{"id": "finale_blast", "name": "终结震爆", "archetype": "whirlwind", "desc": "大风车结束瞬间自动释放一次大范围顺劈冲击波。"},
-	{"id": "unstoppable", "name": "势不可挡", "archetype": "slam", "desc": "大跳落地命中 3 名以上敌人时，立刻重置【冲锋】冷却。"},
-	{"id": "searing_path", "name": "灼热路径", "archetype": "slam", "desc": "冲锋经过的地面点燃熔岩线；大跳砸中会引爆全路径。"},
-	{"id": "triple_quake", "name": "三连余震", "archetype": "slam", "desc": "大跳落地后每 0.6 秒额外触发 2 次范围递增的地震波。"},
-	{"id": "titan_landing", "name": "泰坦落地", "archetype": "slam", "desc": "大跳落地获得相当于最大生命值 20% 的护盾，持续 4 秒。"},
-	{"id": "meteor_drop", "name": "陨石天降", "archetype": "slam", "desc": "大跳起跳与落点距离越远伤害越高，最高 +120% 且必定暴击。"},
-	{"id": "reaper_threshold", "name": "死神降临", "archetype": "execute", "desc": "【斩杀】触发血线从 20% 提高至 35%。"},
-	{"id": "bloodlust_chain", "name": "嗜血连斩", "archetype": "execute", "desc": "连环斩杀每连续击杀 1 次，下次斩杀伤害 +30%（最多 5 层）。"},
-	{"id": "turn_the_tables", "name": "反客为主", "archetype": "execute", "desc": "精准【盾反】成功后的 3 秒内，下次【斩杀】无视血线直接释放。"},
-	{"id": "intimidating_shout", "name": "破胆怒吼", "archetype": "execute", "desc": "【冲锋】成功打断读条时，向周围发射冲击波恐惧小怪 2 秒。"},
-	{"id": "revenge_bash", "name": "复仇反击", "archetype": "execute", "desc": "【盾反】持续期间每次受近战攻击，自动回敬一次扇形盾猛。"},
+	{"id": "flying_axes", "name": "飞斧风暴", "archetype": "whirlwind", "short": "风车连甩穿透飞斧", "desc": "大风车每 0.5 秒向随机敌人甩出 2 把穿透飞斧。"},
+	{"id": "vortex_pull", "name": "引力漩涡", "archetype": "whirlwind", "short": "风车持续聚怪拉扯", "desc": "大风车期间持续将外围小怪向自身拉扯聚拢。"},
+	{"id": "endless_spin", "name": "无尽狂转", "archetype": "whirlwind", "short": "风车击杀延长转时", "desc": "大风车每击杀 1 名敌人，持续时间 +0.4 秒（上限 +2.4 秒）。"},
+	{"id": "flame_blades", "name": "烈焰刀锋", "archetype": "whirlwind", "short": "过载风车留灼烧环", "desc": "大风车过载释放时在脚下留下灼烧火环，持续 3 秒。"},
+	{"id": "finale_blast", "name": "终结震爆", "archetype": "whirlwind", "short": "风车结束爆顺劈波", "desc": "大风车结束瞬间自动释放一次大范围顺劈冲击波。"},
+	{"id": "unstoppable", "name": "势不可挡", "archetype": "slam", "short": "大跳砸3怪刷新冲锋", "desc": "大跳落地命中 3 名以上敌人时，立刻重置【冲锋】冷却。"},
+	{"id": "searing_path", "name": "灼热路径", "archetype": "slam", "short": "冲锋留熔岩大跳引爆", "desc": "冲锋经过的地面点燃熔岩线；大跳砸中会引爆全路径。"},
+	{"id": "triple_quake", "name": "三连余震", "archetype": "slam", "short": "大跳落地追加2次地震", "desc": "大跳落地后每 0.6 秒额外触发 2 次范围递增的地震波。"},
+	{"id": "titan_landing", "name": "泰坦落地", "archetype": "slam", "short": "大跳落地获20%护盾", "desc": "大跳落地获得相当于最大生命值 20% 的护盾，持续 4 秒。"},
+	{"id": "meteor_drop", "name": "陨石天降", "archetype": "slam", "short": "远距大跳必暴+120%", "desc": "大跳起跳与落点距离越远伤害越高，最高 +120% 且必定暴击。"},
+	{"id": "reaper_threshold", "name": "死神降临", "archetype": "execute", "short": "斩杀血线提至35%", "desc": "【斩杀】触发血线从 20% 提高至 35%。"},
+	{"id": "bloodlust_chain", "name": "嗜血连斩", "archetype": "execute", "short": "连环斩杀叠+30%伤", "desc": "连环斩杀每连续击杀 1 次，下次斩杀伤害 +30%（最多 5 层）。"},
+	{"id": "turn_the_tables", "name": "反客为主", "archetype": "execute", "short": "精准盾反解锁免费斩", "desc": "精准【盾反】成功后的 3 秒内，下次【斩杀】无视血线直接释放。"},
+	{"id": "intimidating_shout", "name": "破胆怒吼", "archetype": "execute", "short": "冲锋打断恐惧周围怪", "desc": "【冲锋】成功打断读条时，向周围发射冲击波恐惧小怪 2 秒。"},
+	{"id": "revenge_bash", "name": "复仇反击", "archetype": "execute", "short": "盾反受击自动扇形盾猛", "desc": "【盾反】持续期间每次受近战攻击，自动回敬一次扇形盾猛。"},
 ]
 
 # ======================== 局外持久化状态 ========================

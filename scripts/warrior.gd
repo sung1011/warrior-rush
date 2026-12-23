@@ -102,14 +102,17 @@ var execute_chain_window: float = 0.0
 var execute_chain_stacks: int = 0
 var execute_anim_timer: float = 0.0
 
-# 局内心能词条 ID
+# 局内心能词条 ID & 战场即时赐福层数
 var anima_ids: Array[String] = []
+var battle_blessing_stacks: int = 0
 
 func reset_for_run(start_pos: Vector2, keep_anima: bool = false) -> void:
 	state = State.AUTO_ADVANCE
 	pos = start_pos
 	facing_angle = -PI * 0.5
 	visual_facing = -PI * 0.5
+	if not keep_anima:
+		battle_blessing_stacks = 0
 	apply_loadout(GameData.selected_spec_id, GameData.equipped_weapon_id, GameData.equipped_trinket_id, true)
 	shield_hp = 0.0
 	shield_timer = 0.0
@@ -194,7 +197,7 @@ func apply_loadout(p_spec_id: String, p_weapon_id: String, p_trinket_id: String,
 	weapon_id = p_weapon_id
 	trinket_id = p_trinket_id
 	var hp_mult := 1.0 + float(GameData.get_talent_rank("toughness")) * 0.15
-	var atk_mult := 1.0 + float(GameData.get_talent_rank("mortal_mastery")) * 0.10
+	var atk_mult := (1.0 + float(GameData.get_talent_rank("mortal_mastery")) * 0.10) * (1.0 + float(battle_blessing_stacks) * 0.12)
 	match spec_id:
 		"arms":
 			max_hp = GameData.BASE_MAX_HP * hp_mult
@@ -214,6 +217,13 @@ func apply_loadout(p_spec_id: String, p_weapon_id: String, p_trinket_id: String,
 		charge_charges = get_max_charge_charges()
 	if weapon_id != "shadowmourne":
 		shadowmourne_stacks = 0
+
+func grant_battle_blessing() -> float:
+	battle_blessing_stacks += 1
+	apply_loadout(spec_id, weapon_id, trinket_id, false)
+	var healed := heal(max_hp * 0.25)
+	add_rage(25.0)
+	return healed
 
 func get_max_charge_charges() -> int:
 	return 2 if GameData.get_talent_rank("double_time") > 0 else 1
