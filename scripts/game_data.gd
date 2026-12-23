@@ -330,6 +330,7 @@ var equipped_trinket_id: String = "bulwark_azzinoth"
 var valor_points: int = 30 # 开局赠送 30 勇气点，方便立即可点第 1 个天赋体验！
 var highest_key_cleared: int = 0
 var current_key_level: int = 1
+var max_key_unlocked: int = 1
 var audio_mode: int = 0
 var left_handed: bool = false
 var best_times: Dictionary = {}
@@ -340,6 +341,12 @@ func _ready() -> void:
 
 func get_talent_rank(talent_id: String) -> int:
 	return int(talent_ranks.get(talent_id, 0))
+
+func get_spent_talent_points() -> int:
+	var total := 0
+	for v in talent_ranks.values():
+		total += int(v)
+	return total
 
 func get_talent_next_cost(talent_id: String) -> int:
 	var t := get_talent_by_id(talent_id)
@@ -382,11 +389,18 @@ func refund_all_talents() -> int:
 	save_progress()
 	return refunded
 
+func set_selected_key_level(lv: int) -> int:
+	max_key_unlocked = maxi(1, maxi(max_key_unlocked, current_key_level))
+	current_key_level = clampi(lv, 1, max_key_unlocked)
+	save_progress()
+	return current_key_level
+
 func record_run_result(victory: bool, key_lv: int, upgrade: int, room_reached: int, elapsed: float) -> int:
 	var earned := 0
 	if victory:
 		earned = 25 + key_lv * 18 + upgrade * 12
 		highest_key_cleared = maxi(highest_key_cleared, key_lv)
+		max_key_unlocked = maxi(max_key_unlocked, key_lv + upgrade)
 		current_key_level = maxi(current_key_level, key_lv + upgrade)
 		var k := str(key_lv)
 		if not best_times.has(k) or elapsed < float(best_times[k]):
@@ -419,6 +433,7 @@ func save_progress() -> void:
 		"valor_points": valor_points,
 		"highest_key_cleared": highest_key_cleared,
 		"current_key_level": current_key_level,
+		"max_key_unlocked": max_key_unlocked,
 		"audio_mode": audio_mode,
 		"left_handed": left_handed,
 		"best_times": best_times,
@@ -454,6 +469,8 @@ func load_progress() -> void:
 	valor_points = int(data.get("valor_points", valor_points))
 	highest_key_cleared = int(data.get("highest_key_cleared", highest_key_cleared))
 	current_key_level = maxi(1, int(data.get("current_key_level", maxi(1, highest_key_cleared))))
+	var fallback_max := maxi(current_key_level, highest_key_cleared + 1 if highest_key_cleared > 0 else 1)
+	max_key_unlocked = maxi(current_key_level, int(data.get("max_key_unlocked", fallback_max)))
 	audio_mode = clampi(int(data.get("audio_mode", audio_mode)), 0, 2)
 	left_handed = bool(data.get("left_handed", left_handed))
 	if data.has("best_times") and data["best_times"] is Dictionary:

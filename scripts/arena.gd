@@ -303,7 +303,20 @@ func begin_run_from_title() -> void:
 
 func return_to_title() -> void:
 	paused_by_menu = false
-	start_new_run(key_level, true)
+	start_new_run(GameData.current_key_level, true)
+
+func set_title_key_level(delta_lv: int) -> void:
+	if phase != RunPhase.TITLE:
+		return
+	var next_lv := GameData.set_selected_key_level(GameData.current_key_level + delta_lv)
+	if next_lv != key_level:
+		start_new_run(next_lv, true)
+
+func sync_loadout_preview() -> void:
+	if phase == RunPhase.TITLE or (phase == RunPhase.ARMORY and _phase_before_armory == RunPhase.TITLE):
+		warrior.sync_starting_talents()
+	else:
+		warrior.apply_loadout(GameData.selected_spec_id, GameData.equipped_weapon_id, GameData.equipped_trinket_id, false)
 
 func open_armory_pause() -> void:
 	if phase == RunPhase.TITLE or phase == RunPhase.FIGHTING or phase == RunPhase.TRANSITIONING:
@@ -312,10 +325,7 @@ func open_armory_pause() -> void:
 		cancel_leap_aim()
 
 func close_armory_pause() -> void:
-	if _phase_before_armory == RunPhase.TITLE:
-		warrior.sync_starting_talents()
-	else:
-		warrior.apply_loadout(GameData.selected_spec_id, GameData.equipped_weapon_id, GameData.equipped_trinket_id, false)
+	sync_loadout_preview()
 	if phase == RunPhase.ARMORY:
 		phase = _phase_before_armory
 
@@ -771,9 +781,9 @@ func _update_transition(dt: float) -> void:
 			_add_shake(10.0)
 			_flash_screen(Color(0.95, 0.22, 0.24), 0.20)
 			banner_requested.emit("★ 守关首领 · %s ★" % str(boss_info["name"]), str(boss_info.get("subtitle", "大秘境最终决战")), Color(1.0, 0.34, 0.28))
-		else:
-			var sub_txt := "2 波连战 · 击破可获战场赐福" if current_room == 2 else "2 波精英 · 突破解锁决战心能"
-			banner_requested.emit("第 %d 房 · 迎敌！" % current_room, sub_txt, Color(1.0, 0.82, 0.34))
+		elif current_room == 2:
+			banner_requested.emit("第 2 房 · 迎敌！", "2 波连战 · 击破可获战场赐福", Color(1.0, 0.82, 0.34))
+		# 第 3 房入场紧接第 2 房通关的金色【战场赐福】横幅，不立刻顶掉赐福横幅，确保中段爽感完整读完
 		return
 	var dir := to_dest.normalized()
 	warrior.facing_angle = dir.angle()
@@ -1241,7 +1251,7 @@ func _do_bladestorm_tick() -> void:
 	for e in _get_alive_enemies():
 		if warrior.pos.distance_to(e.pos) <= r + e.radius:
 			var dmg := warrior.atk * GameData.BLADESTORM_DMG_MULT * (1.15 if warrior.bladestorm_overloaded else 1.0)
-			var res := _deal_warrior_damage(e, dmg, false, false)
+			var res := _deal_warrior_damage(e, dmg, false, false, false, false, true)
 			if warrior.bladestorm_overloaded:
 				e.apply_bleed(warrior.atk * 0.40, 3.0)
 			if not lightning_procced and warrior.weapon_id == "thunderfury" and randf() < 0.28:
@@ -1631,7 +1641,7 @@ func try_execute(allow_buffer: bool = true) -> bool:
 
 # ======================== 伤害结算 / 死亡 / 战意 ========================
 
-func _deal_warrior_damage(target: EnemyEntity, base_dmg: float, force_crit: bool, heavy_hit: bool, is_execute: bool = false, suppress_shadowmourne: bool = false) -> Dictionary:
+func _deal_warrior_damage(target: EnemyEntity, base_dmg: float, force_crit: bool, heavy_hit: bool, is_execute: bool = false, suppress_shadowmourne: bool = false, is_rapid_tick: bool = false) -> Dictionary:
 	var is_crit := force_crit or (randf() < warrior.get_crit_chance())
 	var raw := base_dmg * (warrior.get_crit_mult() if is_crit else 1.0)
 	var final_dmg := target.apply_damage(raw)
@@ -1648,6 +1658,16 @@ func _deal_warrior_damage(target: EnemyEntity, base_dmg: float, force_crit: bool
 	var txt := str(int(round(final_dmg)))
 	if is_execute:
 		_spawn_floating_text(target.pos + Vector2(0, -24), "★ 斩杀 " + txt + "!", Color(1.0, 0.18, 0.28), 28, 1.08, 1.65, true)
+	elif is_rapid_tick:
+		# 大风车高频多段跳字沿外环放射分散，降噪非暴击白字，保留战士与 Boss 主体清晰轮廓
+		var out_dir := (target.pos - warrior.pos).normalized()
+		if out_dir.length_squared() < 0.01:
+			out_dir = Vector2(cos(randf() * TAU), sin(randf() * TAU))
+		var ring_off := out_dir * randf_range(26.0, 48.0) + Vector2(randf_range(-18.0, 18.0), randf_range(-24.0, -8.0))
+		if is_crit:
+			_spawn_floating_text(target.pos + ring_off, "★ " + txt + "!", Color(1.0, 0.86, 0.22), 19, 0.76, 1.35, true)
+		else:
+			_spawn_floating_text(target.pos + ring_off, txt, Color(0.92, 0.91, 0.88, 0.72), 13, 0.50, 1.08, false)
 	elif is_crit:
 		_spawn_floating_text(target.pos + Vector2(0, -20), "★ " + txt + "!", Color(1.0, 0.86, 0.18), 24 if heavy_hit else 21, 0.96, 1.52, true)
 	else:
@@ -2277,10 +2297,14 @@ func _check_room_completion(dt: float) -> void:
 		if cleared_room == 2:
 			warrior.grant_battle_blessing()
 			SfxManager.play("anima", 0.03, 1.5)
-			vfx_items.append(VfxItem.make_shockwave(warrior.pos, 20.0, 150.0, Color(1.0, 0.84, 0.28), 0.42, 7.0))
-			vfx_items.append(VfxItem.make_light_burst(warrior.pos, 115.0, Color(1.0, 0.88, 0.36), 0.32))
-			_spawn_floating_text(warrior.pos + Vector2(0, -56), "★ 战场赐福! 攻击+12% · 回血25% ★", Color(1.0, 0.88, 0.30), 22, 1.5, 1.45)
-			banner_requested.emit("★ 战场赐福 · 势如破竹 ★", "攻击 +12% · 回复 25% 生命 · +25 怒气", Color(1.0, 0.82, 0.28))
+			SfxManager.play("heal", 0.04, 0.5)
+			_flash_screen(Color(1.0, 0.86, 0.34), 0.16)
+			vfx_items.append(VfxItem.make_shockwave(warrior.pos, 20.0, 165.0, Color(1.0, 0.84, 0.28), 0.48, 8.0))
+			vfx_items.append(VfxItem.make_shockwave(warrior.pos, 12.0, 118.0, Color(0.32, 0.96, 0.54), 0.38, 6.0))
+			vfx_items.append(VfxItem.make_light_burst(warrior.pos, 130.0, Color(1.0, 0.88, 0.36), 0.38))
+			_spawn_sparks(warrior.pos, 18, Color(1.0, 0.88, 0.38))
+			_spawn_floating_text(warrior.pos + Vector2(0, -56), "★ 战场赐福! 攻击+12% · 回血25% ★", Color(1.0, 0.88, 0.30), 22, 1.85, 1.48)
+			banner_requested.emit("★ 战场赐福 · 势如破竹 ★", "攻击 +12% 持续至首领 · 回复 25% 生命 · +25 怒气", Color(1.0, 0.84, 0.28))
 		else:
 			var choices := GameData.pick_random_anima(warrior.anima_ids, 3)
 			var heading := "★ 决战心能 · Boss 战前强化" if cleared_room == 3 else "★ 流派心能 · 轻点即生效"
