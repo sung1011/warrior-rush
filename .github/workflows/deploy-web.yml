@@ -17,10 +17,12 @@ concurrency:
 env:
   GODOT_VERSION: "4.8"
   GODOT_STATUS: "stable"
+  EM_VERSION: "6.0.12"
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -28,7 +30,7 @@ jobs:
       - name: Verify UI font glyph coverage
         run: python3 tools/check_font_glyphs.py
 
-      - name: Cache Godot 4.8 engine and Web export templates
+      - name: Cache Godot 4.8 headless binary and base templates
         id: cache-godot
         uses: actions/cache@v4
         with:
@@ -37,7 +39,7 @@ jobs:
             ~/.local/share/godot/export_templates/4.8.stable
           key: godot-4.8-stable-web-v1
 
-      - name: Install Godot 4.8 and Web export templates
+      - name: Install Godot 4.8 headless binary and base templates
         if: steps.cache-godot.outputs.cache-hit != 'true'
         run: |
           mkdir -p /tmp/godot-cache ~/.local/share/godot/export_templates/4.8.stable
@@ -48,17 +50,56 @@ jobs:
           unzip -o -j /tmp/templates.tpz 'templates/web_*' -d ~/.local/share/godot/export_templates/4.8.stable
           rm -f /tmp/godot.zip /tmp/templates.tpz
 
+      - name: Cache custom stripped 2D Web export template
+        id: cache-custom-wasm
+        uses: actions/cache@v4
+        with:
+          path: /tmp/custom-web-template
+          key: godot-4.8-custom-2d-web-v1-${{ hashFiles('tools/custom_web_2d.py') }}
+
+      - name: Set up Emscripten ${{ env.EM_VERSION }} (on custom template cache miss)
+        if: steps.cache-custom-wasm.outputs.cache-hit != 'true'
+        uses: emscripten-core/setup-emsdk@v16
+        with:
+          version: ${{ env.EM_VERSION }}
+          no-cache: true
+
+      - name: Build ultra-lean 2D-only Godot 4.8 Web template (cached after first build)
+        if: steps.cache-custom-wasm.outputs.cache-hit != 'true'
+        run: |
+          python3 -m pip install --break-system-packages --quiet scons || python3 -m pip install --quiet scons
+          git clone --depth 1 --branch 4.8-stable https://github.com/godotengine/godot.git /tmp/godot-src
+          cp tools/custom_web_2d.py /tmp/godot-src/custom.py
+          cd /tmp/godot-src
+          scons -j$(nproc)
+          mkdir -p /tmp/custom-web-template
+          BUILT_ZIP=$(ls -1 bin/godot.web.template_release*.zip | head -n1)
+          echo "Built custom template: $BUILT_ZIP"
+          ls -lh "$BUILT_ZIP"
+          cp "$BUILT_ZIP" /tmp/custom-web-template/web_nothreads_release.zip
+          rm -rf /tmp/godot-src
+
+      - name: Install custom 2D Web template into export templates
+        run: |
+          test -s /tmp/custom-web-template/web_nothreads_release.zip
+          cp -f /tmp/custom-web-template/web_nothreads_release.zip ~/.local/share/godot/export_templates/4.8.stable/web_nothreads_release.zip
+          ls -lh ~/.local/share/godot/export_templates/4.8.stable/web_nothreads_release.zip
+
       - name: Import Godot project resources
         run: |
           /tmp/godot-cache/Godot_v4.8-stable_linux.x86_64 --headless --import --path .
 
-      - name: Export Godot 4.8 Web (Single-Threaded) release
+      - name: Export Godot 4.8 Web (Single-Threaded, Custom 2D WASM) release
         run: |
           mkdir -p build/web
           /tmp/godot-cache/Godot_v4.8-stable_linux.x86_64 --headless --export-release "Web" build/web/index.html
-          python3 -c "import os; sha=os.environ.get('GITHUB_SHA','dev')[:12]; open('build/web/index.service.worker.js','w').write(f'''const CACHE_NAME = 'warrior-rush-{sha}';\nself.addEventListener('install', () => self.skipWaiting());\nself.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))).then(() => self.clients.claim())));\nself.addEventListener('fetch', (e) => {{ if (e.request.method !== 'GET') return; e.respondWith(fetch(e.request, {{ cache: 'no-cache' }}).then((r) => {{ if (r && r.ok) {{ const cp = r.clone(); caches.open(CACHE_NAME).then((c) => c.put(e.request, cp)); }} return r; }}).catch(() => caches.match(e.request))); }});\n''')"
+          python3 tools/generate_sw.py
           touch build/web/.nojekyll
           ls -lh build/web
+          echo "=== Gzip transfer sizes ==="
+          for f in build/web/index.wasm build/web/index.pck build/web/index.js; do
+            printf "%-22s raw=%8s  gzip=%8s\n" "$(basename "$f")" "$(stat -c%s "$f")" "$(gzip -c "$f" | wc -c)"
+          done
           test -s build/web/index.html
           test -s build/web/index.pck
           test -s build/web/index.wasm

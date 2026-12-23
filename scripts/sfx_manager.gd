@@ -33,8 +33,7 @@ func _ready() -> void:
 	_bgm_player.volume_db = -14.0
 	add_child(_bgm_player)
 
-	_build_all_sfx()
-	_build_bgm_tracks()
+	# 启动零阻塞：BGM 走预烘焙轻量 OGG 按需加载，短音效按首次触发即时合成并缓存
 	apply_saved_audio_mode(GameData.audio_mode)
 
 func _get_bgm_volume_db(track_name: String) -> float:
@@ -110,6 +109,21 @@ func ensure_bgm_playing() -> void:
 		_current_bgm = ""
 		play_bgm(target)
 
+func _get_bgm_stream(track_name: String) -> AudioStream:
+	if _bgm_streams.has(track_name):
+		return _bgm_streams[track_name]
+	var path := "res://assets/audio/bgm_boss.ogg" if track_name == "boss" else "res://assets/audio/bgm_dungeon.ogg"
+	var stream: AudioStream = null
+	if ResourceLoader.exists(path):
+		var ogg := load(path) as AudioStreamOggVorbis
+		if ogg != null:
+			ogg.loop = true
+			stream = ogg
+	if stream == null:
+		stream = _make_bgm_loop(150.0, 16, true) if track_name == "boss" else _make_bgm_loop(120.0, 16, false)
+	_bgm_streams[track_name] = stream
+	return stream
+
 func play_bgm(track_name: String) -> void:
 	if track_name == "":
 		_current_bgm = ""
@@ -122,51 +136,56 @@ func play_bgm(track_name: String) -> void:
 	if audio_mode != AudioMode.ALL and audio_mode != AudioMode.LOW_BGM:
 		_bgm_player.stop()
 		return
-	if _bgm_streams.has(track_name):
-		_bgm_player.stream = _bgm_streams[track_name]
+	var stream := _get_bgm_stream(track_name)
+	if stream != null:
+		_bgm_player.stream = stream
 		_bgm_player.volume_db = _get_bgm_volume_db(track_name)
 		_bgm_player.play()
 
+func _get_sfx_stream(sfx_name: String) -> AudioStream:
+	if _streams.has(sfx_name):
+		return _streams[sfx_name]
+	var s: AudioStream = null
+	match sfx_name:
+		"slash": s = _make_sweep(0.09, 540.0, 165.0, 0.36, 0.25)
+		"cleave": s = _make_sweep(0.18, 340.0, 82.0, 0.60, 0.42)
+		"charge": s = _make_sweep(0.18, 175.0, 640.0, 0.48, 0.30)
+		"charge_hit": s = _make_impact(0.26, 150.0, 44.0, 0.76)
+		"interrupt": s = _make_bell(0.28, 840.0, 1280.0, 0.60)
+		"whirlwind": s = _make_sweep(0.13, 290.0, 470.0, 0.29, 0.42)
+		"leap_jump": s = _make_sweep(0.15, 160.0, 440.0, 0.34, 0.15)
+		"leap_land": s = _make_impact(0.34, 130.0, 34.0, 0.85)
+		"reflect_up": s = _make_bell(0.14, 620.0, 940.0, 0.38)
+		"reflect_perfect": s = _make_bell(0.36, 1100.0, 1650.0, 0.76)
+		"execute": s = _make_impact(0.32, 310.0, 48.0, 0.88)
+		"avatar": s = _make_chord(0.48, [130.8, 196.0, 261.6, 392.0], 0.64)
+		"heal": s = _make_bell(0.18, 520.0, 780.0, 0.32)
+		"hurt": s = _make_sweep(0.12, 175.0, 70.0, 0.44, 0.36)
+		"anima": s = _make_chord(0.30, [440.0, 554.3, 659.2], 0.45)
+		"break": s = _make_impact(0.15, 240.0, 88.0, 0.50)
+		"lightning": s = _make_sweep(0.15, 1520.0, 400.0, 0.45, 0.55)
+		"shadow_burst": s = _make_impact(0.40, 115.0, 30.0, 0.85)
+		"legendary_drop": s = _make_chord(0.58, [293.6, 369.9, 440.0, 587.3], 0.62)
+		"orb_pickup": s = _make_bell(0.14, 740.0, 1180.0, 0.36)
+		"boss_horn": s = _make_chord(0.75, [73.42, 110.0, 146.83, 220.0], 0.72)
+		"rank_up": s = _make_chord(0.32, [587.3, 740.0, 880.0], 0.48)
+		"ui_click": s = _make_bell(0.06, 480.0, 720.0, 0.24)
+	if s != null:
+		_streams[sfx_name] = s
+	return s
+
 func play(sfx_name: String, pitch_jitter: float = 0.08, volume_offset_db: float = 0.0) -> void:
-	if muted or audio_mode == AudioMode.MUTE_ALL or not _streams.has(sfx_name):
+	if muted or audio_mode == AudioMode.MUTE_ALL:
+		return
+	var stream := _get_sfx_stream(sfx_name)
+	if stream == null:
 		return
 	var p := _players[_next_player]
 	_next_player = (_next_player + 1) % PLAYER_POOL_SIZE
-	p.stream = _streams[sfx_name]
+	p.stream = stream
 	p.pitch_scale = randf_range(1.0 - pitch_jitter, 1.0 + pitch_jitter)
 	p.volume_db = -6.5 + volume_offset_db
 	p.play()
-
-func _build_all_sfx() -> void:
-	_streams["slash"] = _make_sweep(0.09, 540.0, 165.0, 0.36, 0.25)
-	_streams["cleave"] = _make_sweep(0.18, 340.0, 82.0, 0.60, 0.42)
-	_streams["charge"] = _make_sweep(0.18, 175.0, 640.0, 0.48, 0.30)
-	_streams["charge_hit"] = _make_impact(0.26, 150.0, 44.0, 0.76)
-	_streams["interrupt"] = _make_bell(0.28, 840.0, 1280.0, 0.60)
-	_streams["whirlwind"] = _make_sweep(0.13, 290.0, 470.0, 0.29, 0.42)
-	_streams["leap_jump"] = _make_sweep(0.15, 160.0, 440.0, 0.34, 0.15)
-	_streams["leap_land"] = _make_impact(0.34, 130.0, 34.0, 0.85)
-	_streams["reflect_up"] = _make_bell(0.14, 620.0, 940.0, 0.38)
-	_streams["reflect_perfect"] = _make_bell(0.36, 1100.0, 1650.0, 0.76)
-	_streams["execute"] = _make_impact(0.32, 310.0, 48.0, 0.88)
-	_streams["avatar"] = _make_chord(0.48, [130.8, 196.0, 261.6, 392.0], 0.64)
-	_streams["heal"] = _make_bell(0.18, 520.0, 780.0, 0.32)
-	_streams["hurt"] = _make_sweep(0.12, 175.0, 70.0, 0.44, 0.36)
-	_streams["anima"] = _make_chord(0.30, [440.0, 554.3, 659.2], 0.45)
-	_streams["break"] = _make_impact(0.15, 240.0, 88.0, 0.50)
-	_streams["lightning"] = _make_sweep(0.15, 1520.0, 400.0, 0.45, 0.55)
-	_streams["shadow_burst"] = _make_impact(0.40, 115.0, 30.0, 0.85)
-	_streams["legendary_drop"] = _make_chord(0.58, [293.6, 369.9, 440.0, 587.3], 0.62)
-	_streams["orb_pickup"] = _make_bell(0.14, 740.0, 1180.0, 0.36)
-	_streams["boss_horn"] = _make_chord(0.75, [73.42, 110.0, 146.83, 220.0], 0.72)
-	_streams["rank_up"] = _make_chord(0.32, [587.3, 740.0, 880.0], 0.48)
-	_streams["ui_click"] = _make_bell(0.06, 480.0, 720.0, 0.24)
-
-func _build_bgm_tracks() -> void:
-	# 地牢推进进行曲（D 小调 120 BPM，16 拍 = 8 秒无缝循环）
-	_bgm_streams["dungeon"] = _make_bgm_loop(120.0, 16, false)
-	# Boss 燃向决战曲（D 弗里吉亚 150 BPM，16 拍 = 6.4 秒无缝循环）
-	_bgm_streams["boss"] = _make_bgm_loop(150.0, 16, true)
 
 func _make_bgm_loop(bpm: float, beats: int, intense: bool) -> AudioStreamWAV:
 	var sec_per_beat := 60.0 / bpm
@@ -285,7 +304,7 @@ func _make_sweep(duration: float, f0: float, f1: float, amp: float, noise_mix: f
 func play_combo(sound_name: String, combo_count: int, volume_boost_db: float = 0.0) -> void:
 	if audio_mode == AudioMode.MUTE_ALL or muted:
 		return
-	var stream: AudioStream = _streams.get(sound_name, null)
+	var stream := _get_sfx_stream(sound_name)
 	if stream == null:
 		return
 	var p := _players[_next_player]

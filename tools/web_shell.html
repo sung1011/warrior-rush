@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+	<head>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover">
+		<title>$GODOT_PROJECT_NAME</title>
+		<link rel="preload" as="fetch" href="index.wasm" crossorigin="anonymous">
+		<link rel="preload" as="fetch" href="index.pck" crossorigin="anonymous">
+		<style>
+html, body, #canvas {
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+body {
+	color: #f5ebd6;
+	background-color: #100d14;
+	overflow: hidden;
+	touch-action: none;
+	font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+}
+
+#canvas {
+	display: block;
+}
+
+#canvas:focus {
+	outline: none;
+}
+
+#status {
+	position: fixed;
+	inset: 0;
+	background: radial-gradient(circle at 50% 42%, #261a1b 0%, #140f19 52%, #0b090f 100%);
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	align-items: center;
+	gap: 18px;
+	padding: 24px;
+	box-sizing: border-box;
+	z-index: 10;
+	transition: opacity 0.28s ease-out;
+}
+
+#status.fade-out {
+	opacity: 0;
+	pointer-events: none;
+}
+
+.wr-badge {
+	font-size: 12px;
+	letter-spacing: 2px;
+	color: #e6b852;
+	opacity: 0.9;
+}
+
+.wr-title {
+	font-size: 36px;
+	font-weight: 800;
+	letter-spacing: 3px;
+	color: #ffdf66;
+	text-shadow: 0 3px 0 #331708, 0 0 24px rgba(255, 168, 52, 0.35);
+	margin: 0;
+}
+
+.wr-sub {
+	font-size: 13px;
+	color: #c8bfb4;
+	margin-top: -8px;
+}
+
+.wr-bar-wrap {
+	width: min(320px, 78vw);
+	height: 12px;
+	border-radius: 999px;
+	background: rgba(20, 16, 26, 0.92);
+	border: 1.5px solid rgba(212, 162, 68, 0.72);
+	box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.7), 0 0 18px rgba(240, 152, 46, 0.16);
+	overflow: hidden;
+	position: relative;
+}
+
+.wr-bar-fill {
+	height: 100%;
+	width: 6%;
+	border-radius: 999px;
+	background: linear-gradient(90deg, #b84b14 0%, #f09c2b 55%, #ffe278 100%);
+	transition: width 0.14s ease-out;
+}
+
+.wr-bar-fill.indeterminate {
+	width: 38%;
+	animation: wr-slide 1.15s infinite ease-in-out;
+}
+
+@keyframes wr-slide {
+	0% { transform: translateX(-110%); }
+	100% { transform: translateX(310%); }
+}
+
+#status-text {
+	font-size: 13px;
+	color: #e4d8c4;
+	min-height: 20px;
+	text-align: center;
+}
+
+#status-notice {
+	display: none;
+	background-color: #4a232b;
+	border-radius: 10px;
+	border: 1px solid #c24b5c;
+	color: #f8e5e8;
+	line-height: 1.45;
+	max-width: 380px;
+	padding: 14px 18px;
+	text-align: center;
+	font-size: 13px;
+}
+		</style>
+		$GODOT_HEAD_INCLUDE
+	</head>
+	<body>
+		<canvas id="canvas">
+			Your browser does not support the canvas tag.
+		</canvas>
+
+		<noscript>
+			请启用 JavaScript 以运行 Warrior Rush。
+		</noscript>
+
+		<div id="status">
+			<div class="wr-badge">◆ 暗黑魔兽风 · 单手竖屏战士肉鸽 ◆</div>
+			<h1 class="wr-title">WARRIOR RUSH</h1>
+			<div class="wr-sub">冲锋打断 · 大风车割草 · 英雄飞跃 · 盾反斩杀</div>
+			<div class="wr-bar-wrap" id="status-bar-wrap">
+				<div class="wr-bar-fill indeterminate" id="status-bar-fill"></div>
+			</div>
+			<div id="status-text">正在装载引擎与战场资源…</div>
+			<div id="status-notice"></div>
+		</div>
+
+		<script src="$GODOT_URL"></script>
+		<script>
+const GODOT_CONFIG = $GODOT_CONFIG;
+const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
+const engine = new Engine(GODOT_CONFIG);
+
+(function () {
+	const statusOverlay = document.getElementById('status');
+	const statusBarWrap = document.getElementById('status-bar-wrap');
+	const statusBarFill = document.getElementById('status-bar-fill');
+	const statusText = document.getElementById('status-text');
+	const statusNotice = document.getElementById('status-notice');
+
+	if ('serviceWorker' in navigator && GODOT_CONFIG['serviceWorker']) {
+		navigator.serviceWorker.register(GODOT_CONFIG['serviceWorker']).catch(() => {});
+	}
+
+	let initializing = true;
+
+	function hideOverlay() {
+		if (!initializing) return;
+		initializing = false;
+		statusOverlay.classList.add('fade-out');
+		setTimeout(() => {
+			if (statusOverlay.parentNode) statusOverlay.remove();
+		}, 300);
+	}
+
+	function displayFailureNotice(err) {
+		console.error(err);
+		const msg = (err instanceof Error) ? err.message : (typeof err === 'string' ? err : '加载失败，请刷新重试。');
+		statusBarWrap.style.display = 'none';
+		statusText.style.display = 'none';
+		statusNotice.textContent = msg;
+		statusNotice.style.display = 'block';
+		initializing = false;
+	}
+
+	const missing = Engine.getMissingFeatures({
+		threads: GODOT_THREADS_ENABLED,
+	});
+
+	if (missing.length !== 0) {
+		displayFailureNotice('当前浏览器缺少运行 Web 游戏所需特性：\n' + missing.join(', '));
+		return;
+	}
+
+	engine.startGame({
+		'onProgress': function (current, total) {
+			if (current > 0 && total > 0) {
+				const pct = Math.min(100, Math.round((current / total) * 100));
+				statusBarFill.classList.remove('indeterminate');
+				statusBarFill.style.width = Math.max(4, pct) + '%';
+				if (pct >= 100) {
+					statusText.textContent = '正在初始化战备与渲染管线…';
+				} else {
+					const curMb = (current / 1048576).toFixed(1);
+					const totMb = (total / 1048576).toFixed(1);
+					statusText.textContent = '正在装载战场资源… ' + pct + '% (' + curMb + ' / ' + totMb + ' MB)';
+				}
+			} else {
+				statusBarFill.classList.add('indeterminate');
+			}
+		},
+	}).then(hideOverlay, displayFailureNotice);
+}());
+		</script>
+	</body>
+</html>

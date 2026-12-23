@@ -15,10 +15,10 @@ dest_files=["res://.godot/imported/vfx_glow_soft.png-032a03dfe14461a9920b65cc25e
 
 [params]
 
-compress/mode=0
+compress/mode=1
 compress/high_quality=false
 compress/high_quality_mode=0
-compress/lossy_quality=0.7
+compress/lossy_quality=0.82
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
