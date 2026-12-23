@@ -336,7 +336,7 @@ func _build_ui() -> void:
 	_anima_strip.position = Vector2(14, 90)
 	_anima_strip.size = Vector2(512, 26)
 	_anima_strip.add_theme_constant_override("separation", 6)
-	_anima_strip.mouse_filter = Control.MOUSE_FILTER_PASS
+	_anima_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_combat_hud_root.add_child(_anima_strip)
 
 	# ==================== Boss 顶部锻铁大血条 & 施法条 ====================
@@ -520,6 +520,10 @@ func _build_ui() -> void:
 	root.add_child(_modal_backdrop)
 
 	_build_anima_modal()
+	# 确保暂停暗罩、暂停徽标与菜单抽屉始终位于 _combat_hud_root 场景树最顶层，避免任何后添加控件拦截点击
+	_combat_hud_root.move_child(_menu_backdrop, -1)
+	_combat_hud_root.move_child(_pause_badge, -1)
+	_combat_hud_root.move_child(_more_drawer, -1)
 	_build_armory_modal()
 	_build_result_modal()
 	_apply_viewport_layout()
