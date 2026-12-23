@@ -71,7 +71,7 @@ jobs:
           git clone --depth 1 --branch 4.8-stable https://github.com/godotengine/godot.git /tmp/godot-src
           cp tools/custom_web_2d.py /tmp/godot-src/custom.py
           cd /tmp/godot-src
-          scons -j$(nproc)
+          scons platform=web target=template_release -j$(nproc)
           mkdir -p /tmp/custom-web-template
           BUILT_ZIP=$(ls -1 bin/godot.web.template_release*.zip | head -n1)
           echo "Built custom template: $BUILT_ZIP"
