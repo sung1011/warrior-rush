@@ -1315,6 +1315,22 @@ func update_leap_aim_offset(screen_drag_delta: Vector2, is_in_cancel_zone: bool 
 	candidate.y = clampf(candidate.y, room_center_y - 245.0, room_center_y + 245.0)
 	leap_aim_world_pos = candidate
 
+func set_leap_aim_screen_pos(screen_pos: Vector2) -> void:
+	if not is_aiming_leap:
+		return
+	leap_aim_canceled = false
+	var vp := get_viewport_size()
+	var viewport_center := Vector2(vp.x * 0.5, vp.y * 0.5 - 42.0)
+	var z := maxf(0.1, get_effective_zoom())
+	var world_pt := cam_pos + (screen_pos - viewport_center - cam_punch - _frame_shake) / z
+	var world_offset := world_pt - warrior.pos
+	if world_offset.length() > GameData.LEAP_MAX_RANGE:
+		world_offset = world_offset.normalized() * GameData.LEAP_MAX_RANGE
+	var candidate := warrior.pos + world_offset
+	candidate.x = clampf(candidate.x, -GameData.ARENA_HALF_WIDTH + 24.0, GameData.ARENA_HALF_WIDTH - 24.0)
+	candidate.y = clampf(candidate.y, room_center_y - 245.0, room_center_y + 245.0)
+	leap_aim_world_pos = candidate
+
 func cancel_leap_aim() -> void:
 	is_aiming_leap = false
 	leap_aim_canceled = false

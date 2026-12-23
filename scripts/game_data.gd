@@ -324,6 +324,7 @@ const ANIMA_POWERS := [
 # ======================== 局外持久化状态 ========================
 
 var unlocked_legendaries: Array[String] = ["thunderfury", "bulwark_azzinoth"]
+var unseen_legendaries: Array[String] = []
 var selected_spec_id: String = "arms"
 var equipped_weapon_id: String = "thunderfury"
 var equipped_trinket_id: String = "bulwark_azzinoth"
@@ -395,6 +396,18 @@ func set_selected_key_level(lv: int) -> int:
 	save_progress()
 	return current_key_level
 
+func has_unseen_legendary() -> bool:
+	return not unseen_legendaries.is_empty()
+
+func mark_legendary_seen(lid: String = "") -> void:
+	if unseen_legendaries.is_empty():
+		return
+	if lid == "":
+		unseen_legendaries.clear()
+	else:
+		unseen_legendaries.erase(lid)
+	save_progress()
+
 func record_run_result(victory: bool, key_lv: int, upgrade: int, room_reached: int, elapsed: float) -> int:
 	var earned := 0
 	if victory:
@@ -420,13 +433,17 @@ func unlock_random_locked_legendary() -> Dictionary:
 		return {}
 	locked.shuffle()
 	var drop: Dictionary = locked[0]
-	unlocked_legendaries.append(drop["id"])
+	var drop_id: String = str(drop["id"])
+	unlocked_legendaries.append(drop_id)
+	if not unseen_legendaries.has(drop_id):
+		unseen_legendaries.append(drop_id)
 	save_progress()
 	return drop
 
 func save_progress() -> void:
 	var payload := {
 		"unlocked_legendaries": unlocked_legendaries,
+		"unseen_legendaries": unseen_legendaries,
 		"selected_spec_id": selected_spec_id,
 		"equipped_weapon_id": equipped_weapon_id,
 		"equipped_trinket_id": equipped_trinket_id,
@@ -463,6 +480,12 @@ func load_progress() -> void:
 		for starter in ["thunderfury", "bulwark_azzinoth"]:
 			if not unlocked_legendaries.has(starter):
 				unlocked_legendaries.append(starter)
+	if data.has("unseen_legendaries") and data["unseen_legendaries"] is Array:
+		unseen_legendaries.clear()
+		for id_val in data["unseen_legendaries"]:
+			var s_id := str(id_val)
+			if unlocked_legendaries.has(s_id) and not unseen_legendaries.has(s_id):
+				unseen_legendaries.append(s_id)
 	selected_spec_id = str(data.get("selected_spec_id", selected_spec_id))
 	equipped_weapon_id = str(data.get("equipped_weapon_id", equipped_weapon_id))
 	equipped_trinket_id = str(data.get("equipped_trinket_id", equipped_trinket_id))
@@ -471,7 +494,7 @@ func load_progress() -> void:
 	current_key_level = maxi(1, int(data.get("current_key_level", maxi(1, highest_key_cleared))))
 	var fallback_max := maxi(current_key_level, highest_key_cleared + 1 if highest_key_cleared > 0 else 1)
 	max_key_unlocked = maxi(current_key_level, int(data.get("max_key_unlocked", fallback_max)))
-	audio_mode = clampi(int(data.get("audio_mode", audio_mode)), 0, 2)
+	audio_mode = clampi(int(data.get("audio_mode", audio_mode)), 0, 3)
 	left_handed = bool(data.get("left_handed", left_handed))
 	if data.has("best_times") and data["best_times"] is Dictionary:
 		best_times = data["best_times"]

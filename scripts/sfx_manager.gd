@@ -4,6 +4,7 @@ extends Node
 
 enum AudioMode {
 	ALL,      # 音效 + BGM 全开
+	LOW_BGM,  # 轻乐（BGM 柔和低音量 + 完整打击音效）
 	SFX_ONLY, # 仅音效（静音 BGM）
 	MUTE_ALL, # 全静音
 }
@@ -36,13 +37,22 @@ func _ready() -> void:
 	_build_bgm_tracks()
 	apply_saved_audio_mode(GameData.audio_mode)
 
+func _get_bgm_volume_db(track_name: String) -> float:
+	var base_db := -12.5 if track_name == "boss" else -14.5
+	if audio_mode == AudioMode.LOW_BGM:
+		return base_db - 8.5
+	return base_db
+
 func apply_saved_audio_mode(mode_idx: int) -> void:
 	match mode_idx:
 		1:
+			audio_mode = AudioMode.LOW_BGM
+			muted = false
+		2:
 			audio_mode = AudioMode.SFX_ONLY
 			muted = false
 			_bgm_player.stop()
-		2:
+		3:
 			audio_mode = AudioMode.MUTE_ALL
 			muted = true
 			_bgm_player.stop()
@@ -54,6 +64,14 @@ func cycle_audio_mode() -> String:
 	var label := "全开"
 	match audio_mode:
 		AudioMode.ALL:
+			audio_mode = AudioMode.LOW_BGM
+			muted = false
+			if _current_bgm != "":
+				_bgm_player.volume_db = _get_bgm_volume_db(_current_bgm)
+				if not _bgm_player.playing:
+					play_bgm(_current_bgm)
+			label = "轻乐"
+		AudioMode.LOW_BGM:
 			audio_mode = AudioMode.SFX_ONLY
 			muted = false
 			_bgm_player.stop()
@@ -79,10 +97,18 @@ func get_audio_mode_label() -> String:
 	match audio_mode:
 		AudioMode.ALL:
 			return "全开"
+		AudioMode.LOW_BGM:
+			return "轻乐"
 		AudioMode.SFX_ONLY:
 			return "仅效"
 		_:
 			return "静音"
+
+func ensure_bgm_playing() -> void:
+	if (audio_mode == AudioMode.ALL or audio_mode == AudioMode.LOW_BGM) and _current_bgm != "" and not _bgm_player.playing:
+		var target := _current_bgm
+		_current_bgm = ""
+		play_bgm(target)
 
 func play_bgm(track_name: String) -> void:
 	if track_name == "":
@@ -90,14 +116,15 @@ func play_bgm(track_name: String) -> void:
 		_bgm_player.stop()
 		return
 	if _current_bgm == track_name and _bgm_player.playing:
+		_bgm_player.volume_db = _get_bgm_volume_db(track_name)
 		return
 	_current_bgm = track_name
-	if audio_mode != AudioMode.ALL:
+	if audio_mode != AudioMode.ALL and audio_mode != AudioMode.LOW_BGM:
 		_bgm_player.stop()
 		return
 	if _bgm_streams.has(track_name):
 		_bgm_player.stream = _bgm_streams[track_name]
-		_bgm_player.volume_db = -12.5 if track_name == "boss" else -14.5
+		_bgm_player.volume_db = _get_bgm_volume_db(track_name)
 		_bgm_player.play()
 
 func play(sfx_name: String, pitch_jitter: float = 0.08, volume_offset_db: float = 0.0) -> void:

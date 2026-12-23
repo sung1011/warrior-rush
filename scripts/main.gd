@@ -5,6 +5,11 @@ extends Node
 @onready var arena: CombatArena = $CombatArena
 @onready var hud: CombatHud = $CombatHud
 
+var _key_leap_held: bool = false
+var _key_leap_aiming: bool = false
+var _key_leap_elapsed: float = 0.0
+var _key_leap_start_mouse: Vector2 = Vector2.ZERO
+
 func _ready() -> void:
 	hud.setup(arena)
 	arena.anima_choice_requested.connect(hud.show_anima_choices)
@@ -16,31 +21,110 @@ func _ready() -> void:
 	hud.restart_requested.connect(_on_restart_requested)
 
 func _on_restart_requested(next_key: int) -> void:
+	_cancel_key_leap(false)
 	hud.hide_modals()
 	arena.start_new_run(next_key, false)
+
+func _cancel_key_leap(show_feedback: bool = true) -> void:
+	var was_aiming := _key_leap_aiming
+	_key_leap_held = false
+	_key_leap_aiming = false
+	_key_leap_elapsed = 0.0
+	if was_aiming and arena != null:
+		arena.cancel_leap_aim()
+		if show_feedback:
+			SfxManager.play("ui_click", 0.04, -3.0)
+
+func _process(delta: float) -> void:
+	if not _key_leap_held:
+		return
+	if arena == null or arena.phase != CombatArena.RunPhase.FIGHTING or arena.paused_by_menu:
+		_cancel_key_leap(false)
+		return
+	_key_leap_elapsed += delta
+	var mpos := get_viewport().get_mouse_position()
+	if not _key_leap_aiming and (_key_leap_elapsed >= 0.14 or mpos.distance_to(_key_leap_start_mouse) >= 12.0):
+		if arena.can_use_leap():
+			_key_leap_aiming = true
+			arena.begin_leap_aim()
+	if _key_leap_aiming:
+		arena.set_leap_aim_screen_pos(mpos)
+
+func _input(event: InputEvent) -> void:
+	# Web 端首次点击/触屏/按键时自动唤醒挂起的 AudioContext，防止开局 BGM 延迟
+	if (event is InputEventMouseButton and event.pressed) or (event is InputEventScreenTouch and event.pressed) or (event is InputEventKey and event.pressed and not event.echo):
+		SfxManager.ensure_bgm_playing()
+
+	if _key_leap_held:
+		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
+			_cancel_key_leap(true)
+			return
+		if event is InputEventKey and not event.pressed and (event.keycode == KEY_3 or event.keycode == KEY_E):
+			var use_aim := _key_leap_aiming
+			_key_leap_held = false
+			_key_leap_aiming = false
+			_key_leap_elapsed = 0.0
+			if arena != null:
+				arena.commit_leap(use_aim)
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not (event is InputEventKey) or not event.pressed or event.echo:
 		return
 	var k := event as InputEventKey
+
+	if k.keycode == KEY_ESCAPE:
+		if _key_leap_held:
+			_cancel_key_leap(true)
+			return
+		if arena.phase == CombatArena.RunPhase.ARMORY:
+			hud._close_armory()
+			return
+		if hud.is_menu_drawer_open():
+			hud.set_menu_drawer(false)
+			return
+		if arena.phase == CombatArena.RunPhase.FIGHTING or arena.phase == CombatArena.RunPhase.TRANSITIONING:
+			hud.set_menu_drawer(true)
+			return
+		return
+
 	if arena.phase == CombatArena.RunPhase.TITLE:
 		if k.keycode == KEY_SPACE or k.keycode == KEY_ENTER:
 			arena.begin_run_from_title()
 		elif k.keycode == KEY_TAB:
 			hud.open_armory(false, "loadout")
 		return
+
+	# 悬浮心能条快捷选卡：Z / X / C 直接点选 1 / 2 / 3 号心能
+	match k.keycode:
+		KEY_Z:
+			if hud.try_pick_anima_by_index(0):
+				return
+		KEY_X:
+			if hud.try_pick_anima_by_index(1):
+				return
+		KEY_C:
+			if hud.try_pick_anima_by_index(2):
+				return
+
 	match k.keycode:
 		KEY_1, KEY_Q:
 			arena.try_charge()
 		KEY_2, KEY_W:
 			arena.try_bladestorm()
 		KEY_3, KEY_E:
-			arena.commit_leap(false)
+			if arena.can_use_leap():
+				_key_leap_held = true
+				_key_leap_aiming = false
+				_key_leap_elapsed = 0.0
+				_key_leap_start_mouse = get_viewport().get_mouse_position()
+			else:
+				arena.commit_leap(false, true)
 		KEY_4, KEY_R:
 			arena.try_reflect()
 		KEY_SPACE:
 			arena.try_execute()
 		KEY_TAB:
+			_cancel_key_leap(false)
 			if arena.phase == CombatArena.RunPhase.ARMORY:
 				hud._close_armory()
 			elif arena.phase == CombatArena.RunPhase.VICTORY or arena.phase == CombatArena.RunPhase.DEFEAT:
