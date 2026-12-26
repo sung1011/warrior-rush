@@ -18,6 +18,7 @@ var life: float = 3.2
 var piercing: bool = false
 var is_reflected: bool = false
 var is_axe: bool = false
+var force_crit: bool = false
 var staggers_on_reflect: bool = false
 var parry_cue_played: bool = false
 var spin_angle: float = 0.0

@@ -107,6 +107,10 @@ const SPECS := [
 # ======================== v0.3 6 件同阶传奇橙装（统一传奇橙金品质色 + 流派定位标签） ========================
 
 const LEGENDARY_QUALITY_COLOR := Color(1.0, 0.58, 0.14)
+const BASE_LEGENDARY_ILVL := 200
+const MAX_LEGENDARY_STARS := 5
+const STAR_SHARD_COSTS := [0, 1, 2, 3, 4]
+const STAR_VALOR_COSTS := [0, 40, 70, 110, 160]
 
 const LEGENDARIES := [
 	{
@@ -118,6 +122,8 @@ const LEGENDARIES := [
 		"color": LEGENDARY_QUALITY_COLOR,
 		"starter": true,
 		"desc": "普攻与大风车有 28% 概率触发【连锁闪电】，弹射 3 名敌人造成 75% 电击伤害并减速。",
+		"star3_desc": "3★ 闪电弹射增至 5 目标且必定暴击",
+		"star5_desc": "5★ 伤害提至 110% 并附加 3s 破甲感电",
 	},
 	{
 		"id": "shadowmourne",
@@ -128,6 +134,8 @@ const LEGENDARIES := [
 		"color": LEGENDARY_QUALITY_COLOR,
 		"starter": false,
 		"desc": "每次暴击或击杀叠 1 层灵魂碎片，满 10 层自动引爆【暗影风暴】(280% 范围伤害 + 回 12% 血)。",
+		"star3_desc": "3★ 仅需 8 层灵魂即可引爆暗影风暴",
+		"star5_desc": "5★ 风暴伤提至 360% · 回血 18% · 眩晕 1.2s",
 	},
 	{
 		"id": "earthshaker",
@@ -138,6 +146,8 @@ const LEGENDARIES := [
 		"color": LEGENDARY_QUALITY_COLOR,
 		"starter": false,
 		"desc": "【大跳】落地与【致死重劈】额外劈出前方熔岩裂隙，持续灼烧并眩晕路径敌人 0.8 秒。",
+		"star3_desc": "3★ 熔岩裂隙直接破除铁盾正面格挡并破甲",
+		"star5_desc": "5★ 裂隙眩晕延至 1.4s · 大跳可二次引爆",
 	},
 	{
 		"id": "bulwark_azzinoth",
@@ -148,6 +158,8 @@ const LEGENDARIES := [
 		"color": LEGENDARY_QUALITY_COLOR,
 		"starter": true,
 		"desc": "【盾反】成功立刻回复 14% 最大生命，并将附近敌人拉近嘲讽且附加破甲。",
+		"star3_desc": "3★ 盾反成功立刻缩减【盾反】CD 2.0 秒",
+		"star5_desc": "5★ 回血提至 20% 并获 15% 最大生命护盾",
 	},
 	{
 		"id": "deathbringers_will",
@@ -158,6 +170,8 @@ const LEGENDARIES := [
 		"color": LEGENDARY_QUALITY_COLOR,
 		"starter": false,
 		"desc": "怒气获取 +30%；【天神下凡】持续时间 +3 秒，且期间每秒向周围发射一道剑气斩。",
+		"star3_desc": "3★ 天神期间每 0.75s 发射双发剑气斩",
+		"star5_desc": "5★ 剑气斩必暴且天神期间暴击再 +10%",
 	},
 	{
 		"id": "grim_toll",
@@ -168,6 +182,8 @@ const LEGENDARIES := [
 		"color": LEGENDARY_QUALITY_COLOR,
 		"starter": false,
 		"desc": "暴击率 +12%；每次【斩杀】击杀敌人时，所有技能剩余冷却立刻缩短 2.0 秒。",
+		"star3_desc": "3★ 暴击 +16% · 斩杀击杀全 CD 缩减 3.0 秒",
+		"star5_desc": "5★ 斩杀血线 +5% · 暴击伤害倍率 +15%",
 	},
 ]
 
@@ -296,6 +312,170 @@ const TALENTS := [
 	},
 ]
 
+# ======================== v0.5 无限巅峰等级（21/21 天赋满级后解锁） ========================
+
+const PARAGON_STATS := [
+	{
+		"id": "atk",
+		"name": "战神之力",
+		"short": "攻击",
+		"color": Color(0.98, 0.56, 0.20),
+		"desc": "每级基础攻击力 +4%（无上限）",
+	},
+	{
+		"id": "hp",
+		"name": "泰坦体魄",
+		"short": "生命",
+		"color": Color(0.32, 0.86, 0.52),
+		"desc": "每级最大生命值 +5%（无上限）",
+	},
+	{
+		"id": "crit",
+		"name": "致命本能",
+		"short": "暴击",
+		"color": Color(0.98, 0.78, 0.24),
+		"desc": "前 15 级每级暴击 +1%，此后每级暴伤 +2%",
+	},
+	{
+		"id": "cdr",
+		"name": "迅捷战意",
+		"short": "急速",
+		"color": Color(0.36, 0.80, 1.0),
+		"desc": "前 20 级每级技能急速 +1.5%（最高 +30%），此后每级怒气 +4%",
+	},
+]
+
+# ======================== v0.5 4 技能专精铭文槽（操作成就解锁） ========================
+
+const GLYPH_SLOTS := ["charge", "bladestorm", "leap", "reflect"]
+
+const GLYPH_SLOT_META := {
+	"charge": {"label": "冲锋铭文", "skill": "冲锋", "color": Color(0.98, 0.70, 0.24)},
+	"bladestorm": {"label": "风车铭文", "skill": "大风车", "color": Color(1.0, 0.46, 0.22)},
+	"leap": {"label": "大跳铭文", "skill": "大跳", "color": Color(0.94, 0.58, 0.26)},
+	"reflect": {"label": "盾反铭文", "skill": "盾反", "color": Color(0.38, 0.82, 1.0)},
+}
+
+const SKILL_GLYPHS := [
+	{
+		"id": "charge_thunder",
+		"slot": "charge",
+		"name": "雷霆冲撞",
+		"desc": "【冲锋】落点震出 130 范围雷霆一击（100% 伤害 + 3s 减速）。",
+		"stat_key": "interrupts_and_breaks",
+		"target": 6,
+		"cond": "累计冲锋打断或破盾 6 次",
+	},
+	{
+		"id": "charge_momentum",
+		"slot": "charge",
+		"name": "势能回流",
+		"desc": "【冲锋】打断读条或破除铁盾时，大风车与大跳冷却立刻 -2.0s。",
+		"stat_key": "tactical_counters",
+		"target": 15,
+		"cond": "累计战术反制（打断/破盾/拆弹）15 次",
+	},
+	{
+		"id": "bs_bloodspin",
+		"slot": "bladestorm",
+		"name": "嗜血旋风",
+		"desc": "【大风车】移速 +15%，每次旋转命中回复 1.2% 最大生命。",
+		"stat_key": "overloaded_spins",
+		"target": 8,
+		"cond": "累计释放过载大风车（≥80怒）8 次",
+	},
+	{
+		"id": "bs_sunder",
+		"slot": "bladestorm",
+		"name": "碎甲风暴",
+		"desc": "【大风车】无视铁盾正面格挡，暴击附加 3s 破甲易伤。",
+		"stat_key": "total_kills",
+		"target": 120,
+		"cond": "累计击杀敌人 120 名",
+	},
+	{
+		"id": "leap_quake",
+		"slot": "leap",
+		"name": "震岳猛击",
+		"desc": "【大跳】落点范围 +18%，落地眩晕非 Boss 敌人 1.5s。",
+		"stat_key": "leap_hits",
+		"target": 35,
+		"cond": "累计大跳命中敌人 35 次",
+	},
+	{
+		"id": "leap_wind",
+		"slot": "leap",
+		"name": "乘风破阵",
+		"desc": "【大跳】落地强化下次致死重劈并解锁 3s 免费斩杀（12s 冷却）。",
+		"stat_key": "total_executes",
+		"target": 20,
+		"cond": "累计斩杀击杀敌人 20 次",
+	},
+	{
+		"id": "reflect_shock",
+		"slot": "reflect",
+		"name": "震荡反击",
+		"desc": "精准【盾反】释放 155 范围冲击波（180% 伤害 + 3s 破甲）。",
+		"stat_key": "perfect_reflects",
+		"target": 5,
+		"cond": "累计触发精准盾反 5 次",
+	},
+	{
+		"id": "reflect_bastion",
+		"slot": "reflect",
+		"name": "不屈壁垒",
+		"desc": "精准【盾反】冷却立刻 -2.5s，并获 12% 最大生命护盾（3s）。",
+		"stat_key": "highest_key",
+		"target": 4,
+		"cond": "通关大秘境 M+4 层",
+	},
+]
+
+# ======================== v0.5 大秘境评分段位 & 分层多词缀 ========================
+
+const MYTHIC_RANKS := [
+	{"min_score": 0, "title": "新晋勇士", "color": Color(0.72, 0.78, 0.86)},
+	{"min_score": 250, "title": "钥石探索者", "color": Color(0.36, 0.86, 0.56)},
+	{"min_score": 700, "title": "钥石征服者", "color": Color(0.36, 0.78, 1.0)},
+	{"min_score": 1400, "title": "钥石大师", "color": Color(0.84, 0.46, 1.0)},
+	{"min_score": 2400, "title": "★ 钥石英雄", "color": Color(1.0, 0.68, 0.18)},
+]
+
+const AFFIX_ORDER := ["teeming", "sanguine", "volcanic", "bolstering", "tyrannical"]
+
+const AFFIX_DEFS := {
+	"teeming": {
+		"id": "teeming",
+		"name": "繁盛",
+		"desc": "杂兵数量 +50%，大风车与连环斩杀狂欢！",
+		"color": Color(0.98, 0.76, 0.26),
+	},
+	"sanguine": {
+		"id": "sanguine",
+		"name": "血池",
+		"desc": "非 Boss 敌人死亡留下腐蚀血池，考验大跳带位。",
+		"color": Color(0.88, 0.22, 0.30),
+	},
+	"volcanic": {
+		"id": "volcanic",
+		"name": "火山",
+		"desc": "战斗中周期性在战士脚下生成火山红圈，逼迫走位或大跳。",
+		"color": Color(1.0, 0.45, 0.14),
+	},
+	"bolstering": {
+		"id": "bolstering",
+		"name": "激励",
+		"desc": "非 Boss 敌人阵亡会强化周围友军伤害与体型，推荐均匀群攻收割。",
+		"color": Color(0.96, 0.62, 0.20),
+	},
+	"tyrannical": {
+		"id": "tyrannical",
+		"name": "残暴",
+		"desc": "Boss 生命 +30%、伤害 +20%，考验精准打断与盾反。",
+		"color": Color(0.78, 0.38, 0.96),
+	},
+}
+
 # ======================== v0.4 三大守关 Boss 轮换 ========================
 
 const BOSS_VARIANTS := [
@@ -347,6 +527,9 @@ const ANIMA_POWERS := [
 
 var unlocked_legendaries: Array[String] = ["thunderfury", "bulwark_azzinoth"]
 var unseen_legendaries: Array[String] = []
+var legendary_ilvl: Dictionary = {"thunderfury": BASE_LEGENDARY_ILVL, "bulwark_azzinoth": BASE_LEGENDARY_ILVL}
+var legendary_stars: Dictionary = {"thunderfury": 1, "bulwark_azzinoth": 1}
+var legendary_shards: Dictionary = {}
 var selected_spec_id: String = "arms"
 var equipped_weapon_id: String = "thunderfury"
 var equipped_trinket_id: String = "bulwark_azzinoth"
@@ -358,9 +541,20 @@ var audio_mode: int = 0
 var left_handed: bool = false
 var best_times: Dictionary = {}
 var talent_ranks: Dictionary = {}
+var paragon_ranks: Dictionary = {}
+var spec_boss_scores: Dictionary = {}
+var spec_best_keys: Dictionary = {}
+var career_stats: Dictionary = {}
+var unlocked_glyphs: Array[String] = []
+var unseen_glyphs: Array[String] = []
+var equipped_glyphs: Dictionary = {}
+var last_score_delta: int = 0
+var last_unlocked_glyphs: Array[Dictionary] = []
 
 func _ready() -> void:
 	load_progress()
+
+# ======================== 天赋 & 巅峰 ========================
 
 func get_talent_rank(talent_id: String) -> int:
 	return int(talent_ranks.get(talent_id, 0))
@@ -370,6 +564,15 @@ func get_spent_talent_points() -> int:
 	for v in talent_ranks.values():
 		total += int(v)
 	return total
+
+func get_max_talent_points() -> int:
+	var total := 0
+	for t in TALENTS:
+		total += int(t["max_rank"])
+	return total
+
+func are_all_talents_maxed() -> bool:
+	return get_spent_talent_points() >= get_max_talent_points()
 
 func get_talent_next_cost(talent_id: String) -> int:
 	var t := get_talent_by_id(talent_id)
@@ -412,6 +615,336 @@ func refund_all_talents() -> int:
 	save_progress()
 	return refunded
 
+func get_paragon_rank(stat_id: String) -> int:
+	return int(paragon_ranks.get(stat_id, 0))
+
+func get_paragon_total_level() -> int:
+	var total := 0
+	for s in PARAGON_STATS:
+		total += get_paragon_rank(str(s["id"]))
+	return total
+
+func get_paragon_next_cost() -> int:
+	return 40 + get_paragon_total_level() * 12
+
+func can_upgrade_paragon() -> bool:
+	return are_all_talents_maxed() and valor_points >= get_paragon_next_cost()
+
+func try_upgrade_paragon(stat_id: String) -> bool:
+	if not are_all_talents_maxed():
+		return false
+	var valid := false
+	for s in PARAGON_STATS:
+		if str(s["id"]) == stat_id:
+			valid = true
+			break
+	if not valid:
+		return false
+	var cost := get_paragon_next_cost()
+	if valor_points < cost:
+		return false
+	valor_points -= cost
+	paragon_ranks[stat_id] = get_paragon_rank(stat_id) + 1
+	save_progress()
+	return true
+
+func refund_all_paragon() -> int:
+	var total := get_paragon_total_level()
+	if total <= 0:
+		return 0
+	var refunded := 0
+	for i in range(total):
+		refunded += 40 + i * 12
+	paragon_ranks.clear()
+	valor_points += refunded
+	save_progress()
+	return refunded
+
+func get_paragon_atk_mult() -> float:
+	return 1.0 + float(get_paragon_rank("atk")) * 0.04
+
+func get_paragon_hp_mult() -> float:
+	return 1.0 + float(get_paragon_rank("hp")) * 0.05
+
+func get_paragon_crit_bonus() -> float:
+	return float(mini(get_paragon_rank("crit"), 15)) * 0.01
+
+func get_paragon_crit_mult_bonus() -> float:
+	return float(maxi(0, get_paragon_rank("crit") - 15)) * 0.02
+
+func get_paragon_cdr_mult() -> float:
+	return 1.0 + float(mini(get_paragon_rank("cdr"), 20)) * 0.015
+
+func get_paragon_rage_bonus() -> float:
+	return float(maxi(0, get_paragon_rank("cdr") - 20)) * 0.04
+
+# ======================== 传奇升星 / 装等 / 碎片 ========================
+
+func get_legendary_stars(leg_id: String) -> int:
+	if not unlocked_legendaries.has(leg_id):
+		return 0
+	return clampi(int(legendary_stars.get(leg_id, 1)), 1, MAX_LEGENDARY_STARS)
+
+func get_legendary_ilvl(leg_id: String) -> int:
+	if not unlocked_legendaries.has(leg_id):
+		return BASE_LEGENDARY_ILVL
+	return maxi(BASE_LEGENDARY_ILVL, int(legendary_ilvl.get(leg_id, BASE_LEGENDARY_ILVL)))
+
+func get_legendary_shards(leg_id: String) -> int:
+	return maxi(0, int(legendary_shards.get(leg_id, 0)))
+
+func get_legendary_star_req(leg_id: String) -> Dictionary:
+	var stars := get_legendary_stars(leg_id)
+	if stars <= 0 or stars >= MAX_LEGENDARY_STARS:
+		return {"shards": 0, "valor": 0, "maxed": stars >= MAX_LEGENDARY_STARS}
+	return {
+		"shards": int(STAR_SHARD_COSTS[stars]),
+		"valor": int(STAR_VALOR_COSTS[stars]),
+		"maxed": false,
+	}
+
+func can_star_up_legendary(leg_id: String) -> bool:
+	var stars := get_legendary_stars(leg_id)
+	if stars <= 0 or stars >= MAX_LEGENDARY_STARS:
+		return false
+	var req := get_legendary_star_req(leg_id)
+	return get_legendary_shards(leg_id) >= int(req["shards"]) and valor_points >= int(req["valor"])
+
+func can_star_up_any_legendary() -> bool:
+	for leg_id in unlocked_legendaries:
+		if can_star_up_legendary(leg_id):
+			return true
+	return false
+
+func try_star_up_legendary(leg_id: String) -> bool:
+	if not can_star_up_legendary(leg_id):
+		return false
+	var req := get_legendary_star_req(leg_id)
+	var cur_stars := get_legendary_stars(leg_id)
+	legendary_shards[leg_id] = get_legendary_shards(leg_id) - int(req["shards"])
+	valor_points -= int(req["valor"])
+	legendary_stars[leg_id] = cur_stars + 1
+	save_progress()
+	return true
+
+func get_legendary_stat_mult(leg_id: String) -> float:
+	if not unlocked_legendaries.has(leg_id):
+		return 1.0
+	var ilvl := get_legendary_ilvl(leg_id)
+	var stars := get_legendary_stars(leg_id)
+	var ilvl_mult := 1.0 + maxf(0.0, float(ilvl - BASE_LEGENDARY_ILVL)) * 0.0045
+	var star_mult := 1.0 + float(maxi(0, stars - 1)) * 0.07
+	return ilvl_mult * star_mult
+
+static func compute_drop_ilvl(key_lv: int, upgrade: int) -> int:
+	return BASE_LEGENDARY_ILVL + maxi(1, key_lv) * 8 + maxi(0, upgrade - 1) * 2
+
+func roll_boss_legendary_drop(key_lv: int, upgrade: int) -> Dictionary:
+	var drop_ilvl := compute_drop_ilvl(key_lv, upgrade)
+	var locked: Array[Dictionary] = []
+	for item in LEGENDARIES:
+		if not unlocked_legendaries.has(str(item["id"])):
+			locked.append(item)
+	if not locked.is_empty():
+		locked.shuffle()
+		var drop: Dictionary = locked[0]
+		var drop_id: String = str(drop["id"])
+		unlocked_legendaries.append(drop_id)
+		legendary_ilvl[drop_id] = drop_ilvl
+		legendary_stars[drop_id] = 1
+		if not unseen_legendaries.has(drop_id):
+			unseen_legendaries.append(drop_id)
+		save_progress()
+		return {
+			"item": drop,
+			"is_new": true,
+			"ilvl": drop_ilvl,
+			"old_ilvl": 0,
+			"ilvl_up": true,
+			"shards_gained": 0,
+			"total_shards": 0,
+			"stars": 1,
+			"converted_valor": 0,
+		}
+	# 全传奇已解锁：掉落同件或未满星传奇的更高装等 + 升星碎片
+	var equipped_candidates: Array[Dictionary] = []
+	var unmaxed: Array[Dictionary] = []
+	for item in LEGENDARIES:
+		var lid := str(item["id"])
+		if get_legendary_stars(lid) < MAX_LEGENDARY_STARS:
+			unmaxed.append(item)
+			if lid == equipped_weapon_id or lid == equipped_trinket_id:
+				equipped_candidates.append(item)
+	var chosen: Dictionary
+	if not equipped_candidates.is_empty() and randf() < 0.60:
+		chosen = equipped_candidates[randi() % equipped_candidates.size()]
+	elif not unmaxed.is_empty():
+		chosen = unmaxed[randi() % unmaxed.size()]
+	else:
+		chosen = LEGENDARIES[randi() % LEGENDARIES.size()]
+	var cid := str(chosen["id"])
+	var old_ilvl := get_legendary_ilvl(cid)
+	var ilvl_up := drop_ilvl > old_ilvl
+	if ilvl_up:
+		legendary_ilvl[cid] = drop_ilvl
+	var cur_stars := get_legendary_stars(cid)
+	var shards_gained := (2 if upgrade >= 2 else 1) + (1 if key_lv >= 10 else 0)
+	var converted_valor := 0
+	if cur_stars >= MAX_LEGENDARY_STARS:
+		converted_valor = shards_gained * 25
+		valor_points += converted_valor
+		shards_gained = 0
+	else:
+		legendary_shards[cid] = get_legendary_shards(cid) + shards_gained
+	save_progress()
+	return {
+		"item": chosen,
+		"is_new": false,
+		"ilvl": maxi(old_ilvl, drop_ilvl),
+		"old_ilvl": old_ilvl,
+		"ilvl_up": ilvl_up,
+		"shards_gained": shards_gained,
+		"total_shards": get_legendary_shards(cid),
+		"stars": cur_stars,
+		"converted_valor": converted_valor,
+	}
+
+# ======================== 技能铭文 & 操作成就 ========================
+
+static func get_glyph_by_id(glyph_id: String) -> Dictionary:
+	for g in SKILL_GLYPHS:
+		if str(g["id"]) == glyph_id:
+			return g
+	return {}
+
+static func get_glyphs_by_slot(slot_name: String) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for g in SKILL_GLYPHS:
+		if str(g["slot"]) == slot_name:
+			out.append(g)
+	return out
+
+func get_career_stat(stat_key: String) -> int:
+	if stat_key == "highest_key":
+		return highest_key_cleared
+	return int(career_stats.get(stat_key, 0))
+
+func get_glyph_progress(glyph_id: String) -> Dictionary:
+	var g := get_glyph_by_id(glyph_id)
+	if g.is_empty():
+		return {"current": 0, "target": 1, "unlocked": false}
+	var target := int(g["target"])
+	var cur := mini(target, get_career_stat(str(g["stat_key"])))
+	var unlocked := is_glyph_unlocked(glyph_id)
+	if unlocked:
+		cur = target
+	return {"current": cur, "target": target, "unlocked": unlocked}
+
+func is_glyph_unlocked(glyph_id: String) -> bool:
+	return unlocked_glyphs.has(glyph_id)
+
+func has_unseen_glyph() -> bool:
+	return not unseen_glyphs.is_empty()
+
+func mark_glyph_seen(glyph_id: String = "") -> void:
+	if unseen_glyphs.is_empty():
+		return
+	if glyph_id == "":
+		unseen_glyphs.clear()
+	else:
+		unseen_glyphs.erase(glyph_id)
+	save_progress()
+
+func get_equipped_glyph(slot_name: String) -> String:
+	var gid := str(equipped_glyphs.get(slot_name, ""))
+	if gid != "" and unlocked_glyphs.has(gid):
+		return gid
+	return ""
+
+func equip_glyph(slot_name: String, glyph_id: String) -> bool:
+	if glyph_id == "":
+		equipped_glyphs.erase(slot_name)
+		save_progress()
+		return true
+	if not unlocked_glyphs.has(glyph_id):
+		return false
+	var g := get_glyph_by_id(glyph_id)
+	if g.is_empty() or str(g["slot"]) != slot_name:
+		return false
+	equipped_glyphs[slot_name] = glyph_id
+	unseen_glyphs.erase(glyph_id)
+	save_progress()
+	return true
+
+func has_glyph(glyph_id: String) -> bool:
+	var g := get_glyph_by_id(glyph_id)
+	if g.is_empty():
+		return false
+	return get_equipped_glyph(str(g["slot"])) == glyph_id
+
+func _check_glyph_unlocks() -> Array[Dictionary]:
+	var newly_unlocked: Array[Dictionary] = []
+	for g in SKILL_GLYPHS:
+		var gid := str(g["id"])
+		if unlocked_glyphs.has(gid):
+			continue
+		if get_career_stat(str(g["stat_key"])) >= int(g["target"]):
+			unlocked_glyphs.append(gid)
+			if not unseen_glyphs.has(gid):
+				unseen_glyphs.append(gid)
+			var slot := str(g["slot"])
+			if get_equipped_glyph(slot) == "":
+				equipped_glyphs[slot] = gid
+			newly_unlocked.append(g)
+	return newly_unlocked
+
+func add_career_stat(stat_key: String, delta: int = 1) -> Array[Dictionary]:
+	if delta <= 0:
+		return []
+	if stat_key != "highest_key":
+		career_stats[stat_key] = int(career_stats.get(stat_key, 0)) + delta
+	var unlocked := _check_glyph_unlocks()
+	if not unlocked.is_empty():
+		save_progress()
+	return unlocked
+
+# ======================== 大秘境评分 & 钥石 ========================
+
+static func compute_run_score(key_lv: int, upgrade: int) -> int:
+	return maxi(1, key_lv) * 25 + maxi(0, upgrade) * 15
+
+func get_spec_best_key(spec_id: String) -> int:
+	return int(spec_best_keys.get(spec_id, 0))
+
+func get_spec_boss_score(spec_id: String, boss_id: String) -> int:
+	return int(spec_boss_scores.get("%s:%s" % [spec_id, boss_id], 0))
+
+func get_mythic_rating() -> int:
+	var total := 0
+	for v in spec_boss_scores.values():
+		total += int(v)
+	return total
+
+func get_mythic_rank_info() -> Dictionary:
+	var score := get_mythic_rating()
+	var current_idx := 0
+	for i in range(MYTHIC_RANKS.size()):
+		if score >= int(MYTHIC_RANKS[i]["min_score"]):
+			current_idx = i
+	var cur: Dictionary = MYTHIC_RANKS[current_idx]
+	var next_score := -1
+	var next_title := ""
+	if current_idx + 1 < MYTHIC_RANKS.size():
+		next_score = int(MYTHIC_RANKS[current_idx + 1]["min_score"])
+		next_title = str(MYTHIC_RANKS[current_idx + 1]["title"])
+	return {
+		"score": score,
+		"title": str(cur["title"]),
+		"color": cur["color"],
+		"next_score": next_score,
+		"next_title": next_title,
+	}
+
 func set_selected_key_level(lv: int) -> int:
 	max_key_unlocked = maxi(1, maxi(max_key_unlocked, current_key_level))
 	current_key_level = clampi(lv, 1, max_key_unlocked)
@@ -430,8 +963,9 @@ func mark_legendary_seen(lid: String = "") -> void:
 		unseen_legendaries.erase(lid)
 	save_progress()
 
-func record_run_result(victory: bool, key_lv: int, upgrade: int, room_reached: int, elapsed: float) -> int:
+func record_run_result(victory: bool, key_lv: int, upgrade: int, room_reached: int, elapsed: float, boss_id: String = "") -> int:
 	var earned := 0
+	last_score_delta = 0
 	if victory:
 		earned = 25 + key_lv * 18 + upgrade * 12
 		highest_key_cleared = maxi(highest_key_cleared, key_lv)
@@ -440,32 +974,34 @@ func record_run_result(victory: bool, key_lv: int, upgrade: int, room_reached: i
 		var k := str(key_lv)
 		if not best_times.has(k) or elapsed < float(best_times[k]):
 			best_times[k] = elapsed
+		spec_best_keys[selected_spec_id] = maxi(get_spec_best_key(selected_spec_id), key_lv)
+		var bid := boss_id if boss_id != "" else str(get_boss_variant_for_key(key_lv)["id"])
+		var score_key := "%s:%s" % [selected_spec_id, bid]
+		var old_score := int(spec_boss_scores.get(score_key, 0))
+		var new_score := compute_run_score(key_lv, upgrade)
+		if new_score > old_score:
+			spec_boss_scores[score_key] = new_score
+			last_score_delta = new_score - old_score
 	else:
 		earned = maxi(8, room_reached * 10 + key_lv * 4)
 	valor_points += earned
+	last_unlocked_glyphs = _check_glyph_unlocks()
 	save_progress()
 	return earned
 
 func unlock_random_locked_legendary() -> Dictionary:
-	var locked: Array[Dictionary] = []
-	for item in LEGENDARIES:
-		if not unlocked_legendaries.has(item["id"]):
-			locked.append(item)
-	if locked.is_empty():
-		return {}
-	locked.shuffle()
-	var drop: Dictionary = locked[0]
-	var drop_id: String = str(drop["id"])
-	unlocked_legendaries.append(drop_id)
-	if not unseen_legendaries.has(drop_id):
-		unseen_legendaries.append(drop_id)
-	save_progress()
-	return drop
+	var drop := roll_boss_legendary_drop(current_key_level, 1)
+	if bool(drop.get("is_new", false)):
+		return drop["item"]
+	return {}
 
 func save_progress() -> void:
 	var payload := {
 		"unlocked_legendaries": unlocked_legendaries,
 		"unseen_legendaries": unseen_legendaries,
+		"legendary_ilvl": legendary_ilvl,
+		"legendary_stars": legendary_stars,
+		"legendary_shards": legendary_shards,
 		"selected_spec_id": selected_spec_id,
 		"equipped_weapon_id": equipped_weapon_id,
 		"equipped_trinket_id": equipped_trinket_id,
@@ -477,6 +1013,13 @@ func save_progress() -> void:
 		"left_handed": left_handed,
 		"best_times": best_times,
 		"talent_ranks": talent_ranks,
+		"paragon_ranks": paragon_ranks,
+		"spec_boss_scores": spec_boss_scores,
+		"spec_best_keys": spec_best_keys,
+		"career_stats": career_stats,
+		"unlocked_glyphs": unlocked_glyphs,
+		"unseen_glyphs": unseen_glyphs,
+		"equipped_glyphs": equipped_glyphs,
 	}
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f != null:
@@ -508,6 +1051,17 @@ func load_progress() -> void:
 			var s_id := str(id_val)
 			if unlocked_legendaries.has(s_id) and not unseen_legendaries.has(s_id):
 				unseen_legendaries.append(s_id)
+	if data.has("legendary_ilvl") and data["legendary_ilvl"] is Dictionary:
+		legendary_ilvl = data["legendary_ilvl"]
+	if data.has("legendary_stars") and data["legendary_stars"] is Dictionary:
+		legendary_stars = data["legendary_stars"]
+	if data.has("legendary_shards") and data["legendary_shards"] is Dictionary:
+		legendary_shards = data["legendary_shards"]
+	for lid in unlocked_legendaries:
+		if not legendary_ilvl.has(lid):
+			legendary_ilvl[lid] = BASE_LEGENDARY_ILVL
+		if not legendary_stars.has(lid):
+			legendary_stars[lid] = 1
 	selected_spec_id = str(data.get("selected_spec_id", selected_spec_id))
 	equipped_weapon_id = str(data.get("equipped_weapon_id", equipped_weapon_id))
 	equipped_trinket_id = str(data.get("equipped_trinket_id", equipped_trinket_id))
@@ -522,6 +1076,31 @@ func load_progress() -> void:
 		best_times = data["best_times"]
 	if data.has("talent_ranks") and data["talent_ranks"] is Dictionary:
 		talent_ranks = data["talent_ranks"]
+	if data.has("paragon_ranks") and data["paragon_ranks"] is Dictionary:
+		paragon_ranks = data["paragon_ranks"]
+	if data.has("spec_boss_scores") and data["spec_boss_scores"] is Dictionary:
+		spec_boss_scores = data["spec_boss_scores"]
+	if data.has("spec_best_keys") and data["spec_best_keys"] is Dictionary:
+		spec_best_keys = data["spec_best_keys"]
+	elif highest_key_cleared > 0:
+		spec_best_keys[selected_spec_id] = highest_key_cleared
+	if data.has("career_stats") and data["career_stats"] is Dictionary:
+		career_stats = data["career_stats"]
+	if data.has("unlocked_glyphs") and data["unlocked_glyphs"] is Array:
+		unlocked_glyphs.clear()
+		for g_val in data["unlocked_glyphs"]:
+			var gs := str(g_val)
+			if not unlocked_glyphs.has(gs):
+				unlocked_glyphs.append(gs)
+	if data.has("unseen_glyphs") and data["unseen_glyphs"] is Array:
+		unseen_glyphs.clear()
+		for g_val in data["unseen_glyphs"]:
+			var gs := str(g_val)
+			if unlocked_glyphs.has(gs) and not unseen_glyphs.has(gs):
+				unseen_glyphs.append(gs)
+	if data.has("equipped_glyphs") and data["equipped_glyphs"] is Dictionary:
+		equipped_glyphs = data["equipped_glyphs"]
+	_check_glyph_unlocks()
 
 static func get_boss_variant_for_key(key_level: int) -> Dictionary:
 	# 错位轮换：确保 +3 跳层（M+1->M+4->M+7）与 +1 逐层都能轮流遇到全部 3 位守关 Boss
@@ -554,51 +1133,59 @@ static func get_legendaries_by_slot(slot_name: String) -> Array[Dictionary]:
 			out.append(item)
 	return out
 
-static func get_affix_for_key(key_level: int) -> Dictionary:
+static func get_affixes_for_key(key_level: int) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
 	if key_level <= 1:
+		return out
+	var n := AFFIX_ORDER.size()
+	var idx1 := (key_level - 2) % n
+	var used_indices: Array[int] = [idx1]
+	if key_level >= 7:
+		var idx2 := (idx1 + 2 + int((key_level - 7) / n)) % n
+		if idx2 == idx1:
+			idx2 = (idx1 + 1) % n
+		used_indices.append(idx2)
+	if key_level >= 15:
+		var tyr_idx := AFFIX_ORDER.find("tyrannical")
+		var idx3 := tyr_idx
+		if idx3 < 0 or used_indices.has(idx3):
+			idx3 = (used_indices[1] + 2) % n
+			while used_indices.has(idx3):
+				idx3 = (idx3 + 1) % n
+		used_indices.append(idx3)
+	for idx in used_indices:
+		var aid: String = AFFIX_ORDER[idx]
+		out.append(AFFIX_DEFS[aid])
+	return out
+
+static func get_affix_for_key(key_level: int) -> Dictionary:
+	var list := get_affixes_for_key(key_level)
+	if list.is_empty():
 		return {
 			"id": "none",
+			"ids": [],
 			"name": "常规",
 			"desc": "标准大秘境强度，熟悉战士循环。",
 			"color": Color(0.75, 0.80, 0.88),
+			"tier_count": 0,
+			"list": [],
 		}
-	var cycle := (key_level - 2) % 5
-	match cycle:
-		0:
-			return {
-				"id": "teeming",
-				"name": "繁盛",
-				"desc": "杂兵数量 +50%，大风车与连环斩杀狂欢！",
-				"color": Color(0.98, 0.76, 0.26),
-			}
-		1:
-			return {
-				"id": "sanguine",
-				"name": "血池",
-				"desc": "非 Boss 敌人死亡留下腐蚀血池，考验大跳带位。",
-				"color": Color(0.88, 0.22, 0.30),
-			}
-		2:
-			return {
-				"id": "volcanic",
-				"name": "火山",
-				"desc": "战斗中周期性在战士脚下生成火山红圈，逼迫走位或大跳。",
-				"color": Color(1.0, 0.45, 0.14),
-			}
-		3:
-			return {
-				"id": "bolstering",
-				"name": "激励",
-				"desc": "非 Boss 敌人阵亡会强化周围友军伤害与体型，推荐均匀群攻收割。",
-				"color": Color(0.96, 0.62, 0.20),
-			}
-		_:
-			return {
-				"id": "tyrannical",
-				"name": "残暴",
-				"desc": "Boss 生命 +30%、伤害 +20%，考验精准打断与盾反。",
-				"color": Color(0.78, 0.38, 0.96),
-			}
+	var ids: Array[String] = []
+	var names: Array[String] = []
+	var descs: Array[String] = []
+	for a in list:
+		ids.append(str(a["id"]))
+		names.append(str(a["name"]))
+		descs.append("%s：%s" % [str(a["name"]), str(a["desc"])])
+	return {
+		"id": ids[0],
+		"ids": ids,
+		"name": "+".join(names),
+		"desc": " ".join(descs) if list.size() > 1 else str(list[0]["desc"]),
+		"color": list[0]["color"],
+		"tier_count": list.size(),
+		"list": list,
+	}
 
 static func pick_random_anima(owned_ids: Array[String], count: int = 3) -> Array[Dictionary]:
 	var pool: Array[Dictionary] = []

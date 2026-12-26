@@ -98,6 +98,7 @@ var reflect_perfect_icd: float = 0.0
 var free_execute_timer: float = 0.0
 var recent_perfect_reflect_flash: float = 0.0
 var post_leap_grace: float = 0.0
+var leap_wind_icd: float = 0.0
 
 # 连环斩杀状态
 var execute_chain_window: float = 0.0
@@ -155,6 +156,7 @@ func reset_for_run(start_pos: Vector2, keep_anima: bool = false) -> void:
 	free_execute_timer = 0.0
 	recent_perfect_reflect_flash = 0.0
 	post_leap_grace = 0.0
+	leap_wind_icd = 0.0
 	execute_chain_window = 0.0
 	execute_chain_stacks = 0
 	execute_anim_timer = 0.0
@@ -208,8 +210,8 @@ func apply_loadout(p_spec_id: String, p_weapon_id: String, p_trinket_id: String,
 	spec_id = p_spec_id
 	weapon_id = p_weapon_id
 	trinket_id = p_trinket_id
-	var hp_mult := 1.0 + float(GameData.get_talent_rank("toughness")) * 0.15
-	var atk_mult := (1.0 + float(GameData.get_talent_rank("mortal_mastery")) * 0.10) * (1.0 + float(battle_blessing_stacks) * 0.12)
+	var hp_mult := (1.0 + float(GameData.get_talent_rank("toughness")) * 0.15) * GameData.get_legendary_stat_mult(trinket_id) * GameData.get_paragon_hp_mult()
+	var atk_mult := (1.0 + float(GameData.get_talent_rank("mortal_mastery")) * 0.10) * (1.0 + float(battle_blessing_stacks) * 0.12) * GameData.get_legendary_stat_mult(weapon_id) * GameData.get_paragon_atk_mult()
 	match spec_id:
 		"arms":
 			max_hp = GameData.BASE_MAX_HP * hp_mult
@@ -272,7 +274,11 @@ func get_victory_rush_icd() -> float:
 	return maxf(1.2, GameData.VICTORY_RUSH_ICD - float(GameData.get_talent_rank("enraged_regen")) * 0.75)
 
 func get_crit_mult() -> float:
-	return 2.15 if GameData.get_talent_rank("bloodbath") > 0 else GameData.BASE_CRIT_MULT
+	var mult := 2.15 if GameData.get_talent_rank("bloodbath") > 0 else GameData.BASE_CRIT_MULT
+	if trinket_id == "grim_toll" and GameData.get_legendary_stars("grim_toll") >= 5:
+		mult += 0.15
+	mult += GameData.get_paragon_crit_mult_bonus()
+	return mult
 
 func has_anima(anima_id: String) -> bool:
 	return anima_ids.has(anima_id)
@@ -320,6 +326,8 @@ func get_move_speed() -> float:
 		spd *= 1.08
 	if state == State.BLADESTORM:
 		spd *= 0.92 * (1.0 + float(GameData.get_talent_rank("whirlwind_fury")) * 0.15)
+		if GameData.has_glyph("bs_bloodspin"):
+			spd *= 1.15
 	if leap_haste_timer > 0.0:
 		spd *= 1.35
 	if is_avatar_active():
@@ -344,13 +352,19 @@ func get_crit_chance() -> float:
 		var missing_steps := floorf((1.0 - clampf(hp / max_hp, 0.0, 1.0)) * 10.0)
 		crit += missing_steps * 0.03
 	if trinket_id == "grim_toll":
-		crit += 0.12
+		crit += 0.16 if GameData.get_legendary_stars("grim_toll") >= 3 else 0.12
 	if is_avatar_active():
 		crit += 0.25
+		if trinket_id == "deathbringers_will" and GameData.get_legendary_stars("deathbringers_will") >= 5:
+			crit += 0.10
+	crit += GameData.get_paragon_crit_bonus()
 	return clampf(crit, 0.0, 0.95)
 
 func get_execute_threshold() -> float:
-	return 0.35 if has_anima("reaper_threshold") else GameData.EXECUTE_BASE_THRESHOLD
+	var base := 0.35 if has_anima("reaper_threshold") else GameData.EXECUTE_BASE_THRESHOLD
+	if trinket_id == "grim_toll" and GameData.get_legendary_stars("grim_toll") >= 5:
+		base += 0.05
+	return base
 
 func trigger_avatar() -> void:
 	rage = 0.0
@@ -363,7 +377,7 @@ func trigger_avatar() -> void:
 func add_rage(amount: float, allow_avatar: bool = true) -> bool:
 	if is_avatar_active():
 		return false
-	var mult := 1.0 + float(GameData.get_talent_rank("avatar_extend")) * 0.15
+	var mult := 1.0 + float(GameData.get_talent_rank("avatar_extend")) * 0.15 + GameData.get_paragon_rage_bonus()
 	if spec_id == "fury":
 		mult += 0.20
 	if trinket_id == "deathbringers_will":
@@ -387,7 +401,7 @@ func reduce_all_cooldowns(sec: float) -> void:
 	reflect_cd = maxf(0.0, reflect_cd - sec)
 
 func tick_timers(dt: float, in_combat: bool) -> void:
-	var cdr_mult := GameData.AVATAR_CDR_MULT if is_avatar_active() else 1.0
+	var cdr_mult := (GameData.AVATAR_CDR_MULT if is_avatar_active() else 1.0) * GameData.get_paragon_cdr_mult()
 	var max_chg := get_max_charge_charges()
 	if charge_charges < max_chg:
 		charge_cd = maxf(0.0, charge_cd - dt * cdr_mult)
@@ -418,6 +432,7 @@ func tick_timers(dt: float, in_combat: bool) -> void:
 	recent_perfect_reflect_flash = maxf(0.0, recent_perfect_reflect_flash - dt)
 	reflect_perfect_icd = maxf(0.0, reflect_perfect_icd - dt)
 	post_leap_grace = maxf(0.0, post_leap_grace - dt)
+	leap_wind_icd = maxf(0.0, leap_wind_icd - dt)
 
 	if avatar_timer > 0.0:
 		avatar_timer = maxf(0.0, avatar_timer - dt)

@@ -13,19 +13,17 @@ static func draw_floor_layer(arena: CombatArena, c: CanvasItem) -> void:
 	var stone_tex := ArtAssets.tex_stone_floor
 	var carpet_tex := ArtAssets.tex_boss_carpet
 	var z := arena.get_effective_zoom()
-	var affix_id := str(arena.current_affix.get("id", "none"))
 
-	# 词缀环境色温微调，让不同层数/词缀氛围各异
+	# 词缀环境色温微调，兼容 M+7 双词缀 / M+15 三词缀
 	var floor_tint := Color(0.94, 0.95, 1.04)
-	match affix_id:
-		"volcanic":
-			floor_tint = Color(1.06, 0.90, 0.84)
-		"sanguine":
-			floor_tint = Color(1.04, 0.86, 0.90)
-		"bolstering":
-			floor_tint = Color(1.02, 0.96, 0.86)
-		"tyrannical":
-			floor_tint = Color(0.92, 0.86, 1.06)
+	if arena.has_affix("tyrannical"):
+		floor_tint = Color(0.92, 0.86, 1.06)
+	elif arena.has_affix("volcanic"):
+		floor_tint = Color(1.06, 0.90, 0.84)
+	elif arena.has_affix("sanguine"):
+		floor_tint = Color(1.04, 0.86, 0.90)
+	elif arena.has_affix("bolstering"):
+		floor_tint = Color(1.02, 0.96, 0.86)
 
 	for r_idx in range(1, 5):
 		var cy := -float(r_idx - 1) * GameData.ROOM_LENGTH
@@ -727,8 +725,9 @@ static func draw_vfx_additive_layer(arena: CombatArena, c: CanvasItem) -> void:
 		var wr := w.get_current_radius() * z
 
 		if w.weapon_id == "shadowmourne" and w.shadowmourne_stacks > 0:
+			var sm_cap := 8.0 if GameData.get_legendary_stars("shadowmourne") >= 3 else 10.0
 			for i in range(w.shadowmourne_stacks):
-				var ang := arena._torch_phase * 0.88 + float(i) * (TAU / 10.0)
+				var ang := arena._torch_phase * 0.88 + float(i) * (TAU / sm_cap)
 				var orb := wsp + Vector2(cos(ang), sin(ang)) * (wr * 1.78)
 				if glow_tex != null:
 					_draw_tex_centered(c, glow_tex, orb, 28.0 * z, 0.0, Color(0.78, 0.28, 1.0, 0.58))

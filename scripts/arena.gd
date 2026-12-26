@@ -110,6 +110,7 @@ var stat_kills: int = 0
 var stat_interrupts: int = 0
 var stat_perfect_reflects: int = 0
 var stat_executes: int = 0
+var run_unlocked_glyphs: Array[Dictionary] = []
 
 var _torch_phase: float = 0.0
 var _default_font: Font = null
@@ -239,6 +240,18 @@ func _queue_redraw_all() -> void:
 		_vfx_add_layer.queue_redraw()
 		_text_layer.queue_redraw()
 
+func has_affix(affix_id: String) -> bool:
+	var ids: Array = current_affix.get("ids", [])
+	return ids.has(affix_id) or str(current_affix.get("id", "")) == affix_id
+
+func _record_career_feat(stat_key: String, delta: int = 1) -> void:
+	var unlocked := GameData.add_career_stat(stat_key, delta)
+	for g in unlocked:
+		run_unlocked_glyphs.append(g)
+		SfxManager.play("legendary_drop", 0.04, 2.0)
+		var slot_meta: Dictionary = GameData.GLYPH_SLOT_META.get(str(g["slot"]), {})
+		banner_requested.emit("★ 解锁铭文 · %s ★" % str(g["name"]), "%s · %s" % [str(slot_meta.get("label", "技能铭文")), str(g["desc"])], slot_meta.get("color", Color(1.0, 0.78, 0.24)))
+
 func start_new_run(p_key_level: int, start_in_title: bool = false) -> void:
 	key_level = maxi(1, p_key_level)
 	current_affix = GameData.get_affix_for_key(key_level)
@@ -271,6 +284,7 @@ func start_new_run(p_key_level: int, start_in_title: bool = false) -> void:
 	stat_interrupts = 0
 	stat_perfect_reflects = 0
 	stat_executes = 0
+	run_unlocked_glyphs.clear()
 	buffered_action = ""
 	buffer_timer = 0.0
 	is_aiming_leap = false
@@ -368,8 +382,8 @@ func _spawn_room_contents(room_idx: int) -> void:
 
 func _spawn_room_wave(room_idx: int, wave_idx: int) -> void:
 	var cy := -float(room_idx - 1) * GameData.ROOM_LENGTH
-	var teeming: bool = str(current_affix.get("id", "")) == "teeming"
-	var tyrannical: bool = str(current_affix.get("id", "")) == "tyrannical"
+	var teeming: bool = has_affix("teeming")
+	var tyrannical: bool = has_affix("tyrannical")
 	var spawned_positions: Array[Vector2] = []
 
 	match room_idx:
@@ -773,7 +787,7 @@ func get_style_rank() -> Dictionary:
 	return {"grade": "D", "title": "初阵新兵", "color": Color(0.75, 0.76, 0.84)}
 
 func _tick_volcanic_affix(dt: float, alive_enemies: Array[EnemyEntity]) -> void:
-	if str(current_affix.get("id", "")) != "volcanic" or alive_enemies.is_empty():
+	if not has_affix("volcanic") or alive_enemies.is_empty():
 		return
 	volcanic_timer -= dt
 	if volcanic_timer <= 0.0:
@@ -887,12 +901,14 @@ func _update_warrior(dt: float, alive_enemies: Array[EnemyEntity]) -> void:
 		_trigger_defeat()
 		return
 
-	# v0.3 传奇饰品【死神的意志】：天神下凡期间每秒发射剑气斩
+	# v0.3/v0.5 传奇饰品【死神的意志】：天神下凡期间发射剑气斩（3★每0.75s双发，5★必暴）
 	if warrior.is_avatar_active() and warrior.trinket_id == "deathbringers_will":
+		var dw_stars := GameData.get_legendary_stars("deathbringers_will")
+		var wave_interval := 0.75 if dw_stars >= 3 else 1.0
 		warrior.avatar_wave_acc += dt
-		if warrior.avatar_wave_acc >= 1.0:
-			warrior.avatar_wave_acc -= 1.0
-			_fire_avatar_sword_wave(alive_enemies)
+		if warrior.avatar_wave_acc >= wave_interval:
+			warrior.avatar_wave_acc -= wave_interval
+			_fire_avatar_sword_wave(alive_enemies, dw_stars)
 
 	match warrior.state:
 		WarriorEntity.State.CHARGING:
@@ -911,15 +927,19 @@ func _update_warrior(dt: float, alive_enemies: Array[EnemyEntity]) -> void:
 	warrior.pos.x = clampf(warrior.pos.x, -GameData.ARENA_HALF_WIDTH + 20.0, GameData.ARENA_HALF_WIDTH - 20.0)
 	warrior.pos.y = clampf(warrior.pos.y, room_center_y - 260.0, room_center_y + 260.0)
 
-func _fire_avatar_sword_wave(alive_enemies: Array[EnemyEntity]) -> void:
+func _fire_avatar_sword_wave(alive_enemies: Array[EnemyEntity], dw_stars: int = 1) -> void:
 	var target := _find_nearest_enemy(warrior.pos, alive_enemies)
-	var dir := (target.pos - warrior.pos).normalized() if target != null else Vector2(cos(warrior.facing_angle), sin(warrior.facing_angle))
-	if dir.length_squared() < 0.01:
-		dir = Vector2.UP
-	var wave := ProjectileEntity.new(ProjectileEntity.OwnerTeam.PLAYER, warrior.pos, dir * 500.0, warrior.atk * 1.45, 16.0, Color(1.0, 0.84, 0.28))
-	wave.piercing = true
-	wave.life = 1.0
-	projectiles.append(wave)
+	var base_dir := (target.pos - warrior.pos).normalized() if target != null else Vector2(cos(warrior.facing_angle), sin(warrior.facing_angle))
+	if base_dir.length_squared() < 0.01:
+		base_dir = Vector2.UP
+	var angles: Array[float] = [-0.20, 0.20] if dw_stars >= 3 else [0.0]
+	for off in angles:
+		var dir := base_dir.rotated(off)
+		var wave := ProjectileEntity.new(ProjectileEntity.OwnerTeam.PLAYER, warrior.pos, dir * 500.0, warrior.atk * 1.45, 16.0, Color(1.0, 0.84, 0.28))
+		wave.piercing = true
+		wave.force_crit = (dw_stars >= 5)
+		wave.life = 1.0
+		projectiles.append(wave)
 	SfxManager.play("cleave", 0.08, -2.0)
 
 func _is_point_in_danger(pt: Vector2, pad: float = 12.0) -> bool:
@@ -1045,19 +1065,25 @@ func _trigger_chain_lightning(first_target: EnemyEntity) -> void:
 	if not first_target.is_alive():
 		return
 	SfxManager.play("lightning", 0.12, -1.0)
+	var tf_stars := GameData.get_legendary_stars("thunderfury")
+	var max_jumps := 5 if tf_stars >= 3 else 3
+	var force_c := tf_stars >= 3
+	var dmg_mult := 1.10 if tf_stars >= 5 else 0.75
 	var visited: Array[int] = []
 	var prev_pos := warrior.pos
 	var curr: EnemyEntity = first_target
-	for _jump in range(3):
+	for _jump in range(max_jumps):
 		if curr == null or not curr.is_alive():
 			break
 		visited.append(curr.id)
 		vfx_items.append(VfxItem.make_lightning(prev_pos, curr.pos))
 		curr.slow_timer = maxf(curr.slow_timer, 2.5)
-		_deal_warrior_damage(curr, warrior.atk * 0.75, false, false, false, true)
+		if tf_stars >= 5:
+			curr.sunder_timer = maxf(curr.sunder_timer, 3.0)
+		_deal_warrior_damage(curr, warrior.atk * dmg_mult, force_c, false, false, true)
 		prev_pos = curr.pos
 		var next_target: EnemyEntity = null
-		var best_d := 190.0
+		var best_d := 195.0
 		for cand in _get_alive_enemies():
 			if visited.has(cand.id):
 				continue
@@ -1070,24 +1096,33 @@ func _trigger_chain_lightning(first_target: EnemyEntity) -> void:
 func _add_shadowmourne_stack() -> void:
 	if warrior.weapon_id != "shadowmourne":
 		return
+	var sm_stars := GameData.get_legendary_stars("shadowmourne")
+	var need_stacks := 8 if sm_stars >= 3 else 10
 	warrior.shadowmourne_stacks += 1
-	if warrior.shadowmourne_stacks >= 10:
+	if warrior.shadowmourne_stacks >= need_stacks:
 		warrior.shadowmourne_stacks = 0
+		var dmg_mult := 3.6 if sm_stars >= 5 else 2.8
+		var heal_pct := 0.18 if sm_stars >= 5 else 0.12
 		SfxManager.play("shadow_burst", 0.04, 3.0)
 		_trigger_hitstop(0.05)
 		_add_shake(15.0)
 		_flash_screen(Color(0.68, 0.22, 1.0), 0.26)
 		vfx_items.append(VfxItem.make_shockwave(warrior.pos, 26.0, 200.0, Color(0.78, 0.34, 1.0), 0.45, 11.0))
 		_spawn_sparks(warrior.pos, 18, Color(0.78, 0.34, 1.0))
-		var healed := warrior.heal(warrior.max_hp * 0.12)
+		var healed := warrior.heal(warrior.max_hp * heal_pct)
 		_spawn_floating_text(warrior.pos + Vector2(0, -68), "★ 影之哀伤 · 暗影风暴! +%d" % int(round(healed)), Color(0.84, 0.46, 1.0), 23, 1.25, 1.55)
 		for e in _get_alive_enemies():
 			if warrior.pos.distance_to(e.pos) <= 200.0 + e.radius:
-				_deal_warrior_damage(e, warrior.atk * 2.8, true, true, false, true)
+				if sm_stars >= 5 and e.archetype != EnemyEntity.Archetype.BOSS:
+					e.stun_timer = maxf(e.stun_timer, 1.2)
+				_deal_warrior_damage(e, warrior.atk * dmg_mult, true, true, false, true)
 
 func _spawn_earthshaker_fissure(origin: Vector2, angle: float) -> void:
+	var es_stars := GameData.get_legendary_stars("earthshaker")
+	var reach := 210.0 if es_stars >= 5 else 175.0
+	var stun_dur := 1.4 if es_stars >= 5 else 0.8
 	var dir := Vector2(cos(angle), sin(angle))
-	var end_pt := origin + dir * 175.0
+	var end_pt := origin + dir * reach
 	end_pt.x = clampf(end_pt.x, -GameData.ARENA_HALF_WIDTH + 16.0, GameData.ARENA_HALF_WIDTH - 16.0)
 	end_pt.y = clampf(end_pt.y, room_center_y - 245.0, room_center_y + 245.0)
 	var line := HazardEntity.make_lava_line(origin, end_pt, warrior.atk * 0.55)
@@ -1096,8 +1131,14 @@ func _spawn_earthshaker_fissure(origin: Vector2, angle: float) -> void:
 	hazards.append(line)
 	for e in _get_alive_enemies():
 		var c := Geometry2D.get_closest_point_to_segment(e.pos, origin, end_pt)
-		if e.pos.distance_to(c) <= 34.0 + e.radius and e.archetype != EnemyEntity.Archetype.BOSS:
-			e.stun_timer = maxf(e.stun_timer, 0.8)
+		if e.pos.distance_to(c) <= 34.0 + e.radius:
+			if e.archetype != EnemyEntity.Archetype.BOSS:
+				e.stun_timer = maxf(e.stun_timer, stun_dur)
+			if es_stars >= 3:
+				e.sunder_timer = maxf(e.sunder_timer, 3.5)
+				if e.has_frontal_shield():
+					e.shield_broken_timer = maxf(e.shield_broken_timer, 4.0)
+					_spawn_floating_text(e.pos + Vector2(0, -38), "裂地破盾!", Color(1.0, 0.56, 0.18), 16, 0.85, 1.2)
 
 # ======================== 技能 1：冲锋（Charge） ========================
 
@@ -1201,11 +1242,21 @@ func _on_charge_impact() -> void:
 		if target.has_frontal_shield():
 			broke_shield = true
 			_stagger_enemy(target, 2.2, "冲锋破盾!")
+			_record_career_feat("interrupts_and_breaks", 1)
+			_record_career_feat("tactical_counters", 1)
 		interrupted = target.interrupt_cast(GameData.CHARGE_INTERRUPT_STUN)
 		_deal_warrior_damage(target, warrior.atk * GameData.CHARGE_DMG_MULT, false, true, false, false, false, true)
 		_apply_micro_knockback(target, warrior.charge_start, 28.0)
 		_spawn_sparks(target.pos, 14, Color(1.0, 0.72, 0.22))
 		vfx_items.append(VfxItem.make_hit_star(target.pos, 52.0, Color(1.0, 0.84, 0.34), 0.18))
+
+	# v0.5 铭文【雷霆冲撞】：冲锋落点震出 130px 雷霆一击并减速 3s
+	if GameData.has_glyph("charge_thunder"):
+		vfx_items.append(VfxItem.make_shockwave(warrior.pos, 18.0, 132.0, Color(0.55, 0.88, 1.0), 0.32, 7.5))
+		for e in _get_alive_enemies():
+			if warrior.pos.distance_to(e.pos) <= 130.0 + e.radius:
+				e.slow_timer = maxf(e.slow_timer, 3.0)
+				_deal_warrior_damage(e, warrior.atk * 1.0, false, false)
 
 	# v0.3 防战专属被动：冲锋撞击触发 130px 震荡波并聚拢周围小怪！
 	if warrior.spec_id == "prot":
@@ -1227,6 +1278,8 @@ func _on_charge_impact() -> void:
 
 	if interrupted:
 		stat_interrupts += 1
+		_record_career_feat("interrupts_and_breaks", 1)
+		_record_career_feat("tactical_counters", 1)
 		add_combo_hit(2, 18.0)
 		_gain_rage(GameData.CHARGE_INTERRUPT_BONUS_RAGE)
 		warrior.refund_charge_cd_half()
@@ -1252,6 +1305,12 @@ func _on_charge_impact() -> void:
 		_add_shake(8.5)
 		if not broke_shield:
 			_spawn_floating_text(warrior.pos + Vector2(0, -34), "+12怒 · 破甲", Color(1.0, 0.72, 0.28), 16, 0.8, 1.2)
+
+	# v0.5 铭文【势能回流】：打断或破盾立刻缩短大风车与大跳 CD 2.0s
+	if (interrupted or broke_shield) and GameData.has_glyph("charge_momentum"):
+		warrior.bladestorm_cd = maxf(0.0, warrior.bladestorm_cd - 2.0)
+		warrior.leap_cd = maxf(0.0, warrior.leap_cd - 2.0)
+		_spawn_floating_text(warrior.pos + Vector2(0, -76), "势能回流: 风车/大跳 -2s!", Color(1.0, 0.82, 0.30), 17, 0.9, 1.28)
 
 	warrior.charge_target = null
 
@@ -1281,6 +1340,7 @@ func try_bladestorm(allow_buffer: bool = true) -> bool:
 	warrior.bladestorm_axe_acc = 0.0
 
 	if overloaded:
+		_record_career_feat("overloaded_spins", 1)
 		_spawn_floating_text(warrior.pos + Vector2(0, -52), "过载 · 剑刃风暴!", Color(1.0, 0.82, 0.18), 23, 1.1, 1.5)
 		_add_shake(8.0)
 		if warrior.has_anima("flame_blades"):
@@ -1343,12 +1403,18 @@ func _do_bladestorm_tick() -> void:
 	vfx_items.append(VfxItem.make_smoke(warrior.pos + Vector2(randf_range(-20, 20), randf_range(-20, 20)), Vector2(randf_range(-40, 40), randf_range(-40, 40)), 14.0, 34.0, Color(0.45, 0.38, 0.34, 0.24), 0.36))
 
 	var lightning_procced := false
+	var bs_sunder := GameData.has_glyph("bs_sunder")
+	var bs_bloodspin := GameData.has_glyph("bs_bloodspin")
+	var bs_hits := 0
 	for e in _get_alive_enemies():
 		if warrior.pos.distance_to(e.pos) <= r + e.radius:
+			bs_hits += 1
 			var dmg := warrior.atk * GameData.BLADESTORM_DMG_MULT * (1.15 if warrior.bladestorm_overloaded else 1.0)
-			var res := _deal_warrior_damage(e, dmg, false, false, false, false, true)
+			var res := _deal_warrior_damage(e, dmg, false, false, false, false, true, bs_sunder)
 			if warrior.bladestorm_overloaded:
 				e.apply_bleed(warrior.atk * 0.40, 3.0)
+			if bs_sunder and res["crit"]:
+				e.sunder_timer = maxf(e.sunder_timer, 3.0)
 			if not lightning_procced and warrior.weapon_id == "thunderfury" and randf() < 0.28:
 				lightning_procced = true
 				_trigger_chain_lightning(e)
@@ -1359,6 +1425,8 @@ func _do_bladestorm_tick() -> void:
 				warrior.bladestorm_timer += 0.4
 				warrior.bladestorm_bonus_time += 0.4
 				_spawn_floating_text(warrior.pos + Vector2(0, -40), "+0.4s 狂转", Color(1.0, 0.85, 0.28), 15, 0.65, 1.15)
+	if bs_bloodspin and bs_hits > 0:
+		warrior.heal(warrior.max_hp * minf(0.048, float(bs_hits) * 0.012))
 
 func _spawn_flying_axes(alive_enemies: Array[EnemyEntity]) -> void:
 	if alive_enemies.is_empty():
@@ -1508,6 +1576,8 @@ func _on_leap_land() -> void:
 	if GameData.get_talent_rank("bounding_stride") > 0:
 		warrior.leap_haste_timer = 2.0
 
+	var leap_quake := GameData.has_glyph("leap_quake")
+	var leap_r := GameData.LEAP_RADIUS * (1.18 if leap_quake else 1.0)
 	var jump_dist := warrior.leap_start.distance_to(warrior.leap_dest)
 	var meteor := warrior.has_anima("meteor_drop")
 	var dist_bonus := (clampf(jump_dist / GameData.LEAP_MAX_RANGE, 0.0, 1.0) * 1.2) if meteor else 0.0
@@ -1517,10 +1587,10 @@ func _on_leap_land() -> void:
 	_trigger_hitstop(0.050)
 	_add_shake(14.5)
 	_add_cam_punch(Vector2(0.0, 14.0), 0.042)
-	_add_decal(VfxItem.make_crater(warrior.pos, GameData.LEAP_RADIUS * 1.1))
-	vfx_items.append(VfxItem.make_shockwave(warrior.pos, 22.0, GameData.LEAP_RADIUS * 1.22, Color(1.0, 0.56, 0.20), 0.38, 10.0))
-	vfx_items.append(VfxItem.make_shockwave(warrior.pos, 10.0, GameData.LEAP_RADIUS * 0.78, Color(1.0, 0.90, 0.45), 0.26, 6.0))
-	vfx_items.append(VfxItem.make_light_burst(warrior.pos, GameData.LEAP_RADIUS * 1.25, Color(1.0, 0.66, 0.22), 0.26))
+	_add_decal(VfxItem.make_crater(warrior.pos, leap_r * 1.1))
+	vfx_items.append(VfxItem.make_shockwave(warrior.pos, 22.0, leap_r * 1.22, Color(1.0, 0.56, 0.20), 0.38, 10.0))
+	vfx_items.append(VfxItem.make_shockwave(warrior.pos, 10.0, leap_r * 0.78, Color(1.0, 0.90, 0.45), 0.26, 6.0))
+	vfx_items.append(VfxItem.make_light_burst(warrior.pos, leap_r * 1.25, Color(1.0, 0.66, 0.22), 0.26))
 	vfx_items.append(VfxItem.make_hit_star(warrior.pos, 86.0, Color(1.0, 0.88, 0.45), 0.22))
 	_spawn_sparks(warrior.pos, 20, Color(1.0, 0.65, 0.25))
 	# 飞溅碎石块 + 环状尘浪
@@ -1531,19 +1601,39 @@ func _on_leap_land() -> void:
 	for i in range(8):
 		var ang := float(i) * (TAU / 8.0)
 		vfx_items.append(VfxItem.make_smoke(warrior.pos + Vector2(cos(ang), sin(ang)) * 18.0, Vector2(cos(ang), sin(ang)) * 120.0, 16.0, 42.0, Color(0.60, 0.50, 0.42, 0.36), 0.42))
-	_break_destructibles_in_radius(warrior.pos, GameData.LEAP_RADIUS * 1.1)
+	_break_destructibles_in_radius(warrior.pos, leap_r * 1.1)
 
 	var hits := 0
 	for e in _get_alive_enemies():
 		var d := warrior.pos.distance_to(e.pos)
-		if d <= GameData.LEAP_RADIUS + e.radius:
+		if d <= leap_r + e.radius:
 			hits += 1
+			if leap_quake and e.archetype != EnemyEntity.Archetype.BOSS:
+				e.stun_timer = maxf(e.stun_timer, 1.5)
 			_deal_warrior_damage(e, dmg, meteor, true, false, false, false, true)
 			if e.archetype == EnemyEntity.Archetype.MELEE or e.archetype == EnemyEntity.Archetype.CASTER or e.archetype == EnemyEntity.Archetype.PRIEST or e.archetype == EnemyEntity.Archetype.BOMBER:
 				_apply_micro_knockback(e, warrior.pos, 34.0)
+	if hits > 0:
+		_record_career_feat("leap_hits", hits)
+
+	# 先引爆场上已有的熔岩线（心能【灼热路径】或 5★ 裂地者战锤），再劈出新熔岩裂隙
+	if warrior.has_anima("searing_path") or (warrior.weapon_id == "earthshaker" and GameData.get_legendary_stars("earthshaker") >= 5):
+		for h in hazards:
+			if h.kind == HazardEntity.Kind.LAVA_LINE and not h.triggered:
+				var closest := Geometry2D.get_closest_point_to_segment(warrior.pos, h.pos, h.end_pos)
+				if warrior.pos.distance_to(closest) <= leap_r + 24.0:
+					h.triggered = true
+					h.life = 0.0
+					_detonate_lava_line(h)
 
 	if warrior.weapon_id == "earthshaker":
 		_spawn_earthshaker_fissure(warrior.pos, warrior.facing_angle)
+
+	if GameData.has_glyph("leap_wind") and warrior.leap_wind_icd <= 0.0:
+		warrior.leap_wind_icd = 12.0
+		warrior.forced_mortal_strike = true
+		warrior.free_execute_timer = maxf(warrior.free_execute_timer, 3.0)
+		_spawn_floating_text(warrior.pos + Vector2(0, -74), "乘风破阵: 免费斩杀+重劈!", Color(1.0, 0.42, 0.34), 19, 1.0, 1.35)
 
 	if warrior.has_anima("unstoppable") and hits >= 3:
 		warrior.reset_charge()
@@ -1555,17 +1645,8 @@ func _on_leap_land() -> void:
 		_spawn_floating_text(warrior.pos + Vector2(0, -34), "+泰坦护盾", Color(0.45, 0.85, 1.0), 17, 0.85, 1.2)
 
 	if warrior.has_anima("triple_quake"):
-		hazards.append(HazardEntity.make_delayed_quake(warrior.pos, GameData.LEAP_RADIUS * 1.25, 0.6, warrior.atk * 1.35))
-		hazards.append(HazardEntity.make_delayed_quake(warrior.pos, GameData.LEAP_RADIUS * 1.55, 1.2, warrior.atk * 1.65))
-
-	if warrior.has_anima("searing_path"):
-		for h in hazards:
-			if h.kind == HazardEntity.Kind.LAVA_LINE and not h.triggered:
-				var closest := Geometry2D.get_closest_point_to_segment(warrior.pos, h.pos, h.end_pos)
-				if warrior.pos.distance_to(closest) <= GameData.LEAP_RADIUS + 20.0:
-					h.triggered = true
-					h.life = 0.0
-					_detonate_lava_line(h)
+		hazards.append(HazardEntity.make_delayed_quake(warrior.pos, leap_r * 1.25, 0.6, warrior.atk * 1.35))
+		hazards.append(HazardEntity.make_delayed_quake(warrior.pos, leap_r * 1.55, 1.2, warrior.atk * 1.65))
 
 func _detonate_lava_line(h: HazardEntity) -> void:
 	_add_shake(14.0)
@@ -1609,6 +1690,7 @@ func _trigger_perfect_reflect_bonus(is_high_threat: bool = false) -> void:
 	if not is_high_threat:
 		warrior.reflect_perfect_icd = 0.38
 	stat_perfect_reflects += 1
+	_record_career_feat("perfect_reflects", 1)
 	add_combo_hit(2, 18.0)
 	_gain_rage(GameData.REFLECT_PERFECT_RAGE)
 	warrior.forced_mortal_strike = true
@@ -1631,9 +1713,20 @@ func _trigger_perfect_reflect_bonus(is_high_threat: bool = false) -> void:
 		if healed > 1.0:
 			_spawn_floating_text(warrior.pos + Vector2(22, -26), "+%d" % int(round(healed)), Color(0.35, 0.96, 0.56), 16, 0.8, 1.2)
 	_apply_bulwark_trinket_proc()
+	if GameData.has_glyph("reflect_shock"):
+		vfx_items.append(VfxItem.make_shockwave(warrior.pos, 24.0, 155.0, Color(0.42, 0.94, 1.0), 0.36, 9.0))
+		for e in _get_alive_enemies():
+			if warrior.pos.distance_to(e.pos) <= 155.0 + e.radius:
+				e.sunder_timer = maxf(e.sunder_timer, 3.0)
+				_deal_warrior_damage(e, warrior.atk * 1.8, false, true, false, false, false, true)
+	if GameData.has_glyph("reflect_bastion"):
+		warrior.reflect_cd = maxf(0.0, warrior.reflect_cd - 2.5)
+		warrior.shield_hp = maxf(warrior.shield_hp, warrior.max_hp * 0.12)
+		warrior.shield_timer = maxf(warrior.shield_timer, 3.0)
+		_spawn_floating_text(warrior.pos + Vector2(0, -78), "不屈壁垒: 盾反-2.5s + 护盾", Color(0.42, 0.90, 1.0), 17, 0.9, 1.25)
 	if warrior.has_anima("turn_the_tables"):
-		warrior.free_execute_timer = 3.0
-		_spawn_floating_text(warrior.pos + Vector2(0, -88), "反客为主: 无视血线斩杀!", Color(1.0, 0.28, 0.38), 19, 1.05, 1.32)
+		warrior.free_execute_timer = maxf(warrior.free_execute_timer, 3.0)
+		_spawn_floating_text(warrior.pos + Vector2(0, -96), "反客为主: 无视血线斩杀!", Color(1.0, 0.28, 0.38), 19, 1.05, 1.32)
 
 func _stagger_enemy(e: EnemyEntity, duration: float = 2.5, reason: String = "破防!") -> void:
 	if e == null or not e.is_alive():
@@ -1649,7 +1742,14 @@ func _stagger_enemy(e: EnemyEntity, duration: float = 2.5, reason: String = "破
 func _apply_bulwark_trinket_proc() -> void:
 	if warrior.trinket_id != "bulwark_azzinoth":
 		return
-	var healed := warrior.heal(warrior.max_hp * 0.14)
+	var b_stars := GameData.get_legendary_stars("bulwark_azzinoth")
+	var heal_pct := 0.20 if b_stars >= 5 else 0.14
+	var healed := warrior.heal(warrior.max_hp * heal_pct)
+	if b_stars >= 3:
+		warrior.reflect_cd = maxf(0.0, warrior.reflect_cd - 2.0)
+	if b_stars >= 5:
+		warrior.shield_hp = maxf(warrior.shield_hp, warrior.max_hp * 0.15)
+		warrior.shield_timer = maxf(warrior.shield_timer, 3.0)
 	vfx_items.append(VfxItem.make_shockwave(warrior.pos, 22.0, 165.0, Color(0.35, 0.96, 0.64), 0.38, 7.0))
 	for e in _get_alive_enemies():
 		var d := warrior.pos.distance_to(e.pos)
@@ -1749,12 +1849,16 @@ func try_execute(allow_buffer: bool = true) -> bool:
 	if res["killed"]:
 		target.is_bomb_fusing = false
 		target.is_telegraphing = false
+		_record_career_feat("total_executes", 1)
+		if was_fusing_bomber:
+			_record_career_feat("tactical_counters", 1)
 		warrior.execute_chain_window = GameData.EXECUTE_CHAIN_WINDOW
 		if warrior.has_anima("bloodlust_chain"):
 			warrior.execute_chain_stacks = mini(5, warrior.execute_chain_stacks + 1)
 		if warrior.trinket_id == "grim_toll":
-			warrior.reduce_all_cooldowns(2.0)
-			_spawn_floating_text(warrior.pos + Vector2(0, -78), "死亡之钟: 全CD -2s!", Color(1.0, 0.34, 0.44), 18, 0.9, 1.35)
+			var gt_cdr := 3.0 if GameData.get_legendary_stars("grim_toll") >= 3 else 2.0
+			warrior.reduce_all_cooldowns(gt_cdr)
+			_spawn_floating_text(warrior.pos + Vector2(0, -78), "死亡之钟: 全CD -%ds!" % int(gt_cdr), Color(1.0, 0.34, 0.44), 18, 0.9, 1.35)
 		var kill_lbl := "★ 处决拆弹! +15怒" if was_fusing_bomber else "★ 连环斩杀! +15怒"
 		_spawn_floating_text(warrior.pos + Vector2(0, -56), kill_lbl, Color(1.0, 0.22, 0.30), 23, 0.95, 1.55, true)
 	return true
@@ -1822,6 +1926,7 @@ func _apply_micro_knockback(e: EnemyEntity, from_pos: Vector2, force: float) -> 
 
 func _on_enemy_killed(e: EnemyEntity, suppress_shadowmourne: bool = false) -> void:
 	stat_kills += 1
+	_record_career_feat("total_kills", 1)
 	var e_col := e.get_body_color()
 	_spawn_sparks(e.pos, 18, e_col.lightened(0.25))
 	vfx_items.append(VfxItem.make_shockwave(e.pos, 10.0, e.radius * 2.4, e_col.lightened(0.2), 0.30, 5.0))
@@ -1853,10 +1958,9 @@ func _on_enemy_killed(e: EnemyEntity, suppress_shadowmourne: bool = false) -> vo
 			SfxManager.play("heal", 0.06, -1.0)
 			_spawn_floating_text(warrior.pos + Vector2(0, -26), "乘胜追击 +%d" % int(round(healed)), Color(0.32, 0.95, 0.46), 18, 0.9, 1.3)
 
-	var affix_id := str(current_affix.get("id", ""))
-	if affix_id == "sanguine" and e.archetype != EnemyEntity.Archetype.BOSS:
+	if has_affix("sanguine") and e.archetype != EnemyEntity.Archetype.BOSS:
 		hazards.append(HazardEntity.make_blood_pool(e.pos, 42.0 * (1.0 + float(key_level - 1) * 0.12)))
-	elif affix_id == "bolstering" and e.archetype != EnemyEntity.Archetype.BOSS:
+	if has_affix("bolstering") and e.archetype != EnemyEntity.Archetype.BOSS:
 		for ally in _get_alive_enemies():
 			if ally.id != e.id and ally.archetype != EnemyEntity.Archetype.BOSS and e.pos.distance_to(ally.pos) <= 175.0:
 				ally.apply_bolster()
@@ -2422,7 +2526,7 @@ func _update_projectiles(dt: float) -> void:
 					continue
 				if e.pos.distance_to(p.pos) <= e.radius + p.radius:
 					p.hit_enemy_ids.append(e.id)
-					_deal_warrior_damage(e, p.damage, p.is_reflected, p.is_reflected, false, false, false, true)
+					_deal_warrior_damage(e, p.damage, p.is_reflected or p.force_crit, p.is_reflected or p.force_crit, false, false, false, true)
 					if p.is_reflected and p.staggers_on_reflect and e.is_alive() and (e == p.source_enemy or e.archetype == EnemyEntity.Archetype.BOSS):
 						_stagger_enemy(e, 2.5, "弹反破防!")
 					_spawn_sparks(p.pos, 8, p.color)
@@ -2570,10 +2674,13 @@ func _check_room_completion(dt: float) -> void:
 			upgrade = 3
 		elif run_elapsed <= 210.0:
 			upgrade = 2
-		var valor_earned := GameData.record_run_result(true, key_level, upgrade, 4, run_elapsed)
-		var dropped_legendary := GameData.unlock_random_locked_legendary()
 		var boss_info := GameData.get_boss_variant_for_key(key_level)
-		SfxManager.play("legendary_drop" if not dropped_legendary.is_empty() else "avatar", 0.02, 2.5)
+		var valor_earned := GameData.record_run_result(true, key_level, upgrade, 4, run_elapsed, str(boss_info["id"]))
+		for g in GameData.last_unlocked_glyphs:
+			run_unlocked_glyphs.append(g)
+		var drop_info := GameData.roll_boss_legendary_drop(key_level, upgrade)
+		var dropped_legendary: Dictionary = drop_info.get("item", {}) if bool(drop_info.get("is_new", false)) else {}
+		SfxManager.play("legendary_drop", 0.02, 2.5)
 		run_victory.emit({
 			"key_level": key_level,
 			"next_key": key_level + upgrade,
@@ -2585,6 +2692,11 @@ func _check_room_completion(dt: float) -> void:
 			"executes": stat_executes,
 			"anima_count": warrior.anima_ids.size(),
 			"dropped_legendary": dropped_legendary,
+			"drop_info": drop_info,
+			"score_delta": GameData.last_score_delta,
+			"mythic_rating": GameData.get_mythic_rating(),
+			"rank_info": GameData.get_mythic_rank_info(),
+			"unlocked_glyphs": run_unlocked_glyphs.duplicate(),
 			"valor_earned": valor_earned,
 			"valor_total": GameData.valor_points,
 			"highest_key": GameData.highest_key_cleared,
@@ -2623,6 +2735,8 @@ func _trigger_defeat() -> void:
 	phase = RunPhase.DEFEAT
 	cancel_leap_aim()
 	var valor_earned := GameData.record_run_result(false, key_level, 0, current_room, run_elapsed)
+	for g in GameData.last_unlocked_glyphs:
+		run_unlocked_glyphs.append(g)
 	run_defeat.emit({
 		"key_level": key_level,
 		"room": current_room,
@@ -2631,6 +2745,8 @@ func _trigger_defeat() -> void:
 		"interrupts": stat_interrupts,
 		"perfect_reflects": stat_perfect_reflects,
 		"executes": stat_executes,
+		"unlocked_glyphs": run_unlocked_glyphs.duplicate(),
+		"rank_info": GameData.get_mythic_rank_info(),
 		"valor_earned": valor_earned,
 		"valor_total": GameData.valor_points,
 		"highest_key": GameData.highest_key_cleared,
