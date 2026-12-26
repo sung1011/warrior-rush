@@ -1,11 +1,14 @@
 class_name EnemyEntity
 extends RefCounted
 
-## 4 种核心怪物原型 + 3 大轮换守关 Boss(铁棘领主 / 烈焰织法者 / 血肉缝合怪) + 激励层数
+## 6 种差异化战术小怪原型（爪牙 / 秘术师 / 铁盾塔卫 / 暗影祭司 / 瘟疫自爆尸 / 碎颅重甲卫）+ 3 大轮换守关 Boss
 
 enum Archetype {
 	MELEE,
 	CASTER,
+	SHIELD_BEARER,
+	PRIEST,
+	BOMBER,
 	ELITE,
 	BOSS,
 }
@@ -31,6 +34,7 @@ var attack_timer: float = 0.6
 
 # 异常与增益状态
 var stun_timer: float = 0.0
+var stagger_timer: float = 0.0 # 精准盾反/破盾触发破防易伤 (+40% 受击伤害)
 var root_timer: float = 0.0
 var fear_timer: float = 0.0
 var slow_timer: float = 0.0
@@ -42,6 +46,16 @@ var hit_flash: float = 0.0
 var bolster_stacks: int = 0
 var boss_haste_timer: float = 0.0
 
+# 兵种与 Boss 专属战术状态
+var shield_broken_timer: float = 0.0 # 铁盾塔卫被破盾期间正面不再减伤
+var warded_timer: float = 0.0 # 暗影祭司绿光连线守护 (-35% 受伤)
+var heal_link_target_id: int = -1 # 暗影祭司当前守护目标 ID
+var thorns_timer: float = 0.0 # 铁棘领主二阶段荆棘反甲
+var is_bomb_fusing: bool = false # 瘟疫自爆尸自爆倒计时
+var caster_alt_index: int = 0
+var elite_alt_index: int = 0
+var boss_followup_cleaves: int = 0
+
 # v0.6 打击感运动学（阻尼击退、受击挤压、顿帧微震、平滑朝向）
 var knockback_vel: Vector2 = Vector2.ZERO
 var visual_scale: Vector2 = Vector2.ONE
@@ -51,8 +65,10 @@ var attack_windup: float = 0.0
 var attack_windup_max: float = 0.36
 var attack_windup_pending: bool = false
 var attack_windup_dmg: float = 0.0
+var is_heavy_windup: bool = false # 高危不可打断重劈（蓝白弹反闪星，精准盾反直接破防！）
+var windup_cue_played: bool = false
 
-# 黄色可打断施法条
+# 施法条（金色=可打断 / 青紫=不可打断盾反高光）
 var is_casting: bool = false
 var cast_interruptible: bool = true
 var cast_name: String = ""
@@ -61,13 +77,14 @@ var cast_duration: float = 1.8
 var cast_elapsed: float = 0.0
 var special_cd: float = 2.6
 
-# 地面红圈预警
+# 地面红圈预警（含自爆倒计时）
 var is_telegraphing: bool = false
 var telegraph_pos: Vector2 = Vector2.ZERO
 var telegraph_radius: float = 95.0
 var telegraph_duration: float = 1.35
 var telegraph_elapsed: float = 0.0
 var telegraph_dmg_mult: float = 2.4
+var telegraph_cue_played: bool = false
 
 var boss_pattern_index: int = 0
 var boss_phase2: bool = false
@@ -87,8 +104,8 @@ static func create(p_type: Archetype, p_pos: Vector2, key_level: int, tyrannical
 		Archetype.MELEE:
 			e.display_name = "地牢爪牙"
 			e.radius = 16.0
-			e.max_hp = 260.0 * hp_scale
-			e.atk = 30.0 * dmg_scale
+			e.max_hp = 250.0 * hp_scale
+			e.atk = 28.0 * dmg_scale
 			e.move_speed = 114.0
 			e.attack_range = 48.0
 			e.attack_cd = 1.25
@@ -96,21 +113,48 @@ static func create(p_type: Archetype, p_pos: Vector2, key_level: int, tyrannical
 		Archetype.CASTER:
 			e.display_name = "烈焰秘术师"
 			e.radius = 17.0
-			e.max_hp = 330.0 * hp_scale
+			e.max_hp = 320.0 * hp_scale
 			e.atk = 58.0 * dmg_scale
 			e.move_speed = 86.0
 			e.attack_range = 250.0
 			e.attack_cd = 2.4
-			e.special_cd = randf_range(0.9, 1.55)
+			e.special_cd = randf_range(0.95, 1.55)
+		Archetype.SHIELD_BEARER:
+			e.display_name = "铁盾塔卫"
+			e.radius = 21.0
+			e.max_hp = 540.0 * hp_scale
+			e.atk = 44.0 * dmg_scale
+			e.move_speed = 92.0
+			e.attack_range = 54.0
+			e.attack_cd = 1.55
+			e.attack_timer = randf_range(0.45, 1.0)
+		Archetype.PRIEST:
+			e.display_name = "暗影祭司"
+			e.radius = 17.0
+			e.max_hp = 295.0 * hp_scale
+			e.atk = 36.0 * dmg_scale
+			e.move_speed = 84.0
+			e.attack_range = 240.0
+			e.attack_cd = 2.6
+			e.special_cd = randf_range(2.2, 3.0)
+		Archetype.BOMBER:
+			e.display_name = "瘟疫自爆尸"
+			e.radius = 16.5
+			e.max_hp = 210.0 * hp_scale
+			e.atk = 62.0 * dmg_scale
+			e.move_speed = 132.0
+			e.attack_range = 62.0
+			e.attack_cd = 1.3
+			e.attack_timer = 0.5
 		Archetype.ELITE:
 			e.display_name = "碎颅重甲卫"
 			e.radius = 25.0
-			e.max_hp = 1120.0 * hp_scale
+			e.max_hp = 1080.0 * hp_scale
 			e.atk = 64.0 * dmg_scale
 			e.move_speed = 86.0
-			e.attack_range = 60.0
+			e.attack_range = 62.0
 			e.attack_cd = 1.65
-			e.special_cd = 2.0
+			e.special_cd = 1.85
 		Archetype.BOSS:
 			var variant := GameData.get_boss_variant_for_key(key_level)
 			e.boss_variant = str(variant["id"])
@@ -125,15 +169,15 @@ static func create(p_type: Archetype, p_pos: Vector2, key_level: int, tyrannical
 					e.move_speed = 104.0
 					e.attack_range = 175.0
 					e.attack_cd = 1.65
-					e.special_cd = 1.8
+					e.special_cd = 1.65
 				"patchwerk":
 					e.radius = 38.0
 					e.max_hp = 4900.0 * hp_scale * boss_hp_mult
 					e.atk = 88.0 * dmg_scale * boss_dmg_mult
 					e.move_speed = 88.0
-					e.attack_range = 76.0
+					e.attack_range = 78.0
 					e.attack_cd = 1.45
-					e.special_cd = 2.1
+					e.special_cd = 1.85
 				_:
 					e.radius = 34.0
 					e.max_hp = 4300.0 * hp_scale * boss_hp_mult
@@ -141,7 +185,7 @@ static func create(p_type: Archetype, p_pos: Vector2, key_level: int, tyrannical
 					e.move_speed = 96.0
 					e.attack_range = 72.0
 					e.attack_cd = 1.5
-					e.special_cd = 2.2
+					e.special_cd = 1.9
 
 	e.hp = e.max_hp
 	return e
@@ -155,6 +199,29 @@ func get_effective_speed() -> float:
 	if boss_phase2:
 		spd *= 1.22
 	return spd
+
+func has_frontal_shield() -> bool:
+	return archetype == Archetype.SHIELD_BEARER and shield_broken_timer <= 0.0 and stun_timer <= 0.0 and stagger_timer <= 0.0 and fear_timer <= 0.0
+
+func is_frontal_blocked(attacker_pos: Vector2) -> bool:
+	if not has_frontal_shield():
+		return false
+	var to_att := (attacker_pos - pos).angle()
+	return absf(wrapf(to_att - facing_angle, -PI, PI)) <= 1.18
+
+func break_guard(p_stagger: float = 2.5) -> void:
+	stagger_timer = maxf(stagger_timer, p_stagger)
+	stun_timer = maxf(stun_timer, p_stagger)
+	shield_broken_timer = maxf(shield_broken_timer, 4.5)
+	thorns_timer = 0.0
+	boss_followup_cleaves = 0
+	is_casting = false
+	is_telegraphing = false
+	is_bomb_fusing = false
+	cast_elapsed = 0.0
+	cast_name = ""
+	cancel_melee_windup()
+	special_cd = maxf(special_cd, 2.2)
 
 func apply_bolster() -> void:
 	if bolster_stacks >= 5 or archetype == Archetype.BOSS:
@@ -181,6 +248,10 @@ func apply_damage(raw_amount: float) -> float:
 	var final_dmg := raw_amount
 	if sunder_timer > 0.0:
 		final_dmg *= (1.0 + GameData.CHARGE_SUNDER_BONUS)
+	if stagger_timer > 0.0:
+		final_dmg *= 1.40
+	if warded_timer > 0.0:
+		final_dmg *= 0.65
 	hp = maxf(0.0, hp - final_dmg)
 	hit_flash = 0.14
 	hit_jitter = 0.16
@@ -192,7 +263,7 @@ func apply_damage(raw_amount: float) -> float:
 	return final_dmg
 
 func apply_knockback(impulse: Vector2) -> void:
-	var mult := 0.22 if archetype == Archetype.BOSS else (0.55 if archetype == Archetype.ELITE else 1.0)
+	var mult := 0.22 if archetype == Archetype.BOSS else (0.50 if (archetype == Archetype.ELITE or archetype == Archetype.SHIELD_BEARER) else 1.0)
 	knockback_vel += impulse * mult
 
 func tick_visuals(dt: float, room_center_y: float) -> void:
@@ -207,17 +278,21 @@ func tick_visuals(dt: float, room_center_y: float) -> void:
 	else:
 		knockback_vel = Vector2.ZERO
 
-func start_melee_windup(p_dmg: float, p_duration: float = 0.34) -> void:
+func start_melee_windup(p_dmg: float, p_duration: float = 0.34, p_heavy: bool = false) -> void:
 	attack_windup_pending = true
 	attack_windup_dmg = p_dmg
 	attack_windup_max = p_duration
 	attack_windup = p_duration
-	visual_scale = Vector2(0.90, 1.14)
+	is_heavy_windup = p_heavy
+	windup_cue_played = false
+	visual_scale = Vector2(0.84, 1.22) if p_heavy else Vector2(0.90, 1.14)
 
 func cancel_melee_windup() -> void:
 	attack_windup_pending = false
 	attack_windup = 0.0
 	attack_windup_dmg = 0.0
+	is_heavy_windup = false
+	windup_cue_played = false
 
 func apply_bleed(dps: float, duration: float) -> void:
 	bleed_dps = maxf(bleed_dps, dps)
@@ -238,6 +313,7 @@ func start_telegraph(p_pos: Vector2, p_radius: float, p_duration: float, p_dmg_m
 	telegraph_duration = p_duration
 	telegraph_elapsed = 0.0
 	telegraph_dmg_mult = p_dmg_mult
+	telegraph_cue_played = false
 
 func interrupt_cast(p_stun_time: float) -> bool:
 	if not is_casting or not cast_interruptible:
@@ -255,6 +331,12 @@ func get_body_color() -> Color:
 			return Color(0.56, 0.68, 0.34)
 		Archetype.CASTER:
 			return Color(0.55, 0.30, 0.85)
+		Archetype.SHIELD_BEARER:
+			return Color(0.42, 0.66, 0.92)
+		Archetype.PRIEST:
+			return Color(0.28, 0.88, 0.56)
+		Archetype.BOMBER:
+			return Color(1.0, 0.44, 0.16)
 		Archetype.ELITE:
 			return Color(0.84, 0.36, 0.22)
 		Archetype.BOSS:

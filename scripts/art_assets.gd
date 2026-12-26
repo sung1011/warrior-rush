@@ -184,11 +184,11 @@ static func get_enemy_sprite(archetype: int, boss_variant: String = "") -> Textu
 					if spr_boss_iron_lord == null:
 						spr_boss_iron_lord = _make_lit_tex("res://assets/textures/sprites/boss_iron_lord.png", "res://assets/textures/sprites/boss_iron_lord_n.png", 0.82)
 					return spr_boss_iron_lord
-		EnemyEntity.Archetype.ELITE:
+		EnemyEntity.Archetype.ELITE, EnemyEntity.Archetype.SHIELD_BEARER:
 			if spr_enemy_elite == null:
 				spr_enemy_elite = _make_lit_tex("res://assets/textures/sprites/enemy_elite.png", "res://assets/textures/sprites/enemy_elite_n.png", 0.76)
 			return spr_enemy_elite
-		EnemyEntity.Archetype.CASTER:
+		EnemyEntity.Archetype.CASTER, EnemyEntity.Archetype.PRIEST:
 			if spr_enemy_caster == null:
 				spr_enemy_caster = _make_lit_tex("res://assets/textures/sprites/enemy_caster.png", "res://assets/textures/sprites/enemy_caster_n.png", 0.52)
 			return spr_enemy_caster
@@ -214,11 +214,11 @@ static func get_enemy_sheet(archetype: int, boss_variant: String = "") -> Textur
 					if spr_boss_iron_lord_sheet == null:
 						spr_boss_iron_lord_sheet = _make_lit_tex("res://assets/textures/sprites/boss_iron_lord_sheet.png", "res://assets/textures/sprites/boss_iron_lord_sheet_n.png", 0.82)
 					return spr_boss_iron_lord_sheet
-		EnemyEntity.Archetype.ELITE:
+		EnemyEntity.Archetype.ELITE, EnemyEntity.Archetype.SHIELD_BEARER:
 			if spr_enemy_elite_sheet == null:
 				spr_enemy_elite_sheet = _make_lit_tex("res://assets/textures/sprites/enemy_elite_sheet.png", "res://assets/textures/sprites/enemy_elite_sheet_n.png", 0.76)
 			return spr_enemy_elite_sheet
-		EnemyEntity.Archetype.CASTER:
+		EnemyEntity.Archetype.CASTER, EnemyEntity.Archetype.PRIEST:
 			if spr_enemy_caster_sheet == null:
 				spr_enemy_caster_sheet = _make_lit_tex("res://assets/textures/sprites/enemy_caster_sheet.png", "res://assets/textures/sprites/enemy_caster_sheet_n.png", 0.52)
 			return spr_enemy_caster_sheet

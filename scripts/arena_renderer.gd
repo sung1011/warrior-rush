@@ -182,11 +182,18 @@ static func _draw_enemy_telegraphs(arena: CombatArena, c: CanvasItem, z: float) 
 		var cp := arena._world_to_screen(e.telegraph_pos)
 		var max_r := e.telegraph_radius * z
 		var prog := clampf(e.telegraph_elapsed / maxf(0.01, e.telegraph_duration), 0.0, 1.0)
-		c.draw_circle(cp, max_r, Color(0.92, 0.12, 0.16, 0.16))
-		c.draw_circle(cp, max_r * prog, Color(1.0, 0.20, 0.22, 0.36))
+		var rem := maxf(0.0, e.telegraph_duration - e.telegraph_elapsed)
+		var w_inside := arena.warrior.pos.distance_to(e.telegraph_pos) <= e.telegraph_radius + arena.warrior.get_current_radius()
+		var parry_hot := (rem <= 0.48 and w_inside)
+		var base_fill := Color(1.0, 0.36, 0.12, 0.22) if e.is_bomb_fusing else Color(0.92, 0.12, 0.16, 0.16)
+		var prog_fill := Color(1.0, 0.44, 0.14, 0.42) if e.is_bomb_fusing else Color(1.0, 0.20, 0.22, 0.36)
+		c.draw_circle(cp, max_r, base_fill)
+		c.draw_circle(cp, max_r * prog, prog_fill)
 		if ArtAssets.tex_rune_ring != null:
-			_draw_tex_centered(c, ArtAssets.tex_rune_ring, cp, max_r * 2.04, arena._torch_phase * 0.38, Color(1.0, 0.28, 0.28, 0.72))
-		c.draw_arc(cp, max_r, 0.0, TAU, 36, Color(1.0, 0.34, 0.30, 0.96), 3.6 * z)
+			var ring_col := Color(0.45, 0.98, 1.0, 0.90) if parry_hot else (Color(1.0, 0.56, 0.18, 0.80) if e.is_bomb_fusing else Color(1.0, 0.28, 0.28, 0.72))
+			_draw_tex_centered(c, ArtAssets.tex_rune_ring, cp, max_r * 2.04, arena._torch_phase * (0.95 if parry_hot else 0.38), ring_col)
+		var rim_col := Color(0.55, 0.98, 1.0, 1.0) if parry_hot else (Color(1.0, 0.52, 0.16, 0.98) if e.is_bomb_fusing else Color(1.0, 0.34, 0.30, 0.96))
+		c.draw_arc(cp, max_r, 0.0, TAU, 36, rim_col, (5.2 if parry_hot else 3.6) * z)
 
 static func draw_decal_layer(arena: CombatArena, c: CanvasItem) -> void:
 	var z := arena.get_effective_zoom()
@@ -280,6 +287,21 @@ static func _draw_enemies(arena: CombatArena, c: CanvasItem, z: float) -> void:
 	var alive := arena._get_alive_enemies()
 	var primary_target := arena._find_nearest_enemy(arena.warrior.pos, alive)
 
+	# 暗影祭司绿光守护连线（绘制在怪物实体下方但清晰穿透）
+	for e in alive:
+		if e.archetype == EnemyEntity.Archetype.PRIEST and e.heal_link_target_id > 0 and e.stun_timer <= 0.0 and e.fear_timer <= 0.0:
+			for ally in alive:
+				if ally.id == e.heal_link_target_id:
+					var p0 := arena._world_to_screen(e.pos)
+					var p1 := arena._world_to_screen(ally.pos)
+					var pulse := 0.65 + 0.35 * sin(arena._torch_phase * 3.0 + float(e.id))
+					c.draw_line(p0, p1, Color(0.18, 0.88, 0.48, 0.42 * pulse), 8.5 * z)
+					c.draw_line(p0, p1, Color(0.55, 1.0, 0.72, 0.92 * pulse), 3.0 * z)
+					var orb_t := fmod(arena._torch_phase * 0.36 + float(e.id) * 0.25, 1.0)
+					var orb_p := p0.lerp(p1, orb_t)
+					c.draw_circle(orb_p, 5.2 * z, Color(0.65, 1.0, 0.78, 0.96))
+					break
+
 	for e in alive:
 		var walk_t := arena._torch_phase * 2.1 + float(e.id) * 1.3
 		var bob := sin(walk_t) * 2.2 * z
@@ -292,20 +314,37 @@ static func _draw_enemies(arena: CombatArena, c: CanvasItem, z: float) -> void:
 		# 1. 柔和地面椭圆影
 		_draw_ground_shadow(c, ground_sp + Vector2(0, 8.0 * z), r * 1.24, r * 0.82)
 
-		# 2. 当前主目标脚下战术锁敌准星（清晰指示普攻/打断/斩杀焦点）
+		# 2. 当前主目标脚下战术锁敌准星（清晰指示普攻/打断/盾反/斩杀焦点）
 		if e == primary_target and arena.phase == CombatArena.RunPhase.FIGHTING:
-			var ret_col := Color(1.0, 0.18, 0.28, 0.88) if (free_exec or e.is_executable(threshold)) else (Color(1.0, 0.86, 0.18, 0.88) if (e.is_casting and e.cast_interruptible) else Color(0.88, 0.70, 0.36, 0.45))
+			var ret_col := Color(1.0, 0.18, 0.28, 0.88) if (free_exec or e.is_executable(threshold)) else (Color(1.0, 0.86, 0.18, 0.88) if (e.is_casting and e.cast_interruptible) else (Color(0.58, 0.84, 1.0, 0.90) if e.is_casting else Color(0.88, 0.70, 0.36, 0.45)))
 			var rr := r + 10.0 * z
 			for k in range(4):
 				var a0 := float(k) * (PI * 0.5) + arena._torch_phase * 0.12
 				c.draw_arc(ground_sp, rr, a0 - 0.24, a0 + 0.24, 6, ret_col, 2.6 * z)
 
-		# 3. 法师读条 / Boss 威压 & 二阶段狂暴光环
-		if e.is_casting and e.cast_interruptible and ArtAssets.tex_rune_ring != null:
-			_draw_tex_centered(c, ArtAssets.tex_rune_ring, ground_sp, r * 3.6, arena._torch_phase * 0.65, Color(1.0, 0.86, 0.18, 0.88))
+		# 3. 施法光环（金色=冲锋可打断 / 青紫=不可打断盾反高光）& Boss/兵种专属地面环
+		if e.is_casting and ArtAssets.tex_rune_ring != null:
+			var cast_ring_col := Color(1.0, 0.86, 0.18, 0.90) if e.cast_interruptible else Color(0.64, 0.46, 1.0, 0.92)
+			_draw_tex_centered(c, ArtAssets.tex_rune_ring, ground_sp, r * 3.6, arena._torch_phase * (0.65 if e.cast_interruptible else -0.90), cast_ring_col)
+		if e.archetype == EnemyEntity.Archetype.PRIEST and ArtAssets.tex_rune_ring != null:
+			_draw_tex_centered(c, ArtAssets.tex_rune_ring, ground_sp, r * 2.85, arena._torch_phase * 0.35, Color(0.28, 0.96, 0.56, 0.70))
 		if e.archetype == EnemyEntity.Archetype.BOSS and ArtAssets.tex_rune_ring != null:
 			var b_col := Color(1.0, 0.22, 0.14, 0.78) if e.boss_phase2 else Color(e.get_body_color().r, e.get_body_color().g, e.get_body_color().b, 0.48)
 			_draw_tex_centered(c, ArtAssets.tex_rune_ring, ground_sp, r * (3.4 if e.boss_phase2 else 2.95), -arena._torch_phase * (0.45 if e.boss_phase2 else 0.18), b_col)
+
+		if e.warded_timer > 0.0:
+			c.draw_arc(ground_sp, r + 7.5 * z, 0.0, TAU, 22, Color(0.32, 0.96, 0.58, 0.88), 2.8 * z)
+		if e.stagger_timer > 0.0:
+			var st_pulse := 1.0 + sin(arena._torch_phase * 3.0) * 0.08
+			c.draw_arc(ground_sp, (r + 11.0 * z) * st_pulse, 0.0, TAU, 24, Color(0.42, 0.95, 1.0, 0.96), 3.6 * z)
+		if e.thorns_timer > 0.0:
+			var th_pulse := 1.0 + sin(arena._torch_phase * 3.5) * 0.06
+			c.draw_arc(ground_sp, (r + 13.0 * z) * th_pulse, 0.0, TAU, 20, Color(1.0, 0.32, 0.18, 0.95), 4.0 * z)
+			for spike_i in range(8):
+				var sa := arena._torch_phase * 0.6 + float(spike_i) * (TAU / 8.0)
+				var s_in := ground_sp + Vector2(cos(sa), sin(sa)) * (r + 9.0 * z)
+				var s_out := ground_sp + Vector2(cos(sa), sin(sa)) * (r + 20.0 * z)
+				c.draw_line(s_in, s_out, Color(1.0, 0.78, 0.28, 0.95), 2.8 * z)
 
 		if free_exec or e.is_executable(threshold):
 			var pulse := 1.0 + sin(arena._torch_phase * 2.5) * 0.11
@@ -317,17 +356,29 @@ static func _draw_enemies(arena: CombatArena, c: CanvasItem, z: float) -> void:
 		if e.slow_timer > 0.0:
 			c.draw_arc(ground_sp, r + 2.0 * z, 0.0, TAU, 18, Color(0.38, 0.88, 1.0, 0.88), 2.0 * z)
 
-		# 4. Blender 3D 预渲染怪物（4 帧）与 Boss（6 帧：行军 / 施法蓄力 / 狂暴重击）序列帧动画 + 法线
+		# 4. Blender 3D 预渲染怪物（4 帧）与 Boss（6 帧）序列帧动画 + 兵种差异化色调
 		var is_boss := (e.archetype == EnemyEntity.Archetype.BOSS)
 		var sheet := ArtAssets.get_enemy_sheet(e.archetype, e.boss_variant)
-		var spr_scale_mult := 4.78 if is_boss else (4.45 if e.archetype == EnemyEntity.Archetype.ELITE else 4.35)
+		var spr_scale_mult := 4.78 if is_boss else (4.45 if e.archetype == EnemyEntity.Archetype.ELITE else (4.15 if e.archetype == EnemyEntity.Archetype.SHIELD_BEARER else 4.35))
 		var draw_sz := r * spr_scale_mult
-		var mod := Color(2.5, 2.4, 2.2, 1.0) if e.hit_flash > 0.0 else (Color(1.22, 0.88, 0.85, 1.0) if e.boss_phase2 else Color.WHITE)
+		var base_mod := Color.WHITE
+		match e.archetype:
+			EnemyEntity.Archetype.SHIELD_BEARER:
+				base_mod = Color(0.76, 0.90, 1.18, 1.0)
+			EnemyEntity.Archetype.PRIEST:
+				base_mod = Color(0.64, 1.18, 0.84, 1.0)
+			EnemyEntity.Archetype.BOMBER:
+				var f_flash := 0.28 * sin(arena._torch_phase * (7.0 if e.is_bomb_fusing else 2.2))
+				base_mod = Color(1.32 + f_flash, 0.72 + f_flash * 0.5, 0.36, 1.0)
+			EnemyEntity.Archetype.BOSS:
+				if e.boss_phase2:
+					base_mod = Color(1.22, 0.88, 0.85, 1.0)
+		var mod := Color(2.5, 2.4, 2.2, 1.0) if e.hit_flash > 0.0 else (Color(0.78, 0.94, 1.25, 1.0) if e.stagger_timer > 0.0 else base_mod)
 		if sheet != null:
 			var f_count: int = 6 if is_boss else 4
 			var f_idx: int = 0
 			if is_boss:
-				if e.is_casting or e.is_telegraphing:
+				if e.is_casting or e.is_telegraphing or e.is_heavy_windup:
 					var prog: float = clampf(e.cast_elapsed / maxf(0.01, e.cast_duration), 0.0, 1.0) if e.is_casting else 0.7
 					f_idx = 4 if prog < 0.65 else 5
 				elif e.boss_phase2:
@@ -335,7 +386,7 @@ static func _draw_enemies(arena: CombatArena, c: CanvasItem, z: float) -> void:
 				else:
 					f_idx = int(floorf(walk_t * 0.95)) % 4
 			else:
-				if e.is_casting or e.is_telegraphing:
+				if e.is_casting or e.is_telegraphing or e.is_heavy_windup:
 					f_idx = 3
 				else:
 					f_idx = int(floorf(walk_t * 1.15)) % 4
@@ -347,6 +398,20 @@ static func _draw_enemies(arena: CombatArena, c: CanvasItem, z: float) -> void:
 				c.draw_texture_rect(spr, Rect2(-draw_sz * 0.5, -draw_sz * 0.5, draw_sz, draw_sz), false, mod)
 				c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
+		# 铁盾塔卫正面重型塔盾 + 135° 正面格挡能量弧（清晰提示：冲锋破盾 / 大跳绕背）
+		if e.has_frontal_shield():
+			var fdir := Vector2(cos(e.visual_facing), sin(e.visual_facing))
+			if ArtAssets.spr_shield_prot != null:
+				_draw_tex_centered(c, ArtAssets.spr_shield_prot, sp + fdir * (r * 0.92), r * 2.25, e.visual_facing + PI * 0.5, Color(0.86, 0.96, 1.15, 1.0))
+			c.draw_arc(sp, r + 9.5 * z, e.visual_facing - 1.15, e.visual_facing + 1.15, 14, Color(0.42, 0.86, 1.0, 0.92), 4.2 * z)
+			c.draw_arc(sp, r + 6.0 * z, e.visual_facing - 1.08, e.visual_facing + 1.08, 12, Color(0.86, 0.97, 1.0, 0.72), 2.0 * z)
+
+		# 瘟疫自爆尸核心荧光脓囊（自爆倒计时急促脉动）
+		if e.archetype == EnemyEntity.Archetype.BOMBER:
+			var b_pulse := 0.78 + 0.34 * sin(arena._torch_phase * (8.5 if e.is_bomb_fusing else 2.5))
+			c.draw_circle(sp, r * 0.42 * b_pulse, Color(1.0, 0.52, 0.14, 0.92))
+			c.draw_circle(sp, r * 0.22 * b_pulse, Color(1.0, 0.96, 0.72, 0.98))
+
 		# 烈焰织法者环绕烈焰法球
 		if e.archetype == EnemyEntity.Archetype.BOSS and e.boss_variant == "flame_weaver":
 			for orb_i in range(3):
@@ -355,15 +420,23 @@ static func _draw_enemies(arena: CombatArena, c: CanvasItem, z: float) -> void:
 				c.draw_circle(op, 9.0 * z, Color(1.0, 0.50, 0.12))
 				c.draw_circle(op, 4.2 * z, Color(1.0, 0.96, 0.78))
 
-		# 近战抬手前摇红金闪光预警（便于玩家视觉把握精准盾反时机）
+		# 近战抬手前摇预警（高危不可打断重劈使用高对比青白弹反闪弧！）
 		if e.attack_windup_pending and e.attack_windup_max > 0.01:
 			var wp_prog := clampf(1.0 - (e.attack_windup / e.attack_windup_max), 0.0, 1.0)
-			var w_col := Color(1.0, 0.36, 0.18, 0.55 + wp_prog * 0.40) if (e.archetype == EnemyEntity.Archetype.BOSS or e.archetype == EnemyEntity.Archetype.ELITE) else Color(1.0, 0.62, 0.24, 0.45 + wp_prog * 0.38)
-			var w_rad := r + (10.0 + wp_prog * 7.0) * z
-			c.draw_arc(sp, w_rad, e.visual_facing - 0.72, e.visual_facing + 0.72, 12, w_col, (2.6 + wp_prog * 2.2) * z)
+			if e.is_heavy_windup:
+				var parry_col := Color(0.58, 0.98, 1.0, 0.85 + wp_prog * 0.15) if e.attack_windup <= 0.48 else Color(1.0, 0.42, 0.24, 0.72 + wp_prog * 0.25)
+				var w_rad := r + (14.0 + wp_prog * 10.0) * z
+				c.draw_arc(sp, w_rad, e.visual_facing - 0.95, e.visual_facing + 0.95, 16, parry_col, (4.2 + wp_prog * 3.0) * z)
+			else:
+				var w_col := Color(1.0, 0.36, 0.18, 0.55 + wp_prog * 0.40) if (e.archetype == EnemyEntity.Archetype.BOSS or e.archetype == EnemyEntity.Archetype.ELITE) else Color(1.0, 0.62, 0.24, 0.45 + wp_prog * 0.38)
+				var w_rad := r + (10.0 + wp_prog * 7.0) * z
+				c.draw_arc(sp, w_rad, e.visual_facing - 0.72, e.visual_facing + 0.72, 12, w_col, (2.6 + wp_prog * 2.2) * z)
 
-		# 眩晕 / 恐惧状态环
-		if e.stun_timer > 0.0:
+		# 眩晕 / 破防 / 恐惧状态环
+		if e.stagger_timer > 0.0:
+			var sa := arena._torch_phase * 2.8
+			c.draw_arc(sp + Vector2(0, -r * 1.38 - 12.0), 10.0, sa, sa + 4.8, 16, Color(0.45, 0.96, 1.0), 3.4)
+		elif e.stun_timer > 0.0:
 			var sa := arena._torch_phase * 2.2
 			c.draw_arc(sp + Vector2(0, -r * 1.38 - 12.0), 8.5, sa, sa + 4.4, 14, Color(1.0, 0.92, 0.25), 2.8)
 		elif e.fear_timer > 0.0:
@@ -541,15 +614,42 @@ static func _draw_enemy_overhead_bars(arena: CombatArena, c: CanvasItem, z: floa
 			c.draw_rect(Rect2(bar_pos, Vector2(bw * ratio, bh * 0.42)), Color(1.0, 0.90, 0.86, 0.28))
 
 		if e.is_casting:
-			var cw := bw + 26.0
+			var cw := bw + 28.0
 			var cpos := Vector2(sp.x - cw * 0.5, (bar_pos.y - 6.0) if is_boss else (bar_pos.y - 14.0))
 			var cprog := clampf(e.cast_elapsed / maxf(0.01, e.cast_duration), 0.0, 1.0)
-			c.draw_rect(Rect2(cpos - Vector2(1.5, 1.5), Vector2(cw + 3.0, 10.0)), Color(0.08, 0.05, 0.03, 0.96))
-			c.draw_rect(Rect2(cpos, Vector2(cw * cprog, 7.0)), Color(1.0, 0.84, 0.14))
+			var fill_col := Color(1.0, 0.84, 0.14) if e.cast_interruptible else Color(0.62, 0.44, 1.0)
+			var txt_col := Color(1.0, 0.95, 0.45) if e.cast_interruptible else Color(0.72, 0.94, 1.0)
+			c.draw_rect(Rect2(cpos - Vector2(1.5, 1.5), Vector2(cw + 3.0, 10.0)), Color(0.08, 0.05, 0.08, 0.96))
+			c.draw_rect(Rect2(cpos, Vector2(cw * cprog, 7.0)), fill_col)
 			if arena._default_font != null:
-				var warn := "! " + e.cast_name
-				c.draw_string_outline(arena._default_font, Vector2(sp.x - 70.0, cpos.y - 3.0), warn, HORIZONTAL_ALIGNMENT_CENTER, 140.0, 12, 3, Color(0.06, 0.03, 0.02))
-				c.draw_string(arena._default_font, Vector2(sp.x - 70.0, cpos.y - 3.0), warn, HORIZONTAL_ALIGNMENT_CENTER, 140.0, 12, Color(1.0, 0.95, 0.45))
+				var warn := ("! " + e.cast_name) if e.cast_interruptible else ("◆ " + e.cast_name)
+				c.draw_string_outline(arena._default_font, Vector2(sp.x - 82.0, cpos.y - 3.0), warn, HORIZONTAL_ALIGNMENT_CENTER, 164.0, 12, 3, Color(0.06, 0.03, 0.06))
+				c.draw_string(arena._default_font, Vector2(sp.x - 82.0, cpos.y - 3.0), warn, HORIZONTAL_ALIGNMENT_CENTER, 164.0, 12, txt_col)
+		elif arena._default_font != null:
+			var tag_txt := ""
+			var tag_col := Color.WHITE
+			if e.stagger_timer > 0.0:
+				tag_txt = "破防 +40%"
+				tag_col = Color(0.45, 0.98, 1.0)
+			elif e.thorns_timer > 0.0:
+				tag_txt = "荆棘反伤!"
+				tag_col = Color(1.0, 0.42, 0.24)
+			elif e.is_bomb_fusing:
+				tag_txt = "自爆! 斩/弹"
+				tag_col = Color(1.0, 0.62, 0.20)
+			elif e.is_heavy_windup and e.attack_windup_pending:
+				tag_txt = "◆ 重劈·盾反!"
+				tag_col = Color(0.55, 0.98, 1.0)
+			elif e.archetype == EnemyEntity.Archetype.PRIEST:
+				tag_txt = "奶妈"
+				tag_col = Color(0.42, 1.0, 0.64)
+			elif e.has_frontal_shield():
+				tag_txt = "正面举盾"
+				tag_col = Color(0.58, 0.88, 1.0)
+			if tag_txt != "":
+				var ty := (bar_pos.y - 4.0) if is_boss else (bar_pos.y - 5.0)
+				c.draw_string_outline(arena._default_font, Vector2(sp.x - 74.0, ty), tag_txt, HORIZONTAL_ALIGNMENT_CENTER, 148.0, 11, 3, Color(0.05, 0.03, 0.06))
+				c.draw_string(arena._default_font, Vector2(sp.x - 74.0, ty), tag_txt, HORIZONTAL_ALIGNMENT_CENTER, 148.0, 11, tag_col)
 
 # ======================== ADDITIVE 辉光特效层 (BLEND_MODE_ADD) ========================
 
@@ -644,32 +744,54 @@ static func draw_vfx_additive_layer(arena: CombatArena, c: CanvasItem) -> void:
 		if w.state == WarriorEntity.State.BLADESTORM:
 			var bs_r := w.get_bladestorm_radius() * z
 			var bs_col := Color(1.0, 0.48, 0.12) if w.bladestorm_overloaded else Color(1.0, 0.84, 0.46)
+			# 外亮内透降噪：大幅降低中心旋涡不透明度，确保怪堆与大风车期间仍能清晰看清战士、红圈与弹反闪星
 			if glow_tex != null:
-				_draw_tex_centered(c, glow_tex, wsp, bs_r * 2.5, 0.0, Color(bs_col.r, bs_col.g, bs_col.b, 0.30))
+				_draw_tex_centered(c, glow_tex, wsp, bs_r * 2.25, 0.0, Color(bs_col.r, bs_col.g, bs_col.b, 0.15))
 			if vortex_tex != null:
-				_draw_tex_centered(c, vortex_tex, wsp, bs_r * 2.30, w.spin_angle * 0.9, Color(bs_col.r, bs_col.g, bs_col.b, 0.78))
-				_draw_tex_centered(c, vortex_tex, wsp, bs_r * 1.75, -w.spin_angle * 0.55, Color(1.0, 0.94, 0.70, 0.48))
+				_draw_tex_centered(c, vortex_tex, wsp, bs_r * 2.22, w.spin_angle * 0.9, Color(bs_col.r, bs_col.g, bs_col.b, 0.30))
+				_draw_tex_centered(c, vortex_tex, wsp, bs_r * 1.65, -w.spin_angle * 0.55, Color(1.0, 0.94, 0.70, 0.18))
 			if slash_tex != null:
 				for i in range(3):
 					var a0 := w.spin_angle + float(i) * (TAU / 3.0)
-					_draw_tex_centered(c, slash_tex, wsp, bs_r * 2.08, a0, Color(1.0, 0.96, 0.82, 0.65))
+					_draw_tex_centered(c, slash_tex, wsp, bs_r * 2.06, a0, Color(1.0, 0.96, 0.82, 0.42))
+			# 外缘锋利旋风切刃弧线，保留强打击轮廓但不遮挡中心
+			for i in range(3):
+				var a0 := w.spin_angle * 1.15 + float(i) * (TAU / 3.0)
+				c.draw_arc(wsp, bs_r * 0.96, a0, a0 + 1.15, 14, Color(bs_col.r, bs_col.g, bs_col.b, 0.82), (4.6 if w.bladestorm_overloaded else 3.4) * z)
 			if w.bladestorm_overloaded and rune_tex != null:
-				_draw_tex_centered(c, rune_tex, wsp, bs_r * 2.10, -w.spin_angle * 0.25, Color(1.0, 0.48, 0.12, 0.46))
+				_draw_tex_centered(c, rune_tex, wsp, bs_r * 2.08, -w.spin_angle * 0.25, Color(1.0, 0.48, 0.12, 0.26))
 
 		if w.is_reflecting():
 			var perfect := w.is_perfect_reflect()
-			var s_col := Color(0.42, 0.96, 1.0, 0.90) if perfect else Color(0.32, 0.72, 1.0, 0.54)
+			var dome_r := wr * (2.20 if perfect else 1.80)
+			var s_col := Color(0.48, 0.98, 1.0, 0.98) if perfect else Color(0.28, 0.64, 0.96, 0.52)
 			if glow_tex != null:
-				_draw_tex_centered(c, glow_tex, wsp, wr * 4.4, 0.0, Color(s_col.r, s_col.g, s_col.b, 0.38 if perfect else 0.20))
+				_draw_tex_centered(c, glow_tex, wsp, dome_r * 2.45, 0.0, Color(s_col.r, s_col.g, s_col.b, 0.44 if perfect else 0.18))
 			if rune_tex != null:
-				_draw_tex_centered(c, rune_tex, wsp, wr * 3.55, arena._torch_phase * (1.25 if perfect else 0.55), s_col)
-			c.draw_arc(wsp, wr * 1.58, 0.0, TAU, 28, s_col, (4.8 if perfect else 2.8) * z)
+				_draw_tex_centered(c, rune_tex, wsp, dome_r * 1.92, arena._torch_phase * (1.45 if perfect else 0.55), s_col)
+			# 精准期绘制高辨识六边形棱镜护盾 + 实时收缩倒计时环，压过一切旋风特效
+			if perfect:
+				var hex_pts := PackedVector2Array()
+				var rot0 := arena._torch_phase * 0.45
+				for hi in range(7):
+					var ha := rot0 + float(hi) * (TAU / 6.0)
+					hex_pts.append(wsp + Vector2(cos(ha), sin(ha)) * dome_r)
+				c.draw_polyline(hex_pts, Color(0.75, 1.0, 1.0, 0.96), 4.6 * z)
+				var win_ratio := clampf(1.0 - (w.reflect_elapsed / maxf(0.05, w.get_reflect_perfect_window())), 0.0, 1.0)
+				c.draw_arc(wsp, dome_r * 1.14, -PI * 0.5, -PI * 0.5 + TAU * win_ratio, 32, Color(1.0, 0.98, 0.85, 0.95), 3.6 * z)
+			else:
+				c.draw_arc(wsp, dome_r, 0.0, TAU, 28, s_col, 3.0 * z)
 
-	# 6. 投射物发光光晕
-	if glow_tex != null:
-		for p in arena.projectiles:
-			var psp := arena._world_to_screen(p.pos)
+	# 6. 投射物发光光晕 + 敌方法术穿透轨迹预警线
+	for p in arena.projectiles:
+		var psp := arena._world_to_screen(p.pos)
+		if glow_tex != null:
 			_draw_tex_centered(c, glow_tex, psp, p.radius * 4.8 * z, 0.0, Color(p.color.r, p.color.g, p.color.b, 0.56))
+		if p.team == ProjectileEntity.OwnerTeam.ENEMY and p.vel.length_squared() > 1.0:
+			var pdir := p.vel.normalized()
+			var p_end := arena._world_to_screen(p.pos + pdir * 165.0)
+			c.draw_line(psp, p_end, Color(0.55, 0.96, 1.0, 0.36), 2.4 * z)
+			c.draw_arc(psp, p.radius * 1.48 * z, 0.0, TAU, 16, Color(0.75, 0.98, 1.0, 0.72), 2.0 * z)
 
 	# 7. 全部前景战斗特效（刀光月牙、冲击波、处决十字、分叉闪电、打击星芒、瞬闪光爆、拉伸火花）
 	for v in arena.vfx_items:
@@ -727,6 +849,75 @@ static func draw_vfx_additive_layer(arena: CombatArena, c: CanvasItem) -> void:
 				c.draw_line(sp, sp + tail, Color(v.color.r, v.color.g, v.color.b, a * 0.94), maxf(1.5, v.radius * a * z))
 				c.draw_circle(sp, maxf(1.2, v.radius * 0.65 * a * z), Color(1.0, 0.98, 0.90, a))
 
+	# 8. 最高图层弹反时机闪星（穿透大风车/怪堆，距离命中 ≤ 0.50s 时在威胁源与战士头顶同步闪烁青白闪星）
+	_draw_parry_alerts(arena, c, z, star_tex, glow_tex)
+
+static func _draw_parry_alerts(arena: CombatArena, c: CanvasItem, z: float, star_tex: Texture2D, glow_tex: Texture2D) -> void:
+	if arena.phase != CombatArena.RunPhase.FIGHTING or arena.warrior.state == WarriorEntity.State.DEAD:
+		return
+	var w := arena.warrior
+	var wsp := arena._world_to_screen(w.pos) + Vector2(0.0, -w.leap_height * z)
+	var wr := w.get_current_radius()
+	var any_hot := false
+	var min_rem := 0.50
+
+	for p in arena.projectiles:
+		if p.team != ProjectileEntity.OwnerTeam.ENEMY:
+			continue
+		var spd := p.vel.length()
+		if spd < 10.0:
+			continue
+		var to_w := w.pos - p.pos
+		var dir := p.vel / spd
+		var forward := to_w.dot(dir)
+		if forward < -wr:
+			continue
+		var perp := absf(to_w.x * (-dir.y) + to_w.y * dir.x)
+		if perp > wr + p.radius + 46.0:
+			continue
+		var tti := maxf(0.0, (forward - (wr + p.radius)) / spd)
+		if tti <= 0.50:
+			any_hot = true
+			min_rem = minf(min_rem, tti)
+			var psp := arena._world_to_screen(p.pos)
+			var u := clampf(tti / 0.50, 0.0, 1.0)
+			if star_tex != null:
+				_draw_tex_centered(c, star_tex, psp, (54.0 + (1.0 - u) * 24.0) * z, arena._torch_phase * 1.4, Color(0.55, 0.98, 1.0, 0.96))
+			c.draw_arc(psp, (p.radius + 10.0 + u * 26.0) * z, 0.0, TAU, 20, Color(0.68, 0.99, 1.0, 0.95), 3.0 * z)
+
+	for e in arena._get_alive_enemies():
+		if e.is_heavy_windup and e.attack_windup_pending and e.attack_windup <= 0.50:
+			any_hot = true
+			min_rem = minf(min_rem, e.attack_windup)
+			var esp := arena._world_to_screen(e.pos)
+			var u := clampf(e.attack_windup / 0.50, 0.0, 1.0)
+			var fdir := Vector2(cos(e.visual_facing), sin(e.visual_facing))
+			var star_p := esp + fdir * (e.radius * 1.15 * z)
+			if glow_tex != null:
+				_draw_tex_centered(c, glow_tex, star_p, 84.0 * z, 0.0, Color(0.45, 0.96, 1.0, 0.65))
+			if star_tex != null:
+				_draw_tex_centered(c, star_tex, star_p, (74.0 + (1.0 - u) * 32.0) * z, arena._torch_phase * 1.8, Color(0.70, 0.99, 1.0, 1.0))
+			c.draw_arc(star_p, (14.0 + u * 34.0) * z, 0.0, TAU, 22, Color(0.82, 1.0, 1.0, 0.96), 3.4 * z)
+		if e.is_telegraphing:
+			var rem := maxf(0.0, e.telegraph_duration - e.telegraph_elapsed)
+			if rem <= 0.50 and w.pos.distance_to(e.telegraph_pos) <= e.telegraph_radius + wr:
+				any_hot = true
+				min_rem = minf(min_rem, rem)
+
+	for h in arena.hazards:
+		if h.kind == HazardEntity.Kind.VOLCANO_PLUME and h.life <= 0.50 and w.pos.distance_to(h.pos) <= h.radius + wr:
+			any_hot = true
+			min_rem = minf(min_rem, h.life)
+
+	if any_hot and not w.is_reflecting():
+		var u := clampf(min_rem / 0.50, 0.0, 1.0)
+		var alert_p := wsp + Vector2(0.0, -(wr * 2.15 + 16.0) * z)
+		if glow_tex != null:
+			_draw_tex_centered(c, glow_tex, alert_p, 72.0 * z, 0.0, Color(0.38, 0.96, 1.0, 0.58))
+		if star_tex != null:
+			_draw_tex_centered(c, star_tex, alert_p, (56.0 + (1.0 - u) * 26.0) * z, arena._torch_phase * 2.0, Color(0.75, 1.0, 1.0, 0.98))
+		c.draw_arc(wsp, (wr * 1.55 + u * 32.0) * z, 0.0, TAU, 28, Color(0.55, 0.98, 1.0, 0.88), 3.2 * z)
+
 static func _draw_weapon_ribbon_trail(arena: CombatArena, c: CanvasItem, z: float) -> void:
 	var w := arena.warrior
 	if arena.phase != CombatArena.RunPhase.FIGHTING:
@@ -752,10 +943,15 @@ static func _draw_weapon_ribbon_trail(arena: CombatArena, c: CanvasItem, z: floa
 
 static func draw_world_text_layer(arena: CombatArena, c: CanvasItem) -> void:
 	var z := arena.get_effective_zoom()
-	# 先在 Additive 辉光层之上绘制敌人血条与黄色可打断施法条，确保绝不被刀光/大风车掩埋
+	# 先在 Additive 辉光层之上绘制敌人血条与三色施法条，确保绝不被刀光/大风车掩埋
 	_draw_enemy_overhead_bars(arena, c, z)
 	if arena._default_font == null:
 		return
+	# 最佳盾反窗口头顶穿透角标（仅盾反就绪且高危攻击将在 ≤0.5s 命中时闪现）
+	if arena.phase == CombatArena.RunPhase.FIGHTING and arena.warrior.state != WarriorEntity.State.DEAD and not arena.warrior.is_reflecting() and arena.warrior.reflect_cd <= 0.0 and arena.is_reflect_window_optimal():
+		var wsp := arena._world_to_screen(arena.warrior.pos) + Vector2(0.0, -(arena.warrior.get_current_radius() * 2.35 + 32.0) * z)
+		c.draw_string_outline(arena._default_font, wsp + Vector2(-72.0, 0.0), "◆ 盾反!", HORIZONTAL_ALIGNMENT_CENTER, 144.0, 15, 4, Color(0.02, 0.08, 0.14))
+		c.draw_string(arena._default_font, wsp + Vector2(-72.0, 0.0), "◆ 盾反!", HORIZONTAL_ALIGNMENT_CENTER, 144.0, 15, Color(0.62, 1.0, 1.0))
 	var vp := c.get_viewport_rect().size
 	if vp.y <= 1.0:
 		vp = Vector2(GameData.VIEWPORT_WIDTH, GameData.VIEWPORT_HEIGHT)

@@ -2219,10 +2219,28 @@ func _process(delta: float) -> void:
 		_boss_name_lbl.text = "%s%s  (%d%%)" % [boss.display_name, phase_tag, int(round(boss.hp_ratio() * 100.0))]
 		_boss_name_lbl.add_theme_color_override("font_color", Color(1.0, 0.46, 0.24) if boss.boss_phase2 else Color(1.0, 0.84, 0.76))
 		_boss_hp_bar.set_state(delta, boss.hp_ratio(), "%d / %d" % [int(round(boss.hp)), int(round(boss.max_hp))], 0.0, boss.hp_ratio() <= w.get_execute_threshold() or boss.boss_phase2)
-		if boss.is_casting:
+		if boss.stagger_timer > 0.0:
 			_boss_cast_bar.visible = true
-			var tip := "【盾反 / 打断!】" if (boss.cast_kind == "boss_fireball" or boss.cast_kind == "flame_volley" or boss.cast_kind == "poison_spit") else "【冲锋打断!】"
-			_boss_cast_bar.set_state(delta, clampf(boss.cast_elapsed / maxf(0.01, boss.cast_duration), 0.0, 1.0), "%s  %s" % [boss.cast_name, tip], 0.0, true)
+			_boss_cast_bar.fill_color = Color(0.32, 0.92, 1.0)
+			_boss_cast_bar.set_state(delta, clampf(boss.stagger_timer / 2.5, 0.0, 1.0), "★ 破防眩晕 %.1fs · 易伤 +40%% ★" % boss.stagger_timer, 0.0, true)
+		elif boss.is_heavy_windup and boss.attack_windup_pending:
+			_boss_cast_bar.visible = true
+			_boss_cast_bar.fill_color = Color(0.42, 0.96, 1.0)
+			var wprog := clampf(1.0 - boss.attack_windup / maxf(0.05, boss.attack_windup_max), 0.0, 1.0)
+			_boss_cast_bar.set_state(delta, wprog, "憎恨重劈  【◆ 立刻盾反破防!】", 0.0, true)
+		elif boss.is_casting:
+			_boss_cast_bar.visible = true
+			if boss.cast_interruptible:
+				_boss_cast_bar.fill_color = Color(1.0, 0.78, 0.14)
+				_boss_cast_bar.set_state(delta, clampf(boss.cast_elapsed / maxf(0.01, boss.cast_duration), 0.0, 1.0), "%s  【冲锋打断!】" % boss.cast_name, 0.0, true)
+			else:
+				_boss_cast_bar.fill_color = Color(0.60, 0.42, 1.0)
+				var unint_tip := "【大跳躲圈!】" if boss.cast_kind == "flame_meteors" else "【不可打断 · 准备盾反!】"
+				_boss_cast_bar.set_state(delta, clampf(boss.cast_elapsed / maxf(0.01, boss.cast_duration), 0.0, 1.0), "%s  %s" % [boss.cast_name, unint_tip], 0.0, true)
+		elif boss.thorns_timer > 0.0:
+			_boss_cast_bar.visible = true
+			_boss_cast_bar.fill_color = Color(0.98, 0.34, 0.18)
+			_boss_cast_bar.set_state(delta, clampf(boss.thorns_timer / 2.6, 0.0, 1.0), "铁棘反甲 %.1fs  【留技能等破防】" % boss.thorns_timer, 0.0, true)
 		else:
 			_boss_cast_bar.visible = false
 	else:
@@ -2319,8 +2337,9 @@ func _process(delta: float) -> void:
 	# 4 枚常驻锻铁圆环技能徽章（支持真实扇形冷却扫光 & 2层充能宝石）
 	var max_chg := w.get_max_charge_charges()
 	var charge_display_cd := w.charge_cd if w.charge_charges == 0 else 0.0
-	var charge_sub := "打断!" if _has_casting_enemy() else ("聚怪" if w.spec_id == "prot" else "+12怒")
-	_btn_charge.update_state(delta, "冲锋", charge_sub, charge_display_cd, GameData.CHARGE_CD, false, _has_casting_enemy(), w.charge_charges, max_chg)
+	var has_int := _has_casting_enemy()
+	var charge_sub := "打断!" if has_int else ("破盾!" if _has_shielded_enemy() else ("聚怪" if w.spec_id == "prot" else "+12怒"))
+	_btn_charge.update_state(delta, "冲锋", charge_sub, charge_display_cd, GameData.CHARGE_CD, false, has_int, w.charge_charges, max_chg)
 
 	var bs_overload := (w.rage >= GameData.RAGE_OVERLOAD_THRESHOLD or w.is_avatar_active()) and w.bladestorm_cd <= 0.0
 	_btn_bladestorm.update_state(delta, "大风车", "★过载!" if bs_overload else "顺劈", w.bladestorm_cd, w.get_bladestorm_cd_base(), false, bs_overload)
@@ -2328,8 +2347,9 @@ func _process(delta: float) -> void:
 	var leap_sub := "松手取消" if arena.leap_aim_canceled else ("慢动作" if arena.is_aiming_leap else "躲避!")
 	_btn_leap.update_state(delta, "大跳", leap_sub, w.leap_cd, w.get_leap_cd_base(), false, _has_telegraph_enemy() or arena.is_aiming_leap)
 
-	var ref_sub := "精准弹反!" if (w.is_perfect_reflect() or _has_incoming_enemy_spell()) else "弹反"
-	_btn_reflect.update_state(delta, "盾反", ref_sub, w.reflect_cd, w.get_reflect_cd(), false, _has_incoming_enemy_spell() or w.is_perfect_reflect())
+	var ref_hot := arena.is_reflect_window_optimal()
+	var ref_sub := "完美期!" if w.is_perfect_reflect() else ("★立刻盾反!" if (ref_hot and w.reflect_cd <= 0.0) else "弹反")
+	_btn_reflect.update_state(delta, "盾反", ref_sub, w.reflect_cd, w.get_reflect_cd(), false, (ref_hot and w.reflect_cd <= 0.0) or w.is_perfect_reflect())
 
 func _format_room_pips(room_idx: int) -> String:
 	var parts: Array[String] = []
@@ -2351,18 +2371,18 @@ func _has_casting_enemy() -> bool:
 			return true
 	return false
 
+func _has_shielded_enemy() -> bool:
+	for e in arena.enemies:
+		if e.is_alive() and e.has_frontal_shield():
+			return true
+	return false
+
 func _has_telegraph_enemy() -> bool:
 	for e in arena.enemies:
 		if e.is_alive() and e.is_telegraphing:
 			return true
 	for h in arena.hazards:
 		if h.kind == HazardEntity.Kind.VOLCANO_PLUME:
-			return true
-	return false
-
-func _has_incoming_enemy_spell() -> bool:
-	for p in arena.projectiles:
-		if p.team == ProjectileEntity.OwnerTeam.ENEMY:
 			return true
 	return false
 
