@@ -1063,9 +1063,9 @@ func _build_armory_modal() -> void:
 	loadout_box.add_child(_armory_spec_desc)
 
 	var w_header := Label.new()
-	w_header.text = "二、传奇武器槽（击败守关 Boss 解锁更多）"
+	w_header.text = "二、传奇武器槽（同阶橙武 · 按流派切换）"
 	w_header.add_theme_font_size_override("font_size", 14)
-	w_header.add_theme_color_override("font_color", Color(0.84, 0.84, 0.92))
+	w_header.add_theme_color_override("font_color", Color(1.0, 0.76, 0.36))
 	loadout_box.add_child(w_header)
 
 	_armory_weapons_box = VBoxContainer.new()
@@ -1073,9 +1073,9 @@ func _build_armory_modal() -> void:
 	loadout_box.add_child(_armory_weapons_box)
 
 	var t_header := Label.new()
-	t_header.text = "三、传奇饰品槽"
+	t_header.text = "三、传奇饰品槽（同阶橙饰 · 按流派切换）"
 	t_header.add_theme_font_size_override("font_size", 14)
-	t_header.add_theme_color_override("font_color", Color(0.84, 0.84, 0.92))
+	t_header.add_theme_color_override("font_color", Color(1.0, 0.76, 0.36))
 	loadout_box.add_child(t_header)
 
 	_armory_trinkets_box = VBoxContainer.new()
@@ -1530,16 +1530,27 @@ func _rebuild_legendary_slot_list(container: VBoxContainer, slot_name: String, e
 		var unlocked := GameData.unlocked_legendaries.has(lid)
 		var equipped := (lid == equipped_id)
 		var is_new := unlocked and GameData.unseen_legendaries.has(lid)
-		var col: Color = item["color"]
+		var leg_col: Color = GameData.LEGENDARY_QUALITY_COLOR
+		var build_tag: String = str(item.get("build_tag", "传奇"))
 
 		var btn := Button.new()
 		btn.custom_minimum_size = Vector2(0, 78)
 		btn.focus_mode = Control.FOCUS_NONE
 		btn.text = ""
 		if unlocked:
-			var border_col := Color(0.38, 0.96, 1.0) if is_new else (col if equipped else Color(0.38, 0.36, 0.48))
-			var bg_col := Color(0.14, 0.22, 0.28) if is_new else (col.darkened(0.68) if equipped else Color(0.15, 0.14, 0.20))
-			_apply_btn_style(btn, bg_col, border_col, 10)
+			var border_col := leg_col.lightened(0.18) if (equipped or is_new) else Color(0.46, 0.36, 0.24)
+			var bg_col := Color(0.24, 0.16, 0.08, 0.96) if equipped else (Color(0.20, 0.15, 0.09, 0.96) if is_new else Color(0.14, 0.13, 0.19, 0.96))
+			var sb := _make_box_style(bg_col, border_col, 10)
+			if equipped:
+				sb.border_width_left = 5
+			var sb_hover := sb.duplicate() as StyleBoxFlat
+			sb_hover.bg_color = bg_col.lightened(0.08)
+			sb_hover.border_color = leg_col.lightened(0.22)
+			var sb_press := sb.duplicate() as StyleBoxFlat
+			sb_press.bg_color = bg_col.darkened(0.12)
+			btn.add_theme_stylebox_override("normal", sb)
+			btn.add_theme_stylebox_override("hover", sb_hover)
+			btn.add_theme_stylebox_override("pressed", sb_press)
 			btn.pressed.connect(func():
 				SfxManager.play("ui_click", 0.03, -1.0)
 				if slot_name == "weapon":
@@ -1554,7 +1565,7 @@ func _rebuild_legendary_slot_list(container: VBoxContainer, slot_name: String, e
 			)
 		else:
 			btn.disabled = true
-			_apply_btn_style(btn, Color(0.11, 0.10, 0.14), Color(0.26, 0.25, 0.32), 10)
+			_apply_btn_style(btn, Color(0.10, 0.09, 0.14), Color(0.26, 0.24, 0.30), 10)
 
 		var row := HBoxContainer.new()
 		row.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -1566,11 +1577,12 @@ func _rebuild_legendary_slot_list(container: VBoxContainer, slot_name: String, e
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		btn.add_child(row)
 
+		# 统一传奇橙金品质框：所有传奇武器/饰品均一眼识别为同阶橙装，彻底消除青/绿/紫/红品质误导
 		var frame := PanelContainer.new()
 		frame.custom_minimum_size = Vector2(54, 54)
 		frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var fsb := _make_box_style(Color(0.06, 0.05, 0.09, 0.96), Color(0.38, 0.96, 1.0) if is_new else (col if unlocked else Color(0.30, 0.28, 0.36)), 8)
+		var fsb := _make_box_style(Color(0.06, 0.05, 0.09, 0.96), leg_col if unlocked else Color(0.32, 0.28, 0.24), 8)
 		fsb.content_margin_left = 4
 		fsb.content_margin_right = 4
 		fsb.content_margin_top = 4
@@ -1593,23 +1605,60 @@ func _rebuild_legendary_slot_list(container: VBoxContainer, slot_name: String, e
 		text_v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.add_child(text_v)
 
+		var title_row := HBoxContainer.new()
+		title_row.add_theme_constant_override("separation", 6)
+		title_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		text_v.add_child(title_row)
+
 		var title_l := Label.new()
-		if unlocked:
-			var tag := "★ 已装备" if equipped else ("★ NEW · 点击装备" if is_new else "◆ 点击装备")
-			title_l.text = "%s  %s" % [tag, item["name"]]
-			title_l.add_theme_color_override("font_color", Color(0.46, 0.98, 1.0) if is_new else (col.lightened(0.28) if equipped else Color(0.98, 0.95, 0.88)))
-		else:
-			title_l.text = "未解锁（Boss 掉落）  %s" % item["name"]
-			title_l.add_theme_color_override("font_color", Color(0.62, 0.62, 0.70))
+		title_l.text = str(item["name"])
 		title_l.add_theme_font_size_override("font_size", 14)
+		title_l.add_theme_color_override("font_color", leg_col.lightened(0.24) if equipped else (leg_col.lightened(0.10) if unlocked else Color(0.64, 0.60, 0.62)))
 		title_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		text_v.add_child(title_l)
+		title_row.add_child(title_l)
+
+		# 中性锻铁流派定位标签（明确表达玩法流派而非稀有度强弱）
+		var tag_pill := PanelContainer.new()
+		tag_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var tsb := _make_box_style(Color(0.08, 0.08, 0.12, 0.92), Color(0.42, 0.40, 0.48, 0.85), 5)
+		tsb.content_margin_left = 5
+		tsb.content_margin_right = 5
+		tsb.content_margin_top = 1
+		tsb.content_margin_bottom = 1
+		tag_pill.add_theme_stylebox_override("panel", tsb)
+		var tag_lbl := Label.new()
+		tag_lbl.text = build_tag
+		tag_lbl.add_theme_font_size_override("font_size", 10)
+		tag_lbl.add_theme_color_override("font_color", Color(0.88, 0.87, 0.92) if unlocked else Color(0.56, 0.56, 0.64))
+		tag_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tag_pill.add_child(tag_lbl)
+		title_row.add_child(tag_pill)
+
+		var status_l := Label.new()
+		status_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		status_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		status_l.add_theme_font_size_override("font_size", 11)
+		if unlocked:
+			if equipped:
+				status_l.text = "★ 已装备"
+				status_l.add_theme_color_override("font_color", Color(1.0, 0.88, 0.36))
+			elif is_new:
+				status_l.text = "★ 新解锁"
+				status_l.add_theme_color_override("font_color", Color(1.0, 0.84, 0.32))
+			else:
+				status_l.text = "◆ 点击装备"
+				status_l.add_theme_color_override("font_color", Color(0.78, 0.76, 0.82))
+		else:
+			status_l.text = "Boss 掉落"
+			status_l.add_theme_color_override("font_color", Color(0.56, 0.56, 0.64))
+		status_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		title_row.add_child(status_l)
 
 		var desc_l := Label.new()
 		desc_l.text = str(item["desc"])
 		desc_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		desc_l.add_theme_font_size_override("font_size", 12)
-		desc_l.add_theme_color_override("font_color", Color(0.86, 0.85, 0.90) if unlocked else Color(0.54, 0.54, 0.62))
+		desc_l.add_theme_color_override("font_color", Color(0.88, 0.87, 0.92) if unlocked else Color(0.54, 0.54, 0.62))
 		desc_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		text_v.add_child(desc_l)
 

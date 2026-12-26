@@ -104,7 +104,9 @@ const SPECS := [
 	},
 ]
 
-# ======================== v0.3 6 件传奇特效装备 ========================
+# ======================== v0.3 6 件同阶传奇橙装（统一传奇橙金品质色 + 流派定位标签） ========================
+
+const LEGENDARY_QUALITY_COLOR := Color(1.0, 0.58, 0.14)
 
 const LEGENDARIES := [
 	{
@@ -112,7 +114,8 @@ const LEGENDARIES := [
 		"slot": "weapon",
 		"name": "逐风者的祝福之剑",
 		"short_name": "风剑",
-		"color": Color(0.38, 0.88, 1.0),
+		"build_tag": "群攻减速",
+		"color": LEGENDARY_QUALITY_COLOR,
 		"starter": true,
 		"desc": "普攻与大风车有 28% 概率触发【连锁闪电】，弹射 3 名敌人造成 75% 电击伤害并减速。",
 	},
@@ -121,7 +124,8 @@ const LEGENDARIES := [
 		"slot": "weapon",
 		"name": "影之哀伤",
 		"short_name": "橙斧",
-		"color": Color(0.78, 0.36, 1.0),
+		"build_tag": "爆发回血",
+		"color": LEGENDARY_QUALITY_COLOR,
 		"starter": false,
 		"desc": "每次暴击或击杀叠 1 层灵魂碎片，满 10 层自动引爆【暗影风暴】(280% 范围伤害 + 回 12% 血)。",
 	},
@@ -130,7 +134,8 @@ const LEGENDARIES := [
 		"slot": "weapon",
 		"name": "裂地者战锤",
 		"short_name": "裂地锤",
-		"color": Color(1.0, 0.52, 0.18),
+		"build_tag": "眩晕灼烧",
+		"color": LEGENDARY_QUALITY_COLOR,
 		"starter": false,
 		"desc": "【大跳】落地与【致死重劈】额外劈出前方熔岩裂隙，持续灼烧并眩晕路径敌人 0.8 秒。",
 	},
@@ -139,7 +144,8 @@ const LEGENDARIES := [
 		"slot": "trinket",
 		"name": "埃辛诺斯壁垒徽记",
 		"short_name": "蛋盾徽记",
-		"color": Color(0.35, 0.94, 0.62),
+		"build_tag": "盾反回血",
+		"color": LEGENDARY_QUALITY_COLOR,
 		"starter": true,
 		"desc": "【盾反】成功立刻回复 14% 最大生命，并将附近敌人拉近嘲讽且附加破甲。",
 	},
@@ -148,7 +154,8 @@ const LEGENDARIES := [
 		"slot": "trinket",
 		"name": "死神的意志",
 		"short_name": "意志饰品",
-		"color": Color(1.0, 0.78, 0.24),
+		"build_tag": "天神爆发",
+		"color": LEGENDARY_QUALITY_COLOR,
 		"starter": false,
 		"desc": "怒气获取 +30%；【天神下凡】持续时间 +3 秒，且期间每秒向周围发射一道剑气斩。",
 	},
@@ -157,7 +164,8 @@ const LEGENDARIES := [
 		"slot": "trinket",
 		"name": "死亡之钟",
 		"short_name": "死亡之钟",
-		"color": Color(1.0, 0.28, 0.38),
+		"build_tag": "暴击斩杀",
+		"color": LEGENDARY_QUALITY_COLOR,
 		"starter": false,
 		"desc": "暴击率 +12%；每次【斩杀】击杀敌人时，所有技能剩余冷却立刻缩短 2.0 秒。",
 	},
