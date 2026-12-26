@@ -1351,7 +1351,7 @@ func _pick_smart_set_slot(set_id: String) -> String:
 			missing.append(slot)
 	if not missing.is_empty() and randf() < 0.72:
 		return missing[randi() % missing.size()]
-	return GEAR_SLOTS[randi() % GEAR_SLOTS.size()]
+	return str(GEAR_SLOTS[randi() % GEAR_SLOTS.size()])
 
 func _roll_rarity_for_drop(key_lv: int, source: String) -> String:
 	var r := randf()
@@ -1478,7 +1478,7 @@ func roll_gear_item(key_lv: int, source: String, boss_id: String = "", upgrade: 
 			"legendary_id": "",
 		}
 
-	var slot := GEAR_SLOTS[randi() % GEAR_SLOTS.size()]
+	var slot: String = str(GEAR_SLOTS[randi() % GEAR_SLOTS.size()])
 	if force_first_boss_green:
 		var first_slots: Array[String] = ["weapon", "weapon", "chest", "helm", "gloves"]
 		slot = first_slots[randi() % first_slots.size()]

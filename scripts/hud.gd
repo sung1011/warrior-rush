@@ -1413,7 +1413,7 @@ func _close_armory() -> void:
 	SfxManager.play("ui_click", 0.03, -2.0)
 	if _armory_tab == "loadout":
 		if GameData.has_unseen_gear():
-			GameData.mark_gear_seen("")
+			GameData.mark_gear_seen()
 		if GameData.has_unseen_legendary():
 			GameData.mark_legendary_seen("")
 	if _armory_tab == "glyphs" and GameData.has_unseen_glyph():
@@ -2194,7 +2194,7 @@ func _rebuild_gear_paperdoll_ui() -> void:
 	auto_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	auto_btn.custom_minimum_size = Vector2(0, 32)
 	auto_btn.focus_mode = Control.FOCUS_NONE
-	auto_btn.text = "自动拆:%s" % GameData.get_auto_salvage_label()
+	auto_btn.text = GameData.get_auto_salvage_label()
 	auto_btn.add_theme_font_size_override("font_size", 11)
 	_apply_btn_style(auto_btn, Color(0.16, 0.16, 0.24), Color(0.56, 0.52, 0.68), 7)
 	auto_btn.pressed.connect(func():
