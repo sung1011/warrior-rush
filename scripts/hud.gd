@@ -379,15 +379,18 @@ func _build_ui() -> void:
 	_tip_panel = PanelContainer.new()
 	_tip_panel.position = Vector2(28, 190)
 	_tip_panel.size = Vector2(484, 38)
+	_tip_panel.custom_minimum_size = Vector2(484, 38)
 	_tip_panel.visible = false
 	_tip_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_tip_panel.add_theme_stylebox_override("panel", _make_box_style(Color(0.08, 0.08, 0.14, 0.90), Color(0.95, 0.76, 0.28), 10))
 	_combat_hud_root.add_child(_tip_panel)
 
 	_tip_label = Label.new()
+	_tip_label.custom_minimum_size = Vector2(460, 0)
+	_tip_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_tip_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_tip_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_tip_label.add_theme_font_size_override("font_size", 14)
+	_tip_label.add_theme_font_size_override("font_size", 13)
 	_tip_label.add_theme_color_override("font_color", Color(1.0, 0.94, 0.68))
 	_tip_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_tip_panel.add_child(_tip_label)

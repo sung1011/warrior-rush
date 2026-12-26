@@ -831,26 +831,26 @@ func _consume_buffered_action() -> void:
 
 func _check_contextual_tips(alive_enemies: Array[EnemyEntity]) -> void:
 	if not _seen_tips.has("parry_flash") and is_reflect_window_optimal():
-		_emit_tip("parry_flash", "提示：头顶出现青白【◆ 盾反!】闪星时按【盾反】，完美弹反并破防易伤+40%！")
+		_emit_tip("parry_flash", "头顶【◆ 盾反!】闪星时按【盾反】，弹反并破防易伤+40%！")
 	if not _seen_tips.has("interrupt"):
 		for e in alive_enemies:
 			if e.is_casting and e.cast_interruptible:
-				_emit_tip("interrupt", "提示：金色读条可打断！点【冲锋】立刻打断 +30怒并减半CD")
+				_emit_tip("interrupt", "金色读条可打断！点【冲锋】立刻打断 +30怒并减半CD")
 				break
 	if not _seen_tips.has("priest"):
 		for e in alive_enemies:
 			if e.archetype == EnemyEntity.Archetype.PRIEST and e.heal_link_target_id > 0:
-				_emit_tip("priest", "提示：后排【暗影祭司】绿光守护前排！用【冲锋】或【大跳】优先切奶")
+				_emit_tip("priest", "后排【暗影祭司】绿光护前排！用【冲锋】或【大跳】切奶")
 				break
 	if not _seen_tips.has("leap_red"):
 		for e in alive_enemies:
 			if e.is_telegraphing:
-				_emit_tip("leap_red", "提示：地面红圈蓄力！拖拽【大跳】躲避，或引爆前 0.5s 按【盾反】硬弹")
+				_emit_tip("leap_red", "地面红圈蓄力！拖拽【大跳】躲避，或引爆前按【盾反】硬弹")
 				break
 	if not _seen_tips.has("overload") and warrior.rage >= GameData.RAGE_OVERLOAD_THRESHOLD:
-		_emit_tip("overload", "提示：怒气已达 80！点【大风车】触发过载（满 100 变身天神下凡）")
+		_emit_tip("overload", "怒气已达 80！点【大风车】触发过载（满 100 变身天神）")
 	if not _seen_tips.has("execute") and find_execute_target() != null:
-		_emit_tip("execute", "提示：敌人进入斩杀线！点上方红色【斩杀】触发连环处决（可拆自爆尸）")
+		_emit_tip("execute", "敌人进入斩杀线！点上方红色【处决!】连环斩杀（可拆自爆）")
 
 func _emit_tip(tip_id: String, msg: String) -> void:
 	if _seen_tips.has(tip_id):
