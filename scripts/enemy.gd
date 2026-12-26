@@ -11,6 +11,8 @@ enum Archetype {
 	BOMBER,
 	ELITE,
 	BOSS,
+	GOBLIN,
+	CRYSTAL,
 }
 
 static var _next_id: int = 1
@@ -52,6 +54,11 @@ var warded_timer: float = 0.0 # 暗影祭司绿光连线守护 (-35% 受伤)
 var heal_link_target_id: int = -1 # 暗影祭司当前守护目标 ID
 var thorns_timer: float = 0.0 # 铁棘领主二阶段荆棘反甲
 var is_bomb_fusing: bool = false # 瘟疫自爆尸自爆倒计时
+var is_skeleton_swarm: bool = false # 嗜血骷髅潮专属脆皮狂骨
+var goblin_gold_timer: float = 0.95 # 财宝地精边跑边撒金币倒计时
+var goblin_flee_dir: Vector2 = Vector2(1.0, -0.35)
+var goblin_last_hp_step: int = 4 # 每损失 20% 生命爆一波金币
+var crystal_pulse_timer: float = 2.2 # 邪能水晶周期脉冲回血
 var caster_alt_index: int = 0
 var elite_alt_index: int = 0
 var boss_followup_cleaves: int = 0
@@ -186,11 +193,33 @@ static func create(p_type: Archetype, p_pos: Vector2, key_level: int, tyrannical
 					e.attack_range = 72.0
 					e.attack_cd = 1.5
 					e.special_cd = 1.9
+		Archetype.GOBLIN:
+			e.display_name = "财宝地精"
+			e.radius = 19.0
+			e.max_hp = 820.0 * hp_scale
+			e.atk = 0.0
+			e.move_speed = 148.0
+			e.attack_range = 40.0
+			e.attack_cd = 9.0
+			e.goblin_gold_timer = 0.75
+			e.goblin_flee_dir = Vector2(1.0 if randf() < 0.5 else -1.0, -0.45).normalized()
+			e.goblin_last_hp_step = 4
+		Archetype.CRYSTAL:
+			e.display_name = "邪能水晶"
+			e.radius = 23.0
+			e.max_hp = 540.0 * hp_scale
+			e.atk = 0.0
+			e.move_speed = 0.0
+			e.attack_range = 0.0
+			e.attack_cd = 9.0
+			e.crystal_pulse_timer = 2.4
 
 	e.hp = e.max_hp
 	return e
 
 func get_effective_speed() -> float:
+	if archetype == Archetype.CRYSTAL:
+		return 0.0
 	var spd := move_speed
 	if slow_timer > 0.0:
 		spd *= 0.70
@@ -224,7 +253,7 @@ func break_guard(p_stagger: float = 2.5) -> void:
 	special_cd = maxf(special_cd, 2.2)
 
 func apply_bolster() -> void:
-	if bolster_stacks >= 5 or archetype == Archetype.BOSS:
+	if bolster_stacks >= 5 or archetype == Archetype.BOSS or archetype == Archetype.GOBLIN or archetype == Archetype.CRYSTAL:
 		return
 	bolster_stacks += 1
 	var extra_hp := max_hp * 0.12
@@ -250,7 +279,7 @@ func apply_damage(raw_amount: float) -> float:
 		final_dmg *= (1.0 + GameData.CHARGE_SUNDER_BONUS)
 	if stagger_timer > 0.0:
 		final_dmg *= 1.40
-	if warded_timer > 0.0:
+	if warded_timer > 0.0 and archetype != Archetype.CRYSTAL:
 		final_dmg *= 0.65
 	hp = maxf(0.0, hp - final_dmg)
 	hit_flash = 0.14
@@ -263,17 +292,19 @@ func apply_damage(raw_amount: float) -> float:
 	return final_dmg
 
 func apply_knockback(impulse: Vector2) -> void:
+	if archetype == Archetype.CRYSTAL:
+		return
 	var mult := 0.22 if archetype == Archetype.BOSS else (0.50 if (archetype == Archetype.ELITE or archetype == Archetype.SHIELD_BEARER) else 1.0)
 	knockback_vel += impulse * mult
 
-func tick_visuals(dt: float, room_center_y: float) -> void:
+func tick_visuals(dt: float, room_center_y: float, room_center_x: float = 0.0, room_half_w: float = GameData.ARENA_HALF_WIDTH) -> void:
 	visual_scale = visual_scale.lerp(Vector2.ONE, clampf(dt * 12.0, 0.0, 1.0))
 	visual_facing = lerp_angle(visual_facing, facing_angle, clampf(dt * 14.0, 0.0, 1.0))
 	hit_jitter = maxf(0.0, hit_jitter - dt)
 	if knockback_vel.length_squared() > 9.0:
 		pos += knockback_vel * dt
 		knockback_vel *= exp(-11.0 * dt)
-		pos.x = clampf(pos.x, -GameData.ARENA_HALF_WIDTH + radius, GameData.ARENA_HALF_WIDTH - radius)
+		pos.x = clampf(pos.x, room_center_x - room_half_w + radius, room_center_x + room_half_w - radius)
 		pos.y = clampf(pos.y, room_center_y - GameData.ROOM_LENGTH * 0.45, room_center_y + GameData.ROOM_LENGTH * 0.45)
 	else:
 		knockback_vel = Vector2.ZERO
@@ -328,7 +359,7 @@ func interrupt_cast(p_stun_time: float) -> bool:
 func get_body_color() -> Color:
 	match archetype:
 		Archetype.MELEE:
-			return Color(0.56, 0.68, 0.34)
+			return Color(0.92, 0.88, 0.80) if is_skeleton_swarm else Color(0.56, 0.68, 0.34)
 		Archetype.CASTER:
 			return Color(0.55, 0.30, 0.85)
 		Archetype.SHIELD_BEARER:
@@ -339,6 +370,10 @@ func get_body_color() -> Color:
 			return Color(1.0, 0.44, 0.16)
 		Archetype.ELITE:
 			return Color(0.84, 0.36, 0.22)
+		Archetype.GOBLIN:
+			return Color(1.0, 0.84, 0.24)
+		Archetype.CRYSTAL:
+			return Color(0.28, 0.98, 0.56)
 		Archetype.BOSS:
 			match boss_variant:
 				"flame_weaver":
@@ -348,3 +383,4 @@ func get_body_color() -> Color:
 				_:
 					return Color(0.72, 0.14, 0.22)
 	return Color.WHITE
+

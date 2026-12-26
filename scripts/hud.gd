@@ -4,6 +4,8 @@ extends CanvasLayer
 ## v0.7 锻铁质感 9:16 竖屏单手 HUD：实机地牢标题界面、电影感进场横幅、专属图标扇形冷却徽章、缓降金属资源条与哈迪斯风格心能卡
 
 signal anima_picked(anima_id: String)
+signal branch_gate_picked(side: int)
+signal dark_pact_picked(pact_id: String)
 signal restart_requested(next_key: int)
 
 var arena: CombatArena = null
@@ -108,6 +110,26 @@ var _anima_elevated: bool = false
 var _anima_timer: float = 0.0
 var _anima_duration: float = 10.0
 var _anima_pending_ids: Array[String] = []
+
+# v0.12 分岔双门 & 暗影血契坛非暂停拇指选卡条
+var _gate_panel: PanelContainer
+var _gate_cards_box: HBoxContainer
+var _gate_heading_lbl: Label
+var _gate_timer_lbl: Label
+var _gate_timer_bar: UiWidgets.TactileBar
+var _gate_active: bool = false
+var _gate_timer: float = 0.0
+var _gate_duration: float = 8.5
+
+var _pact_panel: PanelContainer
+var _pact_cards_box: HBoxContainer
+var _pact_heading_lbl: Label
+var _pact_timer_lbl: Label
+var _pact_timer_bar: UiWidgets.TactileBar
+var _pact_active: bool = false
+var _pact_timer: float = 0.0
+var _pact_duration: float = 10.0
+var _pact_pending_ids: Array[String] = []
 
 var _armory_panel: PanelContainer
 var _armory_tab: String = "loadout" # "loadout" | "glyphs" | "talents"
@@ -544,6 +566,7 @@ func _build_ui() -> void:
 	root.add_child(_modal_backdrop)
 
 	_build_anima_modal()
+	_build_branch_and_pact_panels()
 	# 确保暂停暗罩、暂停徽标与菜单抽屉始终位于 _combat_hud_root 场景树最顶层，避免任何后添加控件拦截点击
 	_combat_hud_root.move_child(_menu_backdrop, -1)
 	_combat_hud_root.move_child(_pause_badge, -1)
@@ -562,6 +585,23 @@ func try_pick_anima_by_index(idx: int) -> bool:
 	if not _anima_active or idx < 0 or idx >= _anima_pending_ids.size():
 		return false
 	_pick_quick_anima(_anima_pending_ids[idx])
+	return true
+
+func try_pick_gate_by_index(side: int) -> bool:
+	if not _gate_active or side < 0 or side > 1:
+		return false
+	SfxManager.play("ui_click", 0.03, 0.0)
+	dismiss_branch_choices()
+	branch_gate_picked.emit(side)
+	return true
+
+func try_pick_pact_by_index(idx: int) -> bool:
+	if not _pact_active or idx < 0 or idx >= _pact_pending_ids.size():
+		return false
+	SfxManager.play("ui_click", 0.03, 0.0)
+	var pid := _pact_pending_ids[idx]
+	dismiss_altar_pacts()
+	dark_pact_picked.emit(pid)
 	return true
 
 func _set_more_drawer(open: bool) -> void:
@@ -921,6 +961,105 @@ func _build_anima_modal() -> void:
 	_anima_cards_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_anima_cards_box.add_theme_constant_override("separation", 7)
 	vbox.add_child(_anima_cards_box)
+
+func _build_branch_and_pact_panels() -> void:
+	# 1. 分岔双门快速选路条（位于拇指热区，不遮挡上方双符文拱门，也可直接点击屏幕上的左/右拱门）
+	_gate_panel = PanelContainer.new()
+	_gate_panel.position = Vector2(14, 578)
+	_gate_panel.size = Vector2(512, 132)
+	_gate_panel.visible = false
+	_gate_panel.z_index = 16
+	var gsb := _make_box_style(Color(0.08, 0.07, 0.14, 0.95), Color(0.96, 0.78, 0.30, 0.96), 12)
+	gsb.content_margin_left = 10
+	gsb.content_margin_right = 10
+	gsb.content_margin_top = 7
+	gsb.content_margin_bottom = 8
+	_gate_panel.add_theme_stylebox_override("panel", gsb)
+	_combat_hud_root.add_child(_gate_panel)
+
+	var gv := VBoxContainer.new()
+	gv.add_theme_constant_override("separation", 5)
+	_gate_panel.add_child(gv)
+
+	var gh := HBoxContainer.new()
+	gh.add_theme_constant_override("separation", 6)
+	gh.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gv.add_child(gh)
+
+	_gate_heading_lbl = Label.new()
+	_gate_heading_lbl.text = "★ 分岔双门 · 抉择前方路线 ★"
+	_gate_heading_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_gate_heading_lbl.add_theme_font_size_override("font_size", 13)
+	_gate_heading_lbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.38))
+	_gate_heading_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gh.add_child(_gate_heading_lbl)
+
+	_gate_timer_lbl = Label.new()
+	_gate_timer_lbl.text = "9s 自动选左"
+	_gate_timer_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_gate_timer_lbl.add_theme_font_size_override("font_size", 11)
+	_gate_timer_lbl.add_theme_color_override("font_color", Color(0.84, 0.82, 0.92))
+	_gate_timer_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gh.add_child(_gate_timer_lbl)
+
+	_gate_timer_bar = UiWidgets.TactileBar.new()
+	_gate_timer_bar.custom_minimum_size = Vector2(0, 5)
+	_gate_timer_bar.configure(Color(1.0, 0.82, 0.28), Color(0.42, 0.34, 0.20), 8, _ui_font)
+	gv.add_child(_gate_timer_bar)
+
+	_gate_cards_box = HBoxContainer.new()
+	_gate_cards_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_gate_cards_box.add_theme_constant_override("separation", 10)
+	gv.add_child(_gate_cards_box)
+
+	# 2. 暗影血契坛三选一非暂停拇指卡条
+	_pact_panel = PanelContainer.new()
+	_pact_panel.position = Vector2(14, 578)
+	_pact_panel.size = Vector2(512, 132)
+	_pact_panel.visible = false
+	_pact_panel.z_index = 16
+	var psb := _make_box_style(Color(0.10, 0.07, 0.16, 0.96), Color(0.78, 0.46, 1.0, 0.96), 12)
+	psb.content_margin_left = 8
+	psb.content_margin_right = 8
+	psb.content_margin_top = 7
+	psb.content_margin_bottom = 8
+	_pact_panel.add_theme_stylebox_override("panel", psb)
+	_combat_hud_root.add_child(_pact_panel)
+
+	var pv := VBoxContainer.new()
+	pv.add_theme_constant_override("separation", 5)
+	_pact_panel.add_child(pv)
+
+	var ph := HBoxContainer.new()
+	ph.add_theme_constant_override("separation", 6)
+	ph.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pv.add_child(ph)
+
+	_pact_heading_lbl = Label.new()
+	_pact_heading_lbl.text = "★ 暗影血契坛 · 风险契约或圣光休整 ★"
+	_pact_heading_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_pact_heading_lbl.add_theme_font_size_override("font_size", 13)
+	_pact_heading_lbl.add_theme_color_override("font_color", Color(0.86, 0.64, 1.0))
+	_pact_heading_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ph.add_child(_pact_heading_lbl)
+
+	_pact_timer_lbl = Label.new()
+	_pact_timer_lbl.text = "10s 自动休整"
+	_pact_timer_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_pact_timer_lbl.add_theme_font_size_override("font_size", 11)
+	_pact_timer_lbl.add_theme_color_override("font_color", Color(0.84, 0.82, 0.92))
+	_pact_timer_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ph.add_child(_pact_timer_lbl)
+
+	_pact_timer_bar = UiWidgets.TactileBar.new()
+	_pact_timer_bar.custom_minimum_size = Vector2(0, 5)
+	_pact_timer_bar.configure(Color(0.76, 0.44, 1.0), Color(0.36, 0.22, 0.50), 8, _ui_font)
+	pv.add_child(_pact_timer_bar)
+
+	_pact_cards_box = HBoxContainer.new()
+	_pact_cards_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_pact_cards_box.add_theme_constant_override("separation", 7)
+	pv.add_child(_pact_cards_box)
 
 func _build_armory_modal() -> void:
 	_armory_panel = PanelContainer.new()
@@ -2976,10 +3115,212 @@ func _dismiss_quick_anima() -> void:
 	if _anima_panel != null:
 		_anima_panel.visible = false
 
+func show_branch_choices(options: Array, next_room_idx: int) -> void:
+	if options.size() < 2 or _gate_panel == null:
+		return
+	_set_more_drawer(false)
+	_dismiss_quick_anima()
+	dismiss_altar_pacts()
+	_gate_active = true
+	_gate_timer = _gate_duration
+	if _gate_heading_lbl != null:
+		_gate_heading_lbl.text = "★ 分岔双门 · 抉择第 %d 房（点门 / 点卡 / 拖大跳破门）★" % next_room_idx
+	if _gate_timer_lbl != null:
+		_gate_timer_lbl.text = "%ds 自动选左" % int(ceilf(_gate_timer))
+
+	for child in _gate_cards_box.get_children():
+		_gate_cards_box.remove_child(child)
+		child.queue_free()
+
+	for side_i in range(2):
+		var opt: Dictionary = options[side_i]
+		var accent: Color = opt.get("color", Color(1.0, 0.84, 0.28))
+		var side_tag := "◀ 左门 [A]" if side_i == 0 else "右门 [D] ▶"
+		var card_btn := Button.new()
+		card_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card_btn.custom_minimum_size = Vector2(0, 82)
+		card_btn.focus_mode = Control.FOCUS_NONE
+		card_btn.text = ""
+		var csb := _make_box_style(Color(0.12, 0.11, 0.18, 0.96), accent, 10)
+		csb.border_width_left = 5
+		csb.content_margin_left = 10
+		csb.content_margin_right = 8
+		csb.content_margin_top = 6
+		csb.content_margin_bottom = 6
+		var chov := csb.duplicate() as StyleBoxFlat
+		chov.bg_color = Color(0.18, 0.16, 0.28, 0.98)
+		chov.border_color = accent.lightened(0.24)
+		var cprs := csb.duplicate() as StyleBoxFlat
+		cprs.bg_color = Color(0.08, 0.07, 0.13, 0.96)
+		card_btn.add_theme_stylebox_override("normal", csb)
+		card_btn.add_theme_stylebox_override("hover", chov)
+		card_btn.add_theme_stylebox_override("pressed", cprs)
+
+		var inner := VBoxContainer.new()
+		inner.set_anchors_preset(Control.PRESET_FULL_RECT)
+		inner.offset_left = 10
+		inner.offset_top = 5
+		inner.offset_right = -8
+		inner.offset_bottom = -5
+		inner.add_theme_constant_override("separation", 2)
+		inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card_btn.add_child(inner)
+
+		var top_row := HBoxContainer.new()
+		top_row.add_theme_constant_override("separation", 5)
+		top_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		inner.add_child(top_row)
+
+		var side_lbl := Label.new()
+		side_lbl.text = "%s · %s" % [side_tag, str(opt.get("tag", ""))]
+		side_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		side_lbl.add_theme_font_size_override("font_size", 11)
+		side_lbl.add_theme_color_override("font_color", accent.lightened(0.20))
+		side_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		top_row.add_child(side_lbl)
+
+		var name_lbl := Label.new()
+		name_lbl.text = "【%s】%s" % [str(opt.get("icon_glyph", "战")), str(opt.get("name", ""))]
+		name_lbl.add_theme_font_size_override("font_size", 15)
+		name_lbl.add_theme_color_override("font_color", Color(1.0, 0.95, 0.80))
+		name_lbl.add_theme_color_override("font_outline_color", Color(0.04, 0.03, 0.06, 0.95))
+		name_lbl.add_theme_constant_override("outline_size", 2)
+		name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		inner.add_child(name_lbl)
+
+		var desc_lbl := Label.new()
+		desc_lbl.text = str(opt.get("reward_hint", ""))
+		desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		desc_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		desc_lbl.add_theme_font_size_override("font_size", 11)
+		desc_lbl.add_theme_color_override("font_color", Color(0.88, 0.88, 0.94))
+		desc_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		inner.add_child(desc_lbl)
+
+		var picked_side := side_i
+		card_btn.pressed.connect(func():
+			try_pick_gate_by_index(picked_side)
+		)
+		_gate_cards_box.add_child(card_btn)
+
+	var target_y := _get_vp_h() - _safe_bot_inset - 384.0
+	_gate_panel.visible = true
+	_gate_panel.position = Vector2(14.0, target_y + 12.0)
+	_gate_panel.modulate = Color(1.0, 1.0, 1.0, 0.0)
+	var tw := create_tween()
+	tw.tween_property(_gate_panel, "modulate:a", 1.0, 0.18)
+
+func dismiss_branch_choices() -> void:
+	_gate_active = false
+	_gate_timer = 0.0
+	if _gate_panel != null:
+		_gate_panel.visible = false
+
+func show_altar_pacts(pacts: Array) -> void:
+	if pacts.is_empty() or _pact_panel == null:
+		return
+	_set_more_drawer(false)
+	_dismiss_quick_anima()
+	dismiss_branch_choices()
+	_pact_active = true
+	_pact_timer = _pact_duration
+	_pact_pending_ids.clear()
+	if _pact_timer_lbl != null:
+		_pact_timer_lbl.text = "%ds 自动休整" % int(ceilf(_pact_timer))
+
+	for child in _pact_cards_box.get_children():
+		_pact_cards_box.remove_child(child)
+		child.queue_free()
+
+	var key_tags := ["[Z]", "[X]", "[C]"]
+	for idx in range(pacts.size()):
+		var p: Dictionary = pacts[idx]
+		var pid := str(p.get("id", "light_rest"))
+		var accent: Color = p.get("color", Color(0.76, 0.44, 1.0))
+		_pact_pending_ids.append(pid)
+
+		var card_btn := Button.new()
+		card_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card_btn.custom_minimum_size = Vector2(0, 82)
+		card_btn.focus_mode = Control.FOCUS_NONE
+		card_btn.text = ""
+		var csb := _make_box_style(Color(0.13, 0.10, 0.20, 0.96), accent, 10)
+		csb.border_width_left = 4
+		csb.content_margin_left = 8
+		csb.content_margin_right = 6
+		csb.content_margin_top = 6
+		csb.content_margin_bottom = 6
+		var chov := csb.duplicate() as StyleBoxFlat
+		chov.bg_color = Color(0.20, 0.15, 0.30, 0.98)
+		chov.border_color = accent.lightened(0.24)
+		var cprs := csb.duplicate() as StyleBoxFlat
+		cprs.bg_color = Color(0.09, 0.07, 0.15, 0.96)
+		card_btn.add_theme_stylebox_override("normal", csb)
+		card_btn.add_theme_stylebox_override("hover", chov)
+		card_btn.add_theme_stylebox_override("pressed", cprs)
+
+		var inner := VBoxContainer.new()
+		inner.set_anchors_preset(Control.PRESET_FULL_RECT)
+		inner.offset_left = 8
+		inner.offset_top = 5
+		inner.offset_right = -6
+		inner.offset_bottom = -5
+		inner.add_theme_constant_override("separation", 2)
+		inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card_btn.add_child(inner)
+
+		var cost_lbl := Label.new()
+		var k_hint: String = key_tags[idx] if idx < key_tags.size() else ""
+		cost_lbl.text = "%s %s" % [str(p.get("cost_label", "")), k_hint]
+		cost_lbl.add_theme_font_size_override("font_size", 10)
+		cost_lbl.add_theme_color_override("font_color", Color(0.42, 0.98, 0.66) if bool(p.get("is_safe", false)) else Color(1.0, 0.48, 0.48))
+		cost_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		inner.add_child(cost_lbl)
+
+		var name_lbl := Label.new()
+		name_lbl.text = str(p.get("name", ""))
+		name_lbl.add_theme_font_size_override("font_size", 14)
+		name_lbl.add_theme_color_override("font_color", Color(1.0, 0.94, 0.80))
+		name_lbl.add_theme_color_override("font_outline_color", Color(0.04, 0.03, 0.06, 0.95))
+		name_lbl.add_theme_constant_override("outline_size", 2)
+		name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		inner.add_child(name_lbl)
+
+		var desc_lbl := Label.new()
+		desc_lbl.text = str(p.get("short", ""))
+		desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		desc_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		desc_lbl.add_theme_font_size_override("font_size", 11)
+		desc_lbl.add_theme_color_override("font_color", Color(0.88, 0.88, 0.95))
+		desc_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		inner.add_child(desc_lbl)
+
+		var picked_idx := idx
+		card_btn.pressed.connect(func():
+			try_pick_pact_by_index(picked_idx)
+		)
+		_pact_cards_box.add_child(card_btn)
+
+	var target_y := _get_vp_h() - _safe_bot_inset - 384.0
+	_pact_panel.visible = true
+	_pact_panel.position = Vector2(14.0, target_y + 12.0)
+	_pact_panel.modulate = Color(1.0, 1.0, 1.0, 0.0)
+	var tw := create_tween()
+	tw.tween_property(_pact_panel, "modulate:a", 1.0, 0.18)
+
+func dismiss_altar_pacts() -> void:
+	_pact_active = false
+	_pact_timer = 0.0
+	_pact_pending_ids.clear()
+	if _pact_panel != null:
+		_pact_panel.visible = false
+
 func show_victory(summary: Dictionary) -> void:
 	_set_more_drawer(false)
 	_reset_leap_pointer()
 	_dismiss_quick_anima()
+	dismiss_branch_choices()
+	dismiss_altar_pacts()
 	_modal_backdrop.visible = true
 	_armory_panel.visible = false
 	_pop_modal(_result_panel)
@@ -3089,6 +3430,8 @@ func show_defeat(summary: Dictionary) -> void:
 	_set_more_drawer(false)
 	_reset_leap_pointer()
 	_dismiss_quick_anima()
+	dismiss_branch_choices()
+	dismiss_altar_pacts()
 	_modal_backdrop.visible = true
 	_armory_panel.visible = false
 	_result_armory_default_tab = "loadout" if (GameData.has_any_gear_upgrade_in_bag() or GameData.can_enhance_any_slot()) else "talents"
@@ -3143,6 +3486,8 @@ func hide_modals() -> void:
 	_reset_leap_pointer()
 	_modal_backdrop.visible = false
 	_dismiss_quick_anima()
+	dismiss_branch_choices()
+	dismiss_altar_pacts()
 	_armory_panel.visible = false
 	_result_panel.visible = false
 	_reopen_result_after_armory = false
@@ -3275,7 +3620,8 @@ func _process(delta: float) -> void:
 	var sm_cap := 8 if GameData.get_legendary_stars("shadowmourne") >= 3 else 10
 	var extra_stack := (" | 灵魂 %d/%d" % [w.shadowmourne_stacks, sm_cap]) if w.weapon_id == "shadowmourne" else ""
 	var bless_tag := (" | 赐福+%d%%" % (w.battle_blessing_stacks * 12)) if w.battle_blessing_stacks > 0 else ""
-	_lbl_loadout.text = "%s · 装等%d | 金币 %d | 勇气 %d%s%s%s" % [spec_name, avg_ilvl, GameData.gold, GameData.valor_points, best_set_tag, extra_stack, bless_tag]
+	var pact_tag := (" | %s" % "/".join(w.pact_names)) if not w.pact_names.is_empty() else ""
+	_lbl_loadout.text = "%s · 装等%d | 金币 %d | 勇气 %d%s%s%s%s" % [spec_name, avg_ilvl, GameData.gold, GameData.valor_points, best_set_tag, extra_stack, bless_tag, pact_tag]
 
 	_lbl_timer.text = _format_time(arena.run_elapsed)
 	if arena.run_elapsed <= 150.0:
@@ -3289,11 +3635,14 @@ func _process(delta: float) -> void:
 		_refresh_anima_strip(w.anima_ids)
 
 	var boss := arena.get_active_boss()
+	var room_ev := arena.get_room_event_status() if boss == null else {}
+	var top_bar_active := (boss != null or not room_ev.is_empty())
 	if boss != null:
 		_boss_box.visible = true
 		var phase_tag := " · ★狂暴P2" if boss.boss_phase2 else ""
 		_boss_name_lbl.text = "%s%s  (%d%%)" % [boss.display_name, phase_tag, int(round(boss.hp_ratio() * 100.0))]
 		_boss_name_lbl.add_theme_color_override("font_color", Color(1.0, 0.46, 0.24) if boss.boss_phase2 else Color(1.0, 0.84, 0.76))
+		_boss_hp_bar.fill_color = Color(0.88, 0.16, 0.22)
 		_boss_hp_bar.set_state(delta, boss.hp_ratio(), "%d / %d" % [int(round(boss.hp)), int(round(boss.max_hp))], 0.0, boss.hp_ratio() <= w.get_execute_threshold() or boss.boss_phase2)
 		if boss.stagger_timer > 0.0:
 			_boss_cast_bar.visible = true
@@ -3319,22 +3668,30 @@ func _process(delta: float) -> void:
 			_boss_cast_bar.set_state(delta, clampf(boss.thorns_timer / 2.6, 0.0, 1.0), "铁棘反甲 %.1fs  【留技能等破防】" % boss.thorns_timer, 0.0, true)
 		else:
 			_boss_cast_bar.visible = false
+	elif not room_ev.is_empty():
+		_boss_box.visible = true
+		var ev_col: Color = room_ev.get("color", Color(1.0, 0.84, 0.24))
+		_boss_name_lbl.text = str(room_ev.get("title", ""))
+		_boss_name_lbl.add_theme_color_override("font_color", ev_col.lightened(0.22))
+		_boss_hp_bar.fill_color = ev_col
+		_boss_hp_bar.set_state(delta, float(room_ev.get("ratio", 1.0)), str(room_ev.get("bar_text", "")), 0.0, bool(room_ev.get("urgent", false)))
+		_boss_cast_bar.visible = false
 	else:
 		_boss_box.visible = false
 
-	# 引导条自动避让顶部横幅、Boss 血条与菜单抽屉，杜绝重叠
+	# 引导条自动避让顶部横幅、Boss/机制房进度条与菜单抽屉，杜绝重叠
 	if _more_drawer != null and _more_drawer.visible:
 		_tip_panel.visible = false
 	elif _tip_panel.visible:
-		var tip_y := (192.0 if (boss != null) else 126.0) + _safe_top_inset
+		var tip_y := (192.0 if top_bar_active else 126.0) + _safe_top_inset
 		if _banner_panel != null and _banner_panel.visible:
 			tip_y += 74.0
 		_tip_panel.position.y = tip_y
 
-	# 右侧连击与战斗评价刷新（自动避让 Boss 血条、顶部横幅与引导条，绝不三方撞车）
+	# 右侧连击与战斗评价刷新（自动避让 Boss/机制房进度条、顶部横幅与引导条，绝不三方撞车）
 	if arena.combo_count >= 2 and arena.phase == CombatArena.RunPhase.FIGHTING:
 		_combo_panel.visible = true
-		var combo_y := (272.0 if (boss != null) else 204.0) + _safe_top_inset
+		var combo_y := (272.0 if top_bar_active else 204.0) + _safe_top_inset
 		if _tip_panel != null and _tip_panel.visible:
 			var tip_bottom := _tip_panel.position.y + maxf(36.0, _tip_panel.size.y)
 			combo_y = maxf(combo_y, tip_bottom + 8.0)
@@ -3410,18 +3767,48 @@ func _process(delta: float) -> void:
 			if _anima_timer <= 0.0 and not _anima_pending_ids.is_empty():
 				_pick_quick_anima(_anima_pending_ids[0])
 
-	# 4 枚常驻锻铁圆环技能徽章（支持真实扇形冷却扫光 & 2层充能宝石）
+	# 分岔双门拇指选路条（仅 GATE_SELECT 阶段显示，不暂停世界，8.5s 自动进左门保流畅）
+	if _gate_active and _gate_panel != null:
+		var gate_y := _get_vp_h() - _safe_bot_inset - 384.0
+		_gate_panel.position.y = lerpf(_gate_panel.position.y, gate_y, clampf(delta * 12.0, 0.0, 1.0))
+		if not arena.paused_by_menu and arena.phase == CombatArena.RunPhase.GATE_SELECT:
+			_gate_timer -= delta
+			var gr := clampf(_gate_timer / maxf(0.1, _gate_duration), 0.0, 1.0)
+			if _gate_timer_lbl != null:
+				_gate_timer_lbl.text = "%ds 自动选左" % maxi(1, int(ceilf(_gate_timer)))
+			if _gate_timer_bar != null:
+				_gate_timer_bar.set_state(delta, gr, "", 0.0, _gate_timer <= 2.5)
+			if _gate_timer <= 0.0:
+				try_pick_gate_by_index(0)
+
+	# 暗影血契坛拇指三选一卡条（10s 自动选择安全【圣光休整】防挂机卡住）
+	if _pact_active and _pact_panel != null:
+		var pact_y := _get_vp_h() - _safe_bot_inset - 384.0
+		_pact_panel.position.y = lerpf(_pact_panel.position.y, pact_y, clampf(delta * 12.0, 0.0, 1.0))
+		if not arena.paused_by_menu and arena.phase == CombatArena.RunPhase.FIGHTING and arena.altar_waiting:
+			_pact_timer -= delta
+			var pr := clampf(_pact_timer / maxf(0.1, _pact_duration), 0.0, 1.0)
+			if _pact_timer_lbl != null:
+				_pact_timer_lbl.text = "%ds 自动休整" % maxi(1, int(ceilf(_pact_timer)))
+			if _pact_timer_bar != null:
+				_pact_timer_bar.set_state(delta, pr, "", 0.0, _pact_timer <= 3.0)
+			if _pact_timer <= 0.0:
+				var safe_idx := _pact_pending_ids.find("light_rest")
+				try_pick_pact_by_index(safe_idx if safe_idx >= 0 else 0)
+
+	# 4 枚常驻锻铁圆环技能徽章（支持真实扇形冷却扫光 & 2层充能宝石 & 选门破门提示）
+	var in_fork := (arena.phase == CombatArena.RunPhase.GATE_SELECT)
 	var max_chg := w.get_max_charge_charges()
-	var charge_display_cd := w.charge_cd if w.charge_charges == 0 else 0.0
+	var charge_display_cd := 0.0 if in_fork else (w.charge_cd if w.charge_charges == 0 else 0.0)
 	var has_int := _has_casting_enemy()
-	var charge_sub := "打断!" if has_int else ("破盾!" if _has_shielded_enemy() else ("聚怪" if w.spec_id == "prot" else "+12怒"))
-	_btn_charge.update_state(delta, "冲锋", charge_sub, charge_display_cd, GameData.CHARGE_CD, false, has_int, w.charge_charges, max_chg)
+	var charge_sub := "破门冲入!" if in_fork else ("打断!" if has_int else ("破盾!" if _has_shielded_enemy() else ("聚怪" if w.spec_id == "prot" else "+12怒")))
+	_btn_charge.update_state(delta, "冲锋", charge_sub, charge_display_cd, GameData.CHARGE_CD, false, has_int or in_fork, w.charge_charges, max_chg)
 
 	var bs_overload := (w.rage >= GameData.RAGE_OVERLOAD_THRESHOLD or w.is_avatar_active()) and w.bladestorm_cd <= 0.0
 	_btn_bladestorm.update_state(delta, "大风车", "★过载!" if bs_overload else "顺劈", w.bladestorm_cd, w.get_bladestorm_cd_base(), false, bs_overload)
 
-	var leap_sub := "松手取消" if arena.leap_aim_canceled else ("慢动作" if arena.is_aiming_leap else "躲避!")
-	_btn_leap.update_state(delta, "大跳", leap_sub, w.leap_cd, w.get_leap_cd_base(), false, _has_telegraph_enemy() or arena.is_aiming_leap)
+	var leap_sub := "松手取消" if arena.leap_aim_canceled else ("拖向门破入" if in_fork else ("慢动作" if arena.is_aiming_leap else "躲避!"))
+	_btn_leap.update_state(delta, "大跳", leap_sub, 0.0 if in_fork else w.leap_cd, w.get_leap_cd_base(), false, _has_telegraph_enemy() or arena.is_aiming_leap or in_fork)
 
 	var ref_hot := arena.is_reflect_window_optimal()
 	var ref_sub := "完美期!" if w.is_perfect_reflect() else ("★立刻盾反!" if (ref_hot and w.reflect_cd <= 0.0) else "弹反")
@@ -3438,7 +3825,11 @@ func _format_room_pips(room_idx: int) -> String:
 			parts.append("◆")
 		else:
 			parts.append("◇")
-	var label := "Boss 决战" if room_idx == 4 else ("房%d/4 · 波%d/%d" % [room_idx, arena.room_wave, arena.room_max_waves])
+	if arena.phase == CombatArena.RunPhase.GATE_SELECT:
+		return "%s  分岔选门" % " ".join(parts)
+	var arch := GameData.get_room_archetype(arena.current_room_type)
+	var short_n := str(arch.get("short_name", "战厅"))
+	var label := "首领决战" if room_idx == 4 else (("%s·波%d/%d" % [short_n, arena.room_wave, arena.room_max_waves]) if arena.room_max_waves > 1 else ("%s·%.0fs" % [short_n, arena.room_event_timer] if arena.room_event_timer > 0.1 else short_n))
 	return "%s  %s" % [" ".join(parts), label]
 
 func _has_casting_enemy() -> bool:

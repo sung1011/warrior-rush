@@ -13,11 +13,17 @@ var _key_leap_start_mouse: Vector2 = Vector2.ZERO
 func _ready() -> void:
 	hud.setup(arena)
 	arena.anima_choice_requested.connect(hud.show_anima_choices)
+	arena.branch_choice_requested.connect(hud.show_branch_choices)
+	arena.branch_choice_resolved.connect(hud.dismiss_branch_choices)
+	arena.altar_pact_requested.connect(hud.show_altar_pacts)
+	arena.altar_pact_resolved.connect(hud.dismiss_altar_pacts)
 	arena.run_victory.connect(hud.show_victory)
 	arena.run_defeat.connect(hud.show_defeat)
 	arena.tip_triggered.connect(hud.show_tip)
 	arena.banner_requested.connect(hud.show_banner)
 	hud.anima_picked.connect(arena.apply_selected_anima)
+	hud.branch_gate_picked.connect(func(side: int): arena.choose_branch_gate(side, false))
+	hud.dark_pact_picked.connect(arena.apply_dark_pact)
 	hud.restart_requested.connect(_on_restart_requested)
 
 func _on_restart_requested(next_key: int) -> void:
@@ -38,7 +44,7 @@ func _cancel_key_leap(show_feedback: bool = true) -> void:
 func _process(delta: float) -> void:
 	if not _key_leap_held:
 		return
-	if arena == null or arena.phase != CombatArena.RunPhase.FIGHTING or arena.paused_by_menu:
+	if arena == null or (arena.phase != CombatArena.RunPhase.FIGHTING and arena.phase != CombatArena.RunPhase.GATE_SELECT) or arena.paused_by_menu:
 		_cancel_key_leap(false)
 		return
 	_key_leap_elapsed += delta
@@ -67,6 +73,20 @@ func _input(event: InputEvent) -> void:
 			if arena != null:
 				arena.commit_leap(use_aim)
 
+func _unhandled_input(event: InputEvent) -> void:
+	if arena == null or arena.phase != CombatArena.RunPhase.GATE_SELECT or arena.paused_by_menu:
+		return
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+			if arena.try_click_world_gate(mb.position):
+				get_viewport().set_input_as_handled()
+	elif event is InputEventScreenTouch:
+		var st := event as InputEventScreenTouch
+		if st.pressed:
+			if arena.try_click_world_gate(st.position):
+				get_viewport().set_input_as_handled()
+
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not (event is InputEventKey) or not event.pressed or event.echo:
 		return
@@ -82,7 +102,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		if hud.is_menu_drawer_open():
 			hud.set_menu_drawer(false)
 			return
-		if arena.phase == CombatArena.RunPhase.FIGHTING or arena.phase == CombatArena.RunPhase.TRANSITIONING:
+		if arena.phase == CombatArena.RunPhase.FIGHTING or arena.phase == CombatArena.RunPhase.TRANSITIONING or arena.phase == CombatArena.RunPhase.GATE_SELECT:
 			hud.set_menu_drawer(true)
 			return
 		return
@@ -94,16 +114,25 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			hud.open_armory(false, "loadout")
 		return
 
-	# 悬浮心能条快捷选卡：Z / X / C 直接点选 1 / 2 / 3 号心能
+	# 分岔双门快捷键：A / Left / Z = 左门，D / Right / X = 右门
+	if arena.phase == CombatArena.RunPhase.GATE_SELECT:
+		if k.keycode == KEY_A or k.keycode == KEY_LEFT or k.keycode == KEY_Z:
+			if hud.try_pick_gate_by_index(0):
+				return
+		elif k.keycode == KEY_D or k.keycode == KEY_RIGHT or k.keycode == KEY_X:
+			if hud.try_pick_gate_by_index(1):
+				return
+
+	# 悬浮心能条 / 暗影血契坛快捷选卡：Z / X / C
 	match k.keycode:
 		KEY_Z:
-			if hud.try_pick_anima_by_index(0):
+			if hud.try_pick_pact_by_index(0) or hud.try_pick_anima_by_index(0):
 				return
 		KEY_X:
-			if hud.try_pick_anima_by_index(1):
+			if hud.try_pick_pact_by_index(1) or hud.try_pick_anima_by_index(1):
 				return
 		KEY_C:
-			if hud.try_pick_anima_by_index(2):
+			if hud.try_pick_pact_by_index(2) or hud.try_pick_anima_by_index(2):
 				return
 
 	match k.keycode:

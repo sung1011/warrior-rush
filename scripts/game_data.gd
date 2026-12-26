@@ -1175,6 +1175,11 @@ func add_gold(amount: int) -> void:
 		return
 	gold += amount
 
+func add_valor(amount: int) -> void:
+	if amount <= 0:
+		return
+	valor_points += amount
+
 func compute_item_stats(item: Dictionary, include_enhance: bool = true) -> Dictionary:
 	var slot := str(item.get("slot", "weapon"))
 	var meta: Dictionary = GEAR_SLOT_META.get(slot, GEAR_SLOT_META["weapon"])
@@ -1937,3 +1942,179 @@ static func get_anima_by_id(anima_id: String) -> Dictionary:
 		if item["id"] == anima_id:
 			return item
 	return {}
+
+# ======================== v0.12 分岔地牢门廊 & 特殊机制房 ========================
+
+const ROOM_ARCHETYPES := {
+	"vanguard": {
+		"id": "vanguard",
+		"name": "前厅迎敌",
+		"short_name": "前厅",
+		"icon_glyph": "战",
+		"tag": "热身连战",
+		"reward_hint": "2波常规敌军 · 开启分岔双门",
+		"color": Color(0.76, 0.84, 0.96),
+		"floor_tint": Color(0.94, 0.95, 1.04),
+		"torch_color": Color(1.0, 0.62, 0.26),
+		"half_width_delta": 0.0,
+		"shape": "rect",
+	},
+	"goblin": {
+		"id": "goblin",
+		"name": "财宝地精库",
+		"short_name": "地精",
+		"icon_glyph": "宝",
+		"tag": "14秒追杀",
+		"reward_hint": "狂爆金币雨 · 截杀必掉高品装备+15勇气",
+		"color": Color(1.0, 0.84, 0.24),
+		"floor_tint": Color(1.06, 0.98, 0.84),
+		"torch_color": Color(1.0, 0.82, 0.26),
+		"half_width_delta": -6.0,
+		"shape": "vault",
+	},
+	"crystal": {
+		"id": "crystal",
+		"name": "邪能水晶阵",
+		"short_name": "水晶",
+		"icon_glyph": "晶",
+		"tag": "切柱破盾",
+		"reward_hint": "大跳/冲锋拆双柱破防 · 必掉装备+18勇气",
+		"color": Color(0.32, 0.96, 0.56),
+		"floor_tint": Color(0.84, 1.04, 0.90),
+		"torch_color": Color(0.34, 0.96, 0.52),
+		"half_width_delta": 8.0,
+		"shape": "sanctum",
+	},
+	"horde": {
+		"id": "horde",
+		"name": "嗜血骷髅潮",
+		"short_name": "骨潮",
+		"icon_glyph": "潮",
+		"tag": "13秒割草",
+		"reward_hint": "脆皮狂骨狂刷连击 · 按击杀爆金币与装备",
+		"color": Color(1.0, 0.34, 0.26),
+		"floor_tint": Color(1.06, 0.86, 0.88),
+		"torch_color": Color(1.0, 0.32, 0.22),
+		"half_width_delta": 14.0,
+		"shape": "arena",
+	},
+	"altar": {
+		"id": "altar",
+		"name": "暗影血契坛",
+		"short_name": "祭坛",
+		"icon_glyph": "坛",
+		"tag": "风险休整",
+		"reward_hint": "零战斗休整 · 血祭换巨额增伤或圣光回血",
+		"color": Color(0.76, 0.44, 1.0),
+		"floor_tint": Color(0.92, 0.86, 1.08),
+		"torch_color": Color(0.76, 0.40, 1.0),
+		"half_width_delta": -10.0,
+		"shape": "altar",
+	},
+	"elite": {
+		"id": "elite",
+		"name": "角斗精英厅",
+		"short_name": "精英",
+		"icon_glyph": "英",
+		"tag": "双精英战",
+		"reward_hint": "硬核双精英对决 · 必掉高品装备+24勇气",
+		"color": Color(1.0, 0.58, 0.18),
+		"floor_tint": Color(1.05, 0.92, 0.84),
+		"torch_color": Color(1.0, 0.54, 0.18),
+		"half_width_delta": 16.0,
+		"shape": "arena",
+	},
+	"boss": {
+		"id": "boss",
+		"name": "首领王座",
+		"short_name": "首领",
+		"icon_glyph": "王",
+		"tag": "大秘境决战",
+		"reward_hint": "击杀守关首领 · 升层并爆海量战利品",
+		"color": Color(1.0, 0.26, 0.26),
+		"floor_tint": Color(1.04, 0.86, 0.88),
+		"torch_color": Color(1.0, 0.36, 0.22),
+		"half_width_delta": 10.0,
+		"shape": "boss",
+	},
+}
+
+const DARK_PACTS := [
+	{
+		"id": "blood_fury",
+		"name": "血祭狂怒",
+		"cost_label": "-20% 当前生命",
+		"short": "本局攻击 +24% · 暴击 +10%",
+		"color": Color(1.0, 0.30, 0.34),
+		"is_safe": false,
+	},
+	{
+		"id": "storm_pact",
+		"name": "风暴契约",
+		"cost_label": "-15% 当前生命",
+		"short": "大风车范围 +35% · 冷却 -18%",
+		"color": Color(0.76, 0.44, 1.0),
+		"is_safe": false,
+	},
+	{
+		"id": "light_rest",
+		"name": "圣光休整",
+		"cost_label": "零代价 · 安全",
+		"short": "回 45% 血 · 满怒 +35 金币",
+		"color": Color(0.36, 0.96, 0.62),
+		"is_safe": true,
+	},
+]
+
+static func get_room_archetype(type_id: String) -> Dictionary:
+	return ROOM_ARCHETYPES.get(type_id, ROOM_ARCHETYPES["vanguard"])
+
+static func get_dark_pact_by_id(pact_id: String) -> Dictionary:
+	for p in DARK_PACTS:
+		if str(p["id"]) == pact_id:
+			return p
+	return DARK_PACTS[2]
+
+static func roll_branch_pair(_next_room_idx: int, used_types: Array[String], prev_type: String = "") -> Array[Dictionary]:
+	# 始终给出 2 扇截然不同的分岔门，不重复本局已进入过的特殊房型
+	var special_pool: Array[String] = ["goblin", "crystal", "horde"]
+	var avail_special: Array[String] = []
+	for t in special_pool:
+		if not used_types.has(t):
+			avail_special.append(t)
+	var avail_all: Array[String] = []
+	for t in ["goblin", "crystal", "horde", "elite", "altar"]:
+		if used_types.has(t):
+			continue
+		# 避免连续两房都刷出无战斗祭坛
+		if t == "altar" and prev_type == "altar":
+			continue
+		avail_all.append(t)
+
+	avail_special.shuffle()
+	avail_all.shuffle()
+
+	var picked: Array[String] = []
+	# 优先保底至少 1 扇高辨识度机制房（地精 / 邪能水晶 / 骷髅潮）
+	if not avail_special.is_empty():
+		picked.append(avail_special[0])
+	for t in avail_all:
+		if picked.size() >= 2:
+			break
+		if not picked.has(t):
+			picked.append(t)
+	# 兜底防止池空
+	for fallback in ["goblin", "crystal", "horde", "elite"]:
+		if picked.size() >= 2:
+			break
+		if not picked.has(fallback):
+			picked.append(fallback)
+	if randf() < 0.5 and picked.size() >= 2:
+		var tmp := picked[0]
+		picked[0] = picked[1]
+		picked[1] = tmp
+	var out: Array[Dictionary] = []
+	for tid in picked:
+		out.append(get_room_archetype(tid))
+	return out
+

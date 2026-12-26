@@ -4,6 +4,10 @@ extends Node2D
 ## 2.5D 竖屏单手战斗主世界：v0.2 手感精修(输入缓冲/PowerAuras/拖拽取消/轻引导) + v0.3 三系专精与 6 件传奇特效
 
 signal anima_choice_requested(options: Array, heading: String)
+signal branch_choice_requested(options: Array, next_room_idx: int)
+signal branch_choice_resolved()
+signal altar_pact_requested(pacts: Array)
+signal altar_pact_resolved()
 signal run_victory(summary: Dictionary)
 signal run_defeat(summary: Dictionary)
 signal tip_triggered(message: String)
@@ -12,6 +16,7 @@ signal banner_requested(title: String, subtitle: String, accent: Color)
 enum RunPhase {
 	TITLE,
 	FIGHTING,
+	GATE_SELECT,
 	TRANSITIONING,
 	ANIMA_SELECT,
 	ARMORY,
@@ -23,13 +28,32 @@ var phase: RunPhase = RunPhase.TITLE
 var _phase_before_armory: RunPhase = RunPhase.FIGHTING
 var key_level: int = 1
 var current_affix: Dictionary = {}
-var current_room: int = 1 # 1, 2, 3 = 战斗房(2波连战), 4 = Boss 房
+var current_room: int = 1 # 1 = 前厅, 2/3 = 分岔机制房, 4 = Boss 房
+var current_room_type: String = "vanguard"
 var room_wave: int = 1
 var room_max_waves: int = 2
 var _wave_spawn_delay: float = 0.0
 var _room_clear_delay: float = 0.0
+var room_center_x: float = 0.0
 var room_center_y: float = 0.0
 var run_elapsed: float = 0.0
+
+# v0.12 分岔地牢拓扑与特殊机制房状态
+var run_rooms: Array[Dictionary] = []
+var _used_room_types: Array[String] = []
+var _pending_gate_options: Array[Dictionary] = []
+var _transition_waypoints: Array[Vector2] = []
+var _pending_anima_after_pact: bool = false
+var _pending_anima_heading: String = ""
+var room_event_timer: float = 0.0
+var room_event_max_time: float = 0.0
+var room_event_kills: int = 0
+var room_event_resolved: bool = false
+var _horde_spawn_acc: float = 0.0
+var _horde_bomber_spawned: bool = false
+var _goblin_slain: bool = false
+var altar_waiting: bool = false
+var altar_resolved: bool = false
 
 var warrior: WarriorEntity = WarriorEntity.new()
 var enemies: Array[EnemyEntity] = []
@@ -258,14 +282,49 @@ func start_new_run(p_key_level: int, start_in_title: bool = false) -> void:
 	key_level = maxi(1, p_key_level)
 	current_affix = GameData.get_affix_for_key(key_level)
 	current_room = 1
+	current_room_type = "vanguard"
 	room_wave = 1
 	room_max_waves = 2
 	_wave_spawn_delay = 0.0
 	_room_clear_delay = 0.0
+	room_center_x = 0.0
 	room_center_y = 0.0
 	run_elapsed = 0.0
 	volcanic_timer = 3.2
 	phase = RunPhase.TITLE if start_in_title else RunPhase.FIGHTING
+
+	run_rooms.clear()
+	_used_room_types.clear()
+	_used_room_types.append("vanguard")
+	_pending_gate_options.clear()
+	_transition_waypoints.clear()
+	_pending_anima_after_pact = false
+	_pending_anima_heading = ""
+	room_event_timer = 0.0
+	room_event_max_time = 0.0
+	room_event_kills = 0
+	room_event_resolved = false
+	_horde_spawn_acc = 0.0
+	_horde_bomber_spawned = false
+	_goblin_slain = false
+	altar_waiting = false
+	altar_resolved = false
+
+	# 预生成第 1 房及其北墙分岔双门预告（开局即可隐约窥见前方双门符文）
+	var r1_gates := GameData.roll_branch_pair(2, _used_room_types, "vanguard")
+	run_rooms.append({
+		"index": 1,
+		"type": "vanguard",
+		"center": Vector2(0.0, 0.0),
+		"half_w": GameData.ARENA_HALF_WIDTH,
+		"branch_dir": 0.0,
+		"entry_gate_world": Vector2(0.0, GameData.ROOM_LENGTH * 0.5),
+		"entry_south_world": Vector2(0.0, GameData.ROOM_LENGTH * 0.5),
+		"gate_options": r1_gates,
+		"chosen_side": -1,
+		"cleared": false,
+		"altar_used": false,
+	})
 
 	enemies.clear()
 	projectiles.clear()
@@ -309,7 +368,7 @@ func start_new_run(p_key_level: int, start_in_title: bool = false) -> void:
 	SfxManager.play_bgm("dungeon")
 	if not start_in_title:
 		var spec_name: String = str(GameData.get_spec_by_id(warrior.spec_id).get("name", "武器战"))
-		banner_requested.emit("M+%d · %s" % [key_level, current_affix["name"]], "%s 冲锋入阵 · 房间 1/4" % spec_name, current_affix["color"])
+		banner_requested.emit("M+%d · %s" % [key_level, current_affix["name"]], "%s 冲锋入阵 · 前厅迎敌" % spec_name, current_affix["color"])
 
 func begin_run_from_title() -> void:
 	if phase != RunPhase.TITLE:
@@ -320,7 +379,7 @@ func begin_run_from_title() -> void:
 	SfxManager.play("charge", 0.04, 1.5)
 	SfxManager.play_bgm("dungeon")
 	var spec_name: String = str(GameData.get_spec_by_id(warrior.spec_id).get("name", "武器战"))
-	banner_requested.emit("M+%d · %s" % [key_level, current_affix["name"]], "%s 冲锋入阵 · 房1/4 · 波1/2" % spec_name, current_affix["color"])
+	banner_requested.emit("M+%d · %s" % [key_level, current_affix["name"]], "%s 冲锋入阵 · 清场后开启分岔双门" % spec_name, current_affix["color"])
 
 func return_to_title() -> void:
 	paused_by_menu = false
@@ -340,7 +399,7 @@ func sync_loadout_preview() -> void:
 		warrior.apply_loadout(GameData.selected_spec_id, GameData.equipped_weapon_id, GameData.equipped_trinket_id, false)
 
 func open_armory_pause() -> void:
-	if phase == RunPhase.TITLE or phase == RunPhase.FIGHTING or phase == RunPhase.TRANSITIONING:
+	if phase == RunPhase.TITLE or phase == RunPhase.FIGHTING or phase == RunPhase.TRANSITIONING or phase == RunPhase.GATE_SELECT:
 		_phase_before_armory = phase
 		phase = RunPhase.ARMORY
 		cancel_leap_aim()
@@ -349,6 +408,216 @@ func close_armory_pause() -> void:
 	sync_loadout_preview()
 	if phase == RunPhase.ARMORY:
 		phase = _phase_before_armory
+
+func get_current_room_dict() -> Dictionary:
+	if run_rooms.is_empty():
+		return {}
+	return run_rooms[run_rooms.size() - 1]
+
+func get_current_room_half_width() -> float:
+	var cur := get_current_room_dict()
+	if cur.is_empty():
+		return GameData.ARENA_HALF_WIDTH
+	return float(cur.get("half_w", GameData.ARENA_HALF_WIDTH))
+
+func get_gate_world_pos(room_dict: Dictionary, side: int) -> Vector2:
+	var c: Vector2 = room_dict.get("center", Vector2.ZERO)
+	var hw: float = float(room_dict.get("half_w", GameData.ARENA_HALF_WIDTH))
+	var y_top := c.y - GameData.ROOM_LENGTH * 0.5
+	var offset_x := minf(104.0, hw * 0.48)
+	return Vector2(c.x + (-offset_x if side == 0 else offset_x), y_top)
+
+func _screen_to_world(screen_pos: Vector2) -> Vector2:
+	var vp := get_viewport_size()
+	var viewport_center := Vector2(vp.x * 0.5, vp.y * 0.5 - 42.0)
+	var z := maxf(0.1, get_effective_zoom())
+	return cam_pos + (screen_pos - viewport_center - cam_punch - _frame_shake) / z
+
+func try_click_world_gate(screen_pos: Vector2) -> bool:
+	if phase != RunPhase.GATE_SELECT or paused_by_menu or _pending_gate_options.size() < 2:
+		return false
+	var cur := get_current_room_dict()
+	if cur.is_empty():
+		return false
+	var world_pt := _screen_to_world(screen_pos)
+	var left_gate := get_gate_world_pos(cur, 0)
+	var right_gate := get_gate_world_pos(cur, 1)
+	# 上半战场点击左门或右门附近均直接破门进入，单手点门零误差
+	if world_pt.y <= room_center_y - 40.0 and world_pt.y >= left_gate.y - 160.0:
+		var d_left := world_pt.distance_to(left_gate + Vector2(0.0, 20.0))
+		var d_right := world_pt.distance_to(right_gate + Vector2(0.0, 20.0))
+		if minf(d_left, d_right) <= 185.0:
+			return choose_branch_gate(0 if d_left <= d_right else 1, false)
+	return false
+
+func choose_branch_gate(side: int, via_skill: bool = false) -> bool:
+	if phase != RunPhase.GATE_SELECT or _pending_gate_options.size() < 2:
+		return false
+	var clamped_side := clampi(side, 0, 1)
+	var chosen_arch: Dictionary = _pending_gate_options[clamped_side]
+	var prev_idx := run_rooms.size() - 1
+	var prev_room: Dictionary = run_rooms[prev_idx]
+	prev_room["chosen_side"] = clamped_side
+	run_rooms[prev_idx] = prev_room
+
+	var prev_center: Vector2 = prev_room["center"]
+	var gate_world := get_gate_world_pos(prev_room, clamped_side)
+	var branch_dir := -1.0 if clamped_side == 0 else 1.0
+	var new_idx := current_room + 1
+	var new_type := str(chosen_arch.get("id", "elite"))
+	var new_hw := GameData.ARENA_HALF_WIDTH + float(chosen_arch.get("half_width_delta", 0.0))
+	var new_center := Vector2(prev_center.x + branch_dir * 168.0, prev_center.y - GameData.ROOM_LENGTH)
+	var new_south := Vector2(new_center.x, new_center.y + GameData.ROOM_LENGTH * 0.5)
+
+	if not _used_room_types.has(new_type):
+		_used_room_types.append(new_type)
+	var next_gates: Array[Dictionary] = []
+	if new_idx == 2:
+		next_gates = GameData.roll_branch_pair(3, _used_room_types, new_type)
+
+	run_rooms.append({
+		"index": new_idx,
+		"type": new_type,
+		"center": new_center,
+		"half_w": new_hw,
+		"branch_dir": branch_dir,
+		"entry_gate_world": gate_world,
+		"entry_south_world": new_south,
+		"gate_options": next_gates,
+		"chosen_side": -1,
+		"cleared": false,
+		"altar_used": false,
+	})
+
+	# 破门物理反馈：能量门印碎裂 + 火花 + 镜头冲量
+	var accent: Color = chosen_arch.get("color", Color(1.0, 0.82, 0.30))
+	SfxManager.play("charge" if via_skill else "break", 0.04, 1.2)
+	_add_shake(10.0 if via_skill else 6.5)
+	_add_cam_punch(Vector2(branch_dir * 7.0, -10.0), 0.028)
+	_flash_screen(accent, 0.14)
+	vfx_items.append(VfxItem.make_shockwave(gate_world, 18.0, 145.0, accent, 0.40, 8.0))
+	vfx_items.append(VfxItem.make_light_burst(gate_world, 125.0, accent.lightened(0.25), 0.30))
+	_spawn_sparks(gate_world, 22, accent.lightened(0.20))
+	_spawn_floating_text(gate_world + Vector2(0, -32), "★ 破门 · %s!" % str(chosen_arch.get("name", "前厅")), accent.lightened(0.18), 21, 1.25, 1.45)
+
+	var prev_room_num := current_room
+	current_room = new_idx
+	current_room_type = new_type
+	room_center_x = new_center.x
+	room_center_y = new_center.y
+	_pending_gate_options.clear()
+	branch_choice_resolved.emit()
+
+	var entry_y := new_center.y + (82.0 if new_type == "altar" else 208.0)
+	_transition_waypoints = [
+		gate_world + Vector2(0.0, -16.0),
+		Vector2(new_center.x, new_south.y - 36.0),
+		Vector2(new_center.x, entry_y),
+	]
+	phase = RunPhase.TRANSITIONING
+	_spawn_room_contents(current_room)
+
+	# 第 1 房破门进入第 2 房时衔接顶部/拇指悬浮心能 3 选 1；若第 2 房是祭坛则延后到离坛进第 3 房时触发，避免双栏重叠
+	if prev_room_num == 1:
+		if new_type == "altar":
+			_pending_anima_after_pact = true
+			_pending_anima_heading = "★ 流派心能 · 轻点即生效"
+		else:
+			var choices := GameData.pick_random_anima(warrior.anima_ids, 3)
+			anima_choice_requested.emit(choices, "★ 流派心能 · 轻点即生效")
+	elif _pending_anima_after_pact and new_type != "altar":
+		_pending_anima_after_pact = false
+		var choices := GameData.pick_random_anima(warrior.anima_ids, 3)
+		anima_choice_requested.emit(choices, _pending_anima_heading if _pending_anima_heading != "" else "★ 流派心能 · 轻点即生效")
+	return true
+
+func get_room_event_status() -> Dictionary:
+	if phase != RunPhase.FIGHTING or current_room == 4 or current_room_type == "vanguard":
+		return {}
+	match current_room_type:
+		"goblin":
+			var gob: EnemyEntity = null
+			for e in enemies:
+				if e.is_alive() and e.archetype == EnemyEntity.Archetype.GOBLIN:
+					gob = e
+					break
+			if gob == null:
+				return {}
+			return {
+				"title": "★ 财宝地精库 · 截杀倒计时 %.1fs ★" % room_event_timer,
+				"ratio": clampf(room_event_timer / maxf(0.1, room_event_max_time), 0.0, 1.0),
+				"bar_text": "地精血量 %d%% · 冲锋拦截狂爆金币与高品装备!" % int(round(gob.hp_ratio() * 100.0)),
+				"color": Color(1.0, 0.84, 0.24),
+				"urgent": room_event_timer <= 4.5,
+			}
+		"crystal":
+			var alive_cry := 0
+			for e in enemies:
+				if e.is_alive() and e.archetype == EnemyEntity.Archetype.CRYSTAL:
+					alive_cry += 1
+			return {
+				"title": "★ 邪能水晶阵 · 剩余水晶 %d / 2 ★" % alive_cry,
+				"ratio": float(alive_cry) / 2.0,
+				"bar_text": "大跳/冲锋拆柱破除敌军绿光减伤!" if alive_cry > 0 else "水晶已碎裂 · 清扫残敌领必掉装备!",
+				"color": Color(0.32, 0.96, 0.56),
+				"urgent": alive_cry > 0,
+			}
+		"horde":
+			if room_event_resolved:
+				return {}
+			return {
+				"title": "★ 嗜血骷髅潮 · 剩余 %.1fs · 斩杀 %d ★" % [room_event_timer, room_event_kills],
+				"ratio": clampf(room_event_timer / maxf(0.1, room_event_max_time), 0.0, 1.0),
+				"bar_text": "满屏割草刷连击 · 斩满 15 只额外必掉装备!" if room_event_kills < 15 else "★ 已达成 15 杀! 必掉高品装备 · 继续狂砍!",
+				"color": Color(1.0, 0.36, 0.26),
+				"urgent": room_event_timer <= 3.5,
+			}
+		"altar":
+			return {
+				"title": "★ 暗影血契坛 · 风险与机遇 ★",
+				"ratio": 1.0 if altar_waiting else 0.0,
+				"bar_text": "无战斗休整 · 选择血祭增伤或圣光回血" if altar_waiting else "契约已生效 · 即将开启下一分岔双门",
+				"color": Color(0.76, 0.44, 1.0),
+				"urgent": false,
+			}
+		"elite":
+			var alive_elites := 0
+			for e in enemies:
+				if e.is_alive() and e.archetype == EnemyEntity.Archetype.ELITE:
+					alive_elites += 1
+			return {
+				"title": "★ 角斗精英厅 · 剩余重甲精英 %d / 2 ★" % alive_elites,
+				"ratio": float(alive_elites) / 2.0,
+				"bar_text": "击破双精英必掉高品装备 + 24 勇气 + 回血球",
+				"color": Color(1.0, 0.58, 0.18),
+				"urgent": alive_elites > 0,
+			}
+	return {}
+
+
+func apply_dark_pact(pact_id: String) -> void:
+	if not altar_waiting or altar_resolved:
+		return
+	altar_waiting = false
+	altar_resolved = true
+	if not run_rooms.is_empty():
+		run_rooms[run_rooms.size() - 1]["altar_used"] = true
+	var info := GameData.get_dark_pact_by_id(pact_id)
+	var accent: Color = info.get("color", Color(0.76, 0.44, 1.0))
+	var res := warrior.apply_dark_pact(pact_id)
+	var gold_bonus := int(res.get("gold", 0))
+	if gold_bonus > 0:
+		run_gold_earned += gold_bonus
+	SfxManager.play("anima" if pact_id == "light_rest" else "shadow_burst", 0.03, 1.5)
+	_add_shake(11.0 if pact_id != "light_rest" else 5.0)
+	_flash_screen(accent, 0.22)
+	vfx_items.append(VfxItem.make_shockwave(warrior.pos, 20.0, 175.0, accent, 0.44, 8.5))
+	vfx_items.append(VfxItem.make_light_burst(warrior.pos, 145.0, accent.lightened(0.25), 0.34))
+	_spawn_sparks(warrior.pos, 22, accent.lightened(0.20))
+	var msg := "★ %s · %s ★" % [str(info.get("name", "契约")), str(info.get("short", ""))]
+	_spawn_floating_text(warrior.pos + Vector2(0, -60), msg, accent.lightened(0.18), 22, 1.65, 1.48, true)
+	banner_requested.emit("★ 血契已成 · %s ★" % str(info.get("name", "")), str(info.get("short", "")), accent)
+	altar_pact_resolved.emit()
 
 func apply_selected_anima(anima_id: String) -> void:
 	# v0.10 非侵入实时生效：不暂停、不重设房间阶段，立即附魔战士并爆发金色光环
@@ -362,137 +631,153 @@ func apply_selected_anima(anima_id: String) -> void:
 
 func _safe_wave2_pos(candidate: Vector2, cy: float) -> Vector2:
 	var p := candidate
+	var hw := get_current_room_half_width()
 	var diff := p - warrior.pos
 	if diff.length() < 118.0:
 		var push_dir := diff.normalized() if diff.length_squared() > 1.0 else Vector2(0.0, -1.0)
 		p = warrior.pos + push_dir * 130.0
-	p.x = clampf(p.x, -GameData.ARENA_HALF_WIDTH + 28.0, GameData.ARENA_HALF_WIDTH - 28.0)
+	p.x = clampf(p.x, room_center_x - hw + 28.0, room_center_x + hw - 28.0)
 	p.y = clampf(p.y, cy - 210.0, cy + 160.0)
 	return p
 
 func _spawn_room_contents(room_idx: int) -> void:
-	var cy := -float(room_idx - 1) * GameData.ROOM_LENGTH
+	enemies.clear()
+	var cx := room_center_x
+	var cy := room_center_y
+	var hw := get_current_room_half_width()
 	room_wave = 1
-	room_max_waves = 1 if room_idx == 4 else 2
+	room_max_waves = 2 if (current_room_type == "vanguard") else 1
 	_wave_spawn_delay = 0.0
 	_room_clear_delay = 0.0
+	room_event_timer = 0.0
+	room_event_max_time = 0.0
+	room_event_kills = 0
+	room_event_resolved = false
+	_horde_spawn_acc = 0.0
+	_horde_bomber_spawned = false
+	_goblin_slain = false
+	altar_waiting = false
+	altar_resolved = false
 
-	destructibles.append(DestructibleEntity.new(DestructibleEntity.Kind.BARREL, Vector2(-155, cy + 90)))
-	destructibles.append(DestructibleEntity.new(DestructibleEntity.Kind.BRAZIER, Vector2(155, cy + 40)))
-	destructibles.append(DestructibleEntity.new(DestructibleEntity.Kind.BARREL, Vector2(-145, cy - 110)))
-	destructibles.append(DestructibleEntity.new(DestructibleEntity.Kind.BRAZIER, Vector2(145, cy - 120)))
+	var prop_x := hw - 58.0
+	if current_room_type == "goblin":
+		# 财宝地精库多摆几只木桶，顺手旋风砸桶狂爆血/怒/金
+		destructibles.append(DestructibleEntity.new(DestructibleEntity.Kind.BARREL, Vector2(cx - prop_x, cy + 100)))
+		destructibles.append(DestructibleEntity.new(DestructibleEntity.Kind.BARREL, Vector2(cx + prop_x, cy + 95)))
+		destructibles.append(DestructibleEntity.new(DestructibleEntity.Kind.BARREL, Vector2(cx - prop_x, cy - 110)))
+		destructibles.append(DestructibleEntity.new(DestructibleEntity.Kind.BARREL, Vector2(cx + prop_x, cy - 110)))
+		destructibles.append(DestructibleEntity.new(DestructibleEntity.Kind.BRAZIER, Vector2(cx - prop_x + 12, cy - 5)))
+		destructibles.append(DestructibleEntity.new(DestructibleEntity.Kind.BRAZIER, Vector2(cx + prop_x - 12, cy - 5)))
+	elif current_room_type == "altar":
+		destructibles.append(DestructibleEntity.new(DestructibleEntity.Kind.BRAZIER, Vector2(cx - 120, cy - 42)))
+		destructibles.append(DestructibleEntity.new(DestructibleEntity.Kind.BRAZIER, Vector2(cx + 120, cy - 42)))
+	else:
+		destructibles.append(DestructibleEntity.new(DestructibleEntity.Kind.BARREL, Vector2(cx - prop_x, cy + 90)))
+		destructibles.append(DestructibleEntity.new(DestructibleEntity.Kind.BRAZIER, Vector2(cx + prop_x, cy + 40)))
+		destructibles.append(DestructibleEntity.new(DestructibleEntity.Kind.BARREL, Vector2(cx - prop_x + 8, cy - 110)))
+		destructibles.append(DestructibleEntity.new(DestructibleEntity.Kind.BRAZIER, Vector2(cx + prop_x - 8, cy - 120)))
 
 	_spawn_room_wave(room_idx, 1)
 
+func _spawn_skeleton_minion(pos_spawn: Vector2) -> void:
+	var sk := EnemyEntity.create(EnemyEntity.Archetype.MELEE, pos_spawn, key_level)
+	sk.display_name = "狂骨骷髅"
+	sk.is_skeleton_swarm = true
+	sk.radius = 14.5
+	sk.max_hp = maxf(55.0, sk.max_hp * 0.28)
+	sk.hp = sk.max_hp
+	sk.atk *= 0.56
+	sk.move_speed = 136.0
+	enemies.append(sk)
+
 func _spawn_room_wave(room_idx: int, wave_idx: int) -> void:
-	var cy := -float(room_idx - 1) * GameData.ROOM_LENGTH
+	var cx := room_center_x
+	var cy := room_center_y
 	var teeming: bool = has_affix("teeming")
 	var tyrannical: bool = has_affix("tyrannical")
 	var spawned_positions: Array[Vector2] = []
 
-	match room_idx:
-		1:
+	match current_room_type:
+		"vanguard":
 			if wave_idx == 1:
-				# 第1房波1：爪牙 + 铁盾塔卫（冲锋破盾/绕背）+ 秘术师（紫条盾反/黄条打断）
 				var melee_count := 4 if teeming else 3
 				for i in range(melee_count):
 					var angle := float(i) / float(melee_count) * TAU + 0.35
-					var p := Vector2(cos(angle) * 86.0, cy + sin(angle) * 44.0 + 18.0)
+					var p := Vector2(cx + cos(angle) * 86.0, cy + sin(angle) * 44.0 + 18.0)
 					enemies.append(EnemyEntity.create(EnemyEntity.Archetype.MELEE, p, key_level))
-				enemies.append(EnemyEntity.create(EnemyEntity.Archetype.SHIELD_BEARER, Vector2(0.0, cy - 34.0), key_level))
-				enemies.append(EnemyEntity.create(EnemyEntity.Archetype.CASTER, Vector2(0.0, cy - 148.0), key_level))
+				enemies.append(EnemyEntity.create(EnemyEntity.Archetype.SHIELD_BEARER, Vector2(cx, cy - 34.0), key_level))
+				enemies.append(EnemyEntity.create(EnemyEntity.Archetype.CASTER, Vector2(cx, cy - 148.0), key_level))
 			else:
-				# 第1房波2：加入瘟疫自爆尸（斩杀拆弹/弹反清场）+ 碎颅重甲卫（含弹反重劈）
 				var melee_count := 4 if teeming else 3
 				for i in range(melee_count):
-					var p := _safe_wave2_pos(Vector2(randf_range(-135.0, 135.0), cy + randf_range(-105.0, 30.0)), cy)
+					var p := _safe_wave2_pos(Vector2(cx + randf_range(-135.0, 135.0), cy + randf_range(-105.0, 30.0)), cy)
 					enemies.append(EnemyEntity.create(EnemyEntity.Archetype.MELEE, p, key_level))
 					spawned_positions.append(p)
-				var bp := _safe_wave2_pos(Vector2(-88.0, cy - 72.0), cy)
+				var bp := _safe_wave2_pos(Vector2(cx - 88.0, cy - 72.0), cy)
 				enemies.append(EnemyEntity.create(EnemyEntity.Archetype.BOMBER, bp, key_level))
 				spawned_positions.append(bp)
-				var ep := _safe_wave2_pos(Vector2(18.0, cy - 95.0), cy)
+				var ep := _safe_wave2_pos(Vector2(cx + 18.0, cy - 95.0), cy)
 				enemies.append(EnemyEntity.create(EnemyEntity.Archetype.ELITE, ep, key_level))
 				spawned_positions.append(ep)
-				var cp := _safe_wave2_pos(Vector2(105.0, cy - 165.0), cy)
+				var cp := _safe_wave2_pos(Vector2(cx + 105.0, cy - 165.0), cy)
 				enemies.append(EnemyEntity.create(EnemyEntity.Archetype.CASTER, cp, key_level))
 				spawned_positions.append(cp)
-		2:
-			if wave_idx == 1:
-				# 第2房波1：暗影祭司绿光奶前排铁盾/精英，逼迫冲锋穿阵或大跳切后排
-				var melee_count := 3 if teeming else 2
-				for i in range(melee_count):
-					var p := Vector2(randf_range(-125.0, 125.0), cy + randf_range(-20.0, 55.0))
-					enemies.append(EnemyEntity.create(EnemyEntity.Archetype.MELEE, p, key_level))
-				enemies.append(EnemyEntity.create(EnemyEntity.Archetype.SHIELD_BEARER, Vector2(-72.0, cy - 42.0), key_level))
-				enemies.append(EnemyEntity.create(EnemyEntity.Archetype.ELITE, Vector2(56.0, cy - 58.0), key_level))
-				enemies.append(EnemyEntity.create(EnemyEntity.Archetype.PRIEST, Vector2(-95.0, cy - 162.0), key_level))
-			else:
-				var melee_count := 4 if teeming else 3
-				for i in range(melee_count):
-					var p := _safe_wave2_pos(Vector2(randf_range(-140.0, 140.0), cy + randf_range(-115.0, 35.0)), cy)
-					enemies.append(EnemyEntity.create(EnemyEntity.Archetype.MELEE, p, key_level))
-					spawned_positions.append(p)
-				for bx: float in [-96.0, 96.0]:
-					var bp := _safe_wave2_pos(Vector2(bx, cy - 58.0), cy)
-					enemies.append(EnemyEntity.create(EnemyEntity.Archetype.BOMBER, bp, key_level))
-					spawned_positions.append(bp)
-				var ep := _safe_wave2_pos(Vector2(0.0, cy - 98.0), cy)
-				enemies.append(EnemyEntity.create(EnemyEntity.Archetype.ELITE, ep, key_level))
-				spawned_positions.append(ep)
-				var pp := _safe_wave2_pos(Vector2(-115.0, cy - 172.0), cy)
-				enemies.append(EnemyEntity.create(EnemyEntity.Archetype.PRIEST, pp, key_level))
-				spawned_positions.append(pp)
-				var cp := _safe_wave2_pos(Vector2(115.0, cy - 172.0), cy)
-				enemies.append(EnemyEntity.create(EnemyEntity.Archetype.CASTER, cp, key_level))
-				spawned_positions.append(cp)
-		3:
-			if wave_idx == 1:
-				# 第3房波1：双铁盾阵线 + 后排祭司/秘术师协同
-				var melee_count := 3 if teeming else 2
-				for i in range(melee_count):
-					var p := Vector2(randf_range(-135.0, 135.0), cy + randf_range(-15.0, 65.0))
-					enemies.append(EnemyEntity.create(EnemyEntity.Archetype.MELEE, p, key_level))
-				enemies.append(EnemyEntity.create(EnemyEntity.Archetype.SHIELD_BEARER, Vector2(-78.0, cy - 32.0), key_level))
-				enemies.append(EnemyEntity.create(EnemyEntity.Archetype.SHIELD_BEARER, Vector2(78.0, cy - 32.0), key_level))
-				enemies.append(EnemyEntity.create(EnemyEntity.Archetype.ELITE, Vector2(0.0, cy - 72.0), key_level))
-				enemies.append(EnemyEntity.create(EnemyEntity.Archetype.PRIEST, Vector2(-118.0, cy - 165.0), key_level))
-				enemies.append(EnemyEntity.create(EnemyEntity.Archetype.CASTER, Vector2(118.0, cy - 165.0), key_level))
-			else:
-				var melee_count := 3 if teeming else 2
-				for i in range(melee_count):
-					var p := _safe_wave2_pos(Vector2(randf_range(-145.0, 145.0), cy + randf_range(-120.0, 40.0)), cy)
-					enemies.append(EnemyEntity.create(EnemyEntity.Archetype.MELEE, p, key_level))
-					spawned_positions.append(p)
-				for bx: float in [-110.0, 110.0]:
-					var bp := _safe_wave2_pos(Vector2(bx, cy - 48.0), cy)
-					enemies.append(EnemyEntity.create(EnemyEntity.Archetype.BOMBER, bp, key_level))
-					spawned_positions.append(bp)
-				for ex: float in [-74.0, 74.0]:
-					var ep := _safe_wave2_pos(Vector2(ex, cy - 95.0), cy)
-					enemies.append(EnemyEntity.create(EnemyEntity.Archetype.ELITE, ep, key_level))
-					spawned_positions.append(ep)
-				var pp := _safe_wave2_pos(Vector2(-120.0, cy - 178.0), cy)
-				enemies.append(EnemyEntity.create(EnemyEntity.Archetype.PRIEST, pp, key_level))
-				spawned_positions.append(pp)
-				var cp := _safe_wave2_pos(Vector2(120.0, cy - 178.0), cy)
-				enemies.append(EnemyEntity.create(EnemyEntity.Archetype.CASTER, cp, key_level))
-				spawned_positions.append(cp)
-		4:
-			enemies.append(EnemyEntity.create(EnemyEntity.Archetype.BOSS, Vector2(0.0, cy - 82.0), key_level, tyrannical))
-			enemies.append(EnemyEntity.create(EnemyEntity.Archetype.SHIELD_BEARER, Vector2(-102.0, cy + 20.0), key_level))
+		"goblin":
+			# 财宝地精库：14 秒倒计时追杀乱窜撒金地精 + 3 名轻装护卫
+			room_event_max_time = 14.0
+			room_event_timer = 14.0
+			var gob := EnemyEntity.create(EnemyEntity.Archetype.GOBLIN, Vector2(cx, cy - 88.0), key_level)
+			enemies.append(gob)
+			for gx: float in [-96.0, 0.0, 96.0]:
+				var guard := EnemyEntity.create(EnemyEntity.Archetype.MELEE, Vector2(cx + gx, cy + 16.0), key_level)
+				guard.display_name = "金库护卫"
+				guard.max_hp *= 0.62
+				guard.hp = guard.max_hp
+				enemies.append(guard)
+		"crystal":
+			# 邪能水晶阵：北角双柱给前排铁盾/精英持续绿光减伤与回血，鼓励大跳/冲锋直切拆柱！
+			enemies.append(EnemyEntity.create(EnemyEntity.Archetype.CRYSTAL, Vector2(cx - 128.0, cy - 158.0), key_level))
+			enemies.append(EnemyEntity.create(EnemyEntity.Archetype.CRYSTAL, Vector2(cx + 128.0, cy - 158.0), key_level))
+			enemies.append(EnemyEntity.create(EnemyEntity.Archetype.SHIELD_BEARER, Vector2(cx - 56.0, cy - 18.0), key_level))
+			enemies.append(EnemyEntity.create(EnemyEntity.Archetype.ELITE, Vector2(cx + 58.0, cy - 42.0), key_level))
+			var c_melee := 3 if teeming else 2
+			for i in range(c_melee):
+				enemies.append(EnemyEntity.create(EnemyEntity.Archetype.MELEE, Vector2(cx + (-95.0 + float(i) * 95.0), cy + 48.0), key_level))
+		"horde":
+			# 嗜血骷髅潮：13 秒限时解压割草狂欢，大风车一转 20 连杀！
+			room_event_max_time = 13.0
+			room_event_timer = 13.0
+			_horde_spawn_acc = 0.0
+			_horde_bomber_spawned = false
+			for i in range(6):
+				var ang := float(i) / 6.0 * TAU + 0.25
+				_spawn_skeleton_minion(Vector2(cx + cos(ang) * 124.0, cy - 35.0 + sin(ang) * 76.0))
+		"altar":
+			# 暗影血契坛：零敌休整房，踏入中央后触发三选一血祭/休整契约
+			pass
+		"elite":
+			# 角斗精英厅：单波硬核双精英 + 铁盾 + 祭司/秘术师，胜利必掉高品装备与双倍勇气
+			enemies.append(EnemyEntity.create(EnemyEntity.Archetype.ELITE, Vector2(cx - 72.0, cy - 68.0), key_level))
+			enemies.append(EnemyEntity.create(EnemyEntity.Archetype.ELITE, Vector2(cx + 72.0, cy - 68.0), key_level))
+			enemies.append(EnemyEntity.create(EnemyEntity.Archetype.SHIELD_BEARER, Vector2(cx, cy + 8.0), key_level))
+			enemies.append(EnemyEntity.create(EnemyEntity.Archetype.PRIEST, Vector2(cx - 108.0, cy - 166.0), key_level))
+			if teeming or room_idx >= 3:
+				enemies.append(EnemyEntity.create(EnemyEntity.Archetype.CASTER, Vector2(cx + 108.0, cy - 166.0), key_level))
+		"boss":
+			enemies.append(EnemyEntity.create(EnemyEntity.Archetype.BOSS, Vector2(cx, cy - 82.0), key_level, tyrannical))
+			enemies.append(EnemyEntity.create(EnemyEntity.Archetype.SHIELD_BEARER, Vector2(cx - 102.0, cy + 20.0), key_level))
 			if key_level >= 2:
-				enemies.append(EnemyEntity.create(EnemyEntity.Archetype.PRIEST, Vector2(108.0, cy - 160.0), key_level))
+				enemies.append(EnemyEntity.create(EnemyEntity.Archetype.PRIEST, Vector2(cx + 108.0, cy - 160.0), key_level))
 			else:
-				enemies.append(EnemyEntity.create(EnemyEntity.Archetype.MELEE, Vector2(102.0, cy + 20.0), key_level))
+				enemies.append(EnemyEntity.create(EnemyEntity.Archetype.MELEE, Vector2(cx + 102.0, cy + 20.0), key_level))
 			if teeming:
-				enemies.append(EnemyEntity.create(EnemyEntity.Archetype.BOMBER, Vector2(0.0, cy + 45.0), key_level))
+				enemies.append(EnemyEntity.create(EnemyEntity.Archetype.BOMBER, Vector2(cx, cy + 45.0), key_level))
 
 	if wave_idx > 1:
 		SfxManager.play("boss_horn", 0.06, -3.5)
 		for sp_pos in spawned_positions:
 			vfx_items.append(VfxItem.make_smoke(sp_pos, Vector2(0, -18), 16.0, 42.0, Color(0.55, 0.28, 0.65, 0.34), 0.42))
-		vfx_items.append(VfxItem.make_shockwave(Vector2(0.0, cy - 90.0), 22.0, 145.0, Color(1.0, 0.56, 0.24), 0.38, 5.5))
+		vfx_items.append(VfxItem.make_shockwave(Vector2(cx, cy - 90.0), 22.0, 145.0, Color(1.0, 0.56, 0.24), 0.38, 5.5))
 		banner_requested.emit("援军压境 · 第 %d 房" % room_idx, "波次 %d/%d · 精英领衔突袭！" % [wave_idx, room_max_waves], Color(1.0, 0.62, 0.24))
 
 func _process(delta: float) -> void:
@@ -529,7 +814,9 @@ func _process(delta: float) -> void:
 		time_scale = GameData.LEAP_SLOWMO_SCALE
 
 	var sim_dt := raw_dt * time_scale
-	run_elapsed += sim_dt
+	# 在分岔选门和祭坛血契思考时不扣冲层计时，消除决策焦虑
+	if phase != RunPhase.GATE_SELECT and not altar_waiting:
+		run_elapsed += sim_dt
 
 	_update_simulation(sim_dt)
 	_update_camera(raw_dt)
@@ -544,14 +831,18 @@ func _update_dynamic_lighting() -> void:
 	var vp := get_viewport_size()
 	var center_screen := Vector2(vp.x * 0.5, vp.y * 0.5 - 42.0)
 
-	# 1. 收集当前屏幕内可见的壁柱火把与未碎火盆，按距离画面中心由近到远分配 6 盏动态 PointLight2D
+	# 1. 收集当前屏幕内可见的分岔房壁柱火把与未碎火盆，按主题着色分配 6 盏动态 PointLight2D
 	var candidates: Array[Dictionary] = []
-	for r_idx in range(1, 5):
-		var cy := -float(r_idx - 1) * GameData.ROOM_LENGTH
+	for rm in run_rooms:
+		var r_idx: int = int(rm.get("index", 1))
+		var r_center: Vector2 = rm.get("center", Vector2.ZERO)
+		var r_hw: float = float(rm.get("half_w", GameData.ARENA_HALF_WIDTH))
+		var arch := GameData.get_room_archetype(str(rm.get("type", "vanguard")))
+		var t_col: Color = arch.get("torch_color", Color(1.0, 0.62, 0.26))
 		for side: float in [-1.0, 1.0]:
 			for ty_off: float in [-180.0, 0.0, 180.0]:
-				var sp := _world_to_screen(Vector2(side * (GameData.ARENA_HALF_WIDTH + 2.0), cy + ty_off)) + Vector2(0.0, -6.0 * z)
-				if sp.y < -140.0 or sp.y > vp.y + 140.0:
+				var sp := _world_to_screen(Vector2(r_center.x + side * (r_hw + 2.0), r_center.y + ty_off)) + Vector2(0.0, -6.0 * z)
+				if sp.y < -140.0 or sp.y > vp.y + 140.0 or sp.x < -140.0 or sp.x > vp.x + 140.0:
 					continue
 				candidates.append({
 					"pos": sp,
@@ -559,11 +850,24 @@ func _update_dynamic_lighting() -> void:
 					"phase": float(r_idx) * 1.3 + ty_off * 0.017 + side * 0.7,
 					"scale": 3.35,
 					"energy": 0.92,
+					"color": t_col,
+				})
+		# 祭坛中央紫金聚光灯
+		if str(rm.get("type", "")) == "altar" and not bool(rm.get("altar_used", false)):
+			var ap := _world_to_screen(r_center + Vector2(0.0, -24.0))
+			if ap.y > -120.0 and ap.y < vp.y + 120.0:
+				candidates.append({
+					"pos": ap,
+					"dist": 0.0,
+					"phase": 2.4,
+					"scale": 3.80,
+					"energy": 1.15,
+					"color": Color(0.78, 0.44, 1.0),
 				})
 	for d in destructibles:
 		if not d.broken and d.kind == DestructibleEntity.Kind.BRAZIER:
 			var bp := _world_to_screen(d.pos) + Vector2(0.0, -6.0 * z)
-			if bp.y < -120.0 or bp.y > vp.y + 120.0:
+			if bp.y < -120.0 or bp.y > vp.y + 120.0 or bp.x < -120.0 or bp.x > vp.x + 120.0:
 				continue
 			candidates.append({
 				"pos": bp,
@@ -571,6 +875,7 @@ func _update_dynamic_lighting() -> void:
 				"phase": d.pos.x * 0.03 + d.pos.y * 0.01,
 				"scale": 2.65,
 				"energy": 0.86,
+				"color": Color(1.0, 0.62, 0.26),
 			})
 
 	candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["dist"]) < float(b["dist"]))
@@ -582,6 +887,7 @@ func _update_dynamic_lighting() -> void:
 			var fl := 0.90 + 0.12 * sin(_torch_phase * 1.45 + float(item["phase"])) + 0.05 * sin(_torch_phase * 3.1 + float(item["phase"]) * 2.0)
 			pl.enabled = true
 			pl.position = item["pos"]
+			pl.color = item.get("color", Color(1.0, 0.62, 0.26))
 			pl.texture_scale = float(item["scale"]) * z * (0.96 + 0.05 * fl)
 			pl.energy = float(item["energy"]) * fl
 			pl.height = 46.0 * z
@@ -709,12 +1015,15 @@ func _update_simulation(dt: float) -> void:
 
 	if phase == RunPhase.TRANSITIONING:
 		_update_transition(dt)
+	elif phase == RunPhase.GATE_SELECT:
+		_update_gate_select(dt)
 	elif phase == RunPhase.FIGHTING:
 		_consume_buffered_action()
 		_update_warrior(dt, alive_enemies)
 		_update_enemies(dt, alive_enemies)
 		_update_projectiles(dt)
 		_update_hazards(dt)
+		_update_special_room_event(dt, alive_enemies)
 		_tick_volcanic_affix(dt, alive_enemies)
 		_check_contextual_tips(alive_enemies)
 		_check_room_completion(dt)
@@ -722,6 +1031,120 @@ func _update_simulation(dt: float) -> void:
 	_update_loot_orbs(dt)
 	_check_warrior_procs()
 	_update_vfx_and_text(dt)
+
+func _update_gate_select(dt: float) -> void:
+	# 战士小跑至双门分岔口待命，随时响应点击左/右门、冲锋或大跳直接破门
+	var threshold := Vector2(room_center_x, room_center_y - 165.0)
+	var to_t := threshold - warrior.pos
+	if to_t.length() > 12.0:
+		var dir := to_t.normalized()
+		warrior.facing_angle = dir.angle()
+		warrior.stride_phase += dt * 10.5
+		warrior.pos += dir * (warrior.get_move_speed() * 1.32) * dt
+	else:
+		warrior.facing_angle = -PI * 0.5
+	warrior._update_cape_trail(dt)
+
+func _update_special_room_event(dt: float, alive_enemies: Array[EnemyEntity]) -> void:
+	match current_room_type:
+		"goblin":
+			if room_event_resolved:
+				return
+			var gob: EnemyEntity = null
+			for e in alive_enemies:
+				if e.archetype == EnemyEntity.Archetype.GOBLIN:
+					gob = e
+					break
+			if gob == null:
+				return
+			room_event_timer = maxf(0.0, room_event_timer - dt)
+			if room_event_timer <= 0.0:
+				_escape_goblin(gob)
+		"crystal":
+			# 存活邪能水晶持续为所有非水晶友军套绿光守护，并周期触发脉冲回血
+			var alive_crystals: Array[EnemyEntity] = []
+			for e in alive_enemies:
+				if e.archetype == EnemyEntity.Archetype.CRYSTAL:
+					alive_crystals.append(e)
+			if alive_crystals.is_empty():
+				return
+			for ally in alive_enemies:
+				if ally.archetype != EnemyEntity.Archetype.CRYSTAL:
+					ally.warded_timer = maxf(ally.warded_timer, 0.30)
+			for cry in alive_crystals:
+				cry.crystal_pulse_timer -= dt
+				if cry.crystal_pulse_timer <= 0.0:
+					cry.crystal_pulse_timer = 2.6
+					vfx_items.append(VfxItem.make_shockwave(cry.pos, 16.0, 220.0, Color(0.30, 0.96, 0.54), 0.42, 6.0))
+					for ally in alive_enemies:
+						if ally.archetype != EnemyEntity.Archetype.CRYSTAL:
+							ally.hp = minf(ally.max_hp, ally.hp + ally.max_hp * 0.06)
+		"horde":
+			if room_event_resolved:
+				return
+			room_event_timer = maxf(0.0, room_event_timer - dt)
+			_horde_spawn_acc += dt
+			if not _horde_bomber_spawned and room_event_timer <= room_event_max_time * 0.52:
+				_horde_bomber_spawned = true
+				var hw := get_current_room_half_width()
+				var bp := Vector2(room_center_x + (hw - 68.0 if randf() < 0.5 else -(hw - 68.0)), room_center_y - 90.0)
+				enemies.append(EnemyEntity.create(EnemyEntity.Archetype.BOMBER, bp, key_level))
+				vfx_items.append(VfxItem.make_smoke(bp, Vector2(0, -18), 14.0, 36.0, Color(0.45, 0.96, 0.36, 0.42), 0.38))
+			if room_event_timer > 1.2 and _horde_spawn_acc >= 1.35 and alive_enemies.size() < 11:
+				_horde_spawn_acc = 0.0
+				var hw := get_current_room_half_width()
+				var spawn_n := 4 if alive_enemies.size() <= 5 else 3
+				for _si in range(spawn_n):
+					var side := -1.0 if randf() < 0.5 else 1.0
+					var sp := Vector2(room_center_x + side * randf_range(hw * 0.45, hw - 28.0), room_center_y + randf_range(-195.0, 125.0))
+					if sp.distance_to(warrior.pos) < 88.0:
+						sp = Vector2(room_center_x - side * (hw - 42.0), room_center_y - 125.0)
+					_spawn_skeleton_minion(sp)
+					vfx_items.append(VfxItem.make_smoke(sp, Vector2(0, -16), 10.0, 26.0, Color(0.86, 0.24, 0.24, 0.32), 0.30))
+			if room_event_timer <= 0.0:
+				_resolve_horde_event()
+
+func _escape_goblin(gob: EnemyEntity) -> void:
+	room_event_resolved = true
+	SfxManager.play("anima", 0.04, -1.0)
+	vfx_items.append(VfxItem.make_shockwave(gob.pos, 14.0, 130.0, Color(0.38, 0.86, 1.0), 0.42, 7.0))
+	vfx_items.append(VfxItem.make_light_burst(gob.pos, 110.0, Color(0.42, 0.90, 1.0), 0.32))
+	_spawn_floating_text(gob.pos + Vector2(0, -38), "地精溜进传送门!", Color(0.55, 0.92, 1.0), 21, 1.35, 1.4)
+	banner_requested.emit("财宝地精逃脱！", "已保留沿途掉落的全部金币 · 继续冲锋", Color(0.48, 0.88, 1.0))
+	# 地精溜走后清空护卫，直接顺滑收尾进下一分岔门
+	enemies.clear()
+
+func _resolve_horde_event() -> void:
+	room_event_resolved = true
+	SfxManager.play("avatar", 0.04, 1.8)
+	_add_shake(12.0)
+	_flash_screen(Color(1.0, 0.34, 0.24), 0.20)
+	vfx_items.append(VfxItem.make_shockwave(warrior.pos, 26.0, 240.0, Color(1.0, 0.36, 0.24), 0.48, 10.0))
+	for e in _get_alive_enemies():
+		_spawn_sparks(e.pos, 8, Color(1.0, 0.82, 0.65))
+		e.hp = 0.0
+	enemies.clear()
+	var bonus_gold := maxi(24, room_event_kills * 3 + key_level * 6)
+	var bonus_valor := 16
+	GameData.add_valor(bonus_valor)
+	for _gi in range(5):
+		loot_orbs.append(LootOrb.new(LootOrb.Kind.GOLD, warrior.pos + Vector2(randf_range(-65, 65), randf_range(-45, 45)), float(bonus_gold) / 5.0))
+	var got_gear := room_event_kills >= 15
+	if got_gear:
+		_spawn_special_room_gear_drop(warrior.pos + Vector2(0, -32), "elite")
+	var sub := "共斩杀 %d 只狂骨 · +%d金 +%d勇气%s" % [room_event_kills, bonus_gold, bonus_valor, " · 必掉装备!" if got_gear else ""]
+	_spawn_floating_text(warrior.pos + Vector2(0, -64), "★ 骷髅潮清场! 斩杀 %d ★" % room_event_kills, Color(1.0, 0.78, 0.24), 23, 1.5, 1.5, true)
+	banner_requested.emit("★ 嗜血狂欢 · 斩杀 %d ★" % room_event_kills, sub, Color(1.0, 0.42, 0.26))
+
+func _spawn_special_room_gear_drop(drop_pos: Vector2, drop_src: String = "elite") -> void:
+	var cur_boss_id := str(GameData.get_boss_variant_for_key(key_level)["id"])
+	var gear_item := GameData.roll_gear_item(key_level, drop_src, cur_boss_id, 1, false)
+	var g_orb := LootOrb.make_gear(drop_pos, gear_item)
+	loot_orbs.append(g_orb)
+	var r_info := GameData.get_rarity_info(str(gear_item.get("rarity", "common")))
+	var r_col: Color = r_info.get("color", Color.WHITE)
+	vfx_items.append(VfxItem.make_light_burst(drop_pos, 96.0, r_col, 0.36))
+	SfxManager.play("legendary_drop", 0.04, 1.0)
 
 func _play_parry_cue() -> void:
 	if _parry_cue_cd > 0.0 or warrior.is_reflecting() or warrior.state == WarriorEntity.State.DEAD:
@@ -877,13 +1300,19 @@ func _emit_tip(tip_id: String, msg: String) -> void:
 	tip_triggered.emit(msg)
 
 func _update_transition(dt: float) -> void:
-	var entry_y := room_center_y + 210.0
-	var dest := Vector2(0.0, entry_y)
+	var dest := Vector2(room_center_x, room_center_y + (82.0 if current_room_type == "altar" else 208.0))
+	if not _transition_waypoints.is_empty():
+		dest = _transition_waypoints[0]
 	var to_dest := dest - warrior.pos
-	if to_dest.length() <= 14.0:
+	if to_dest.length() <= 16.0:
 		warrior.pos = dest
+		if _transition_waypoints.size() > 1:
+			_transition_waypoints.remove_at(0)
+			return
+		_transition_waypoints.clear()
 		warrior.weapon_trail.clear()
 		phase = RunPhase.FIGHTING
+		var arch := GameData.get_room_archetype(current_room_type)
 		var boss_info := GameData.get_boss_variant_for_key(key_level)
 		if current_room == 4:
 			SfxManager.play_bgm("boss")
@@ -891,18 +1320,29 @@ func _update_transition(dt: float) -> void:
 			_add_shake(10.0)
 			_flash_screen(Color(0.95, 0.22, 0.24), 0.20)
 			banner_requested.emit("★ 守关首领 · %s ★" % str(boss_info["name"]), str(boss_info.get("subtitle", "大秘境最终决战")), Color(1.0, 0.34, 0.28))
-		elif current_room == 2:
-			banner_requested.emit("第 2 房 · 迎敌！", "2 波连战 · 击破可获战场赐福", Color(1.0, 0.82, 0.34))
-		# 第 3 房入场紧接第 2 房通关的金色【战场赐福】横幅，不立刻顶掉赐福横幅，确保中段爽感完整读完
+		elif current_room_type == "altar":
+			altar_waiting = true
+			warrior.facing_angle = -PI * 0.5
+			SfxManager.play("anima", 0.04, 0.5)
+			vfx_items.append(VfxItem.make_shockwave(Vector2(room_center_x, room_center_y - 24.0), 16.0, 140.0, Color(0.76, 0.44, 1.0), 0.45, 7.0))
+			banner_requested.emit("★ 暗影血契坛 · 抉择时刻 ★", "零战斗休整 · 选择血祭巨额增伤或圣光回血", Color(0.76, 0.44, 1.0))
+			altar_pact_requested.emit(GameData.DARK_PACTS)
+		else:
+			banner_requested.emit("★ %s · 迎敌! ★" % str(arch.get("name", "战厅")), str(arch.get("reward_hint", "")), arch.get("color", Color(1.0, 0.82, 0.34)))
 		return
 	var dir := to_dest.normalized()
 	warrior.facing_angle = dir.angle()
-	warrior.stride_phase += dt * 11.5
-	warrior.pos += dir * (warrior.get_move_speed() * 1.48) * dt
+	warrior.stride_phase += dt * 12.2
+	warrior.pos += dir * (warrior.get_move_speed() * 1.62) * dt
+	warrior._update_cape_trail(dt)
 
 func _update_warrior(dt: float, alive_enemies: Array[EnemyEntity]) -> void:
 	if warrior.state == WarriorEntity.State.DEAD:
 		_trigger_defeat()
+		return
+	if altar_waiting:
+		warrior.facing_angle = -PI * 0.5
+		warrior._update_cape_trail(dt)
 		return
 
 	# v0.3/v0.5 传奇饰品【死神的意志】：天神下凡期间发射剑气斩（3★每0.75s双发，5★必暴）
@@ -937,7 +1377,8 @@ func _update_warrior(dt: float, alive_enemies: Array[EnemyEntity]) -> void:
 		WarriorEntity.State.AUTO_ADVANCE, WarriorEntity.State.AUTO_ATTACK:
 			_tick_auto_combat(dt, alive_enemies)
 
-	warrior.pos.x = clampf(warrior.pos.x, -GameData.ARENA_HALF_WIDTH + 20.0, GameData.ARENA_HALF_WIDTH - 20.0)
+	var hw := get_current_room_half_width()
+	warrior.pos.x = clampf(warrior.pos.x, room_center_x - hw + 20.0, room_center_x + hw - 20.0)
 	warrior.pos.y = clampf(warrior.pos.y, room_center_y - 260.0, room_center_y + 260.0)
 
 func _fire_avatar_sword_wave(alive_enemies: Array[EnemyEntity], dw_stars: int = 1) -> void:
@@ -945,9 +1386,9 @@ func _fire_avatar_sword_wave(alive_enemies: Array[EnemyEntity], dw_stars: int = 
 	var base_dir := (target.pos - warrior.pos).normalized() if target != null else Vector2(cos(warrior.facing_angle), sin(warrior.facing_angle))
 	if base_dir.length_squared() < 0.01:
 		base_dir = Vector2.UP
-	var angles: Array[float] = [-0.20, 0.20] if dw_stars >= 3 else [0.0]
+	var angles: Array = [-0.20, 0.20] if dw_stars >= 3 else [0.0]
 	for off in angles:
-		var dir := base_dir.rotated(off)
+		var dir := base_dir.rotated(float(off))
 		var wave := ProjectileEntity.new(ProjectileEntity.OwnerTeam.PLAYER, warrior.pos, dir * 500.0, warrior.atk * 1.45, 16.0, Color(1.0, 0.84, 0.28))
 		wave.piercing = true
 		wave.force_crit = (dw_stars >= 5)
@@ -1151,7 +1592,8 @@ func _spawn_earthshaker_fissure(origin: Vector2, angle: float) -> void:
 	var stun_dur := 1.4 if es_stars >= 5 else 0.8
 	var dir := Vector2(cos(angle), sin(angle))
 	var end_pt := origin + dir * reach
-	end_pt.x = clampf(end_pt.x, -GameData.ARENA_HALF_WIDTH + 16.0, GameData.ARENA_HALF_WIDTH - 16.0)
+	var hw := get_current_room_half_width()
+	end_pt.x = clampf(end_pt.x, room_center_x - hw + 16.0, room_center_x + hw - 16.0)
 	end_pt.y = clampf(end_pt.y, room_center_y - 245.0, room_center_y + 245.0)
 	var line := HazardEntity.make_lava_line(origin, end_pt, warrior.atk * 0.55)
 	line.life = 3.0
@@ -1171,6 +1613,10 @@ func _spawn_earthshaker_fissure(origin: Vector2, angle: float) -> void:
 # ======================== 技能 1：冲锋（Charge） ========================
 
 func try_charge(allow_buffer: bool = true) -> bool:
+	if phase == RunPhase.GATE_SELECT and warrior.state != WarriorEntity.State.DEAD:
+		# 分岔门前按冲锋，直接按战士朝向破门冲入左/右分岔！
+		var side := 0 if cos(warrior.facing_angle) <= 0.12 else 1
+		return choose_branch_gate(side, true)
 	if phase == RunPhase.TRANSITIONING and allow_buffer and warrior.state != WarriorEntity.State.DEAD:
 		_queue_action("charge")
 		buffer_timer = 0.55
@@ -1199,6 +1645,8 @@ func try_charge(allow_buffer: bool = true) -> bool:
 func _find_best_charge_target() -> EnemyEntity:
 	var best_caster: EnemyEntity = null
 	var best_caster_dist := INF
+	var best_objective: EnemyEntity = null
+	var best_objective_dist := INF
 	var best_tactical: EnemyEntity = null
 	var best_tactical_dist := INF
 	var best_any: EnemyEntity = null
@@ -1211,6 +1659,9 @@ func _find_best_charge_target() -> EnemyEntity:
 		if e.is_casting and e.cast_interruptible and d < best_caster_dist:
 			best_caster = e
 			best_caster_dist = d
+		if (e.archetype == EnemyEntity.Archetype.GOBLIN or e.archetype == EnemyEntity.Archetype.CRYSTAL) and d < best_objective_dist:
+			best_objective = e
+			best_objective_dist = d
 		if (e.archetype == EnemyEntity.Archetype.PRIEST or e.has_frontal_shield()) and d < best_tactical_dist:
 			best_tactical = e
 			best_tactical_dist = d
@@ -1220,6 +1671,8 @@ func _find_best_charge_target() -> EnemyEntity:
 
 	if best_caster != null:
 		return best_caster
+	if best_objective != null:
+		return best_objective
 	return best_tactical if best_tactical != null else best_any
 
 func _tick_charge(dt: float) -> void:
@@ -1268,6 +1721,11 @@ func _on_charge_impact() -> void:
 		var exec_set3 := GameData.has_set_bonus("executioner_set", 3)
 		target.root_timer = maxf(target.root_timer, GameData.CHARGE_ROOT_TIME)
 		target.sunder_timer = maxf(target.sunder_timer, 6.0 if exec_set3 else GameData.CHARGE_SUNDER_TIME)
+		if target.archetype == EnemyEntity.Archetype.GOBLIN:
+			target.stun_timer = maxf(target.stun_timer, 1.35)
+			for _gi in range(2):
+				loot_orbs.append(LootOrb.new(LootOrb.Kind.GOLD, target.pos, float(8 + key_level * 3)))
+			_spawn_floating_text(target.pos + Vector2(0, -40), "★ 拦截爆金!", Color(1.0, 0.88, 0.24), 18, 0.9, 1.3)
 		if target.has_frontal_shield():
 			broke_shield = true
 			_stagger_enemy(target, 2.2, "冲锋破盾!")
@@ -1486,6 +1944,8 @@ func _spawn_flying_axes(alive_enemies: Array[EnemyEntity]) -> void:
 # ======================== 技能 3：英勇飞跃（大跳：点按/拖拽防遮挡/拖回取消） ========================
 
 func can_use_leap() -> bool:
+	if phase == RunPhase.GATE_SELECT and warrior.state != WarriorEntity.State.DEAD:
+		return true
 	return phase == RunPhase.FIGHTING and warrior.state != WarriorEntity.State.DEAD and warrior.leap_cd <= 0.0 and warrior.state != WarriorEntity.State.LEAPING
 
 func begin_leap_aim() -> void:
@@ -1508,24 +1968,23 @@ func update_leap_aim_offset(screen_drag_delta: Vector2, is_in_cancel_zone: bool 
 	if world_offset.length() > GameData.LEAP_MAX_RANGE:
 		world_offset = world_offset.normalized() * GameData.LEAP_MAX_RANGE
 	var candidate := warrior.pos + world_offset
-	candidate.x = clampf(candidate.x, -GameData.ARENA_HALF_WIDTH + 24.0, GameData.ARENA_HALF_WIDTH - 24.0)
-	candidate.y = clampf(candidate.y, room_center_y - 245.0, room_center_y + 245.0)
+	var hw := get_current_room_half_width()
+	candidate.x = clampf(candidate.x, room_center_x - hw + 24.0, room_center_x + hw - 24.0)
+	candidate.y = clampf(candidate.y, room_center_y - 360.0 if phase == RunPhase.GATE_SELECT else room_center_y - 245.0, room_center_y + 245.0)
 	leap_aim_world_pos = candidate
 
 func set_leap_aim_screen_pos(screen_pos: Vector2) -> void:
 	if not is_aiming_leap:
 		return
 	leap_aim_canceled = false
-	var vp := get_viewport_size()
-	var viewport_center := Vector2(vp.x * 0.5, vp.y * 0.5 - 42.0)
-	var z := maxf(0.1, get_effective_zoom())
-	var world_pt := cam_pos + (screen_pos - viewport_center - cam_punch - _frame_shake) / z
+	var world_pt := _screen_to_world(screen_pos)
 	var world_offset := world_pt - warrior.pos
 	if world_offset.length() > GameData.LEAP_MAX_RANGE:
 		world_offset = world_offset.normalized() * GameData.LEAP_MAX_RANGE
 	var candidate := warrior.pos + world_offset
-	candidate.x = clampf(candidate.x, -GameData.ARENA_HALF_WIDTH + 24.0, GameData.ARENA_HALF_WIDTH - 24.0)
-	candidate.y = clampf(candidate.y, room_center_y - 245.0, room_center_y + 245.0)
+	var hw := get_current_room_half_width()
+	candidate.x = clampf(candidate.x, room_center_x - hw + 24.0, room_center_x + hw - 24.0)
+	candidate.y = clampf(candidate.y, room_center_y - 360.0 if phase == RunPhase.GATE_SELECT else room_center_y - 245.0, room_center_y + 245.0)
 	leap_aim_world_pos = candidate
 
 func cancel_leap_aim() -> void:
@@ -1534,6 +1993,17 @@ func cancel_leap_aim() -> void:
 	leap_slowmo_remaining = 0.0
 
 func commit_leap(use_aim_pos: bool, allow_buffer: bool = true) -> bool:
+	if phase == RunPhase.GATE_SELECT and warrior.state != WarriorEntity.State.DEAD:
+		if use_aim_pos and leap_aim_canceled:
+			cancel_leap_aim()
+			return false
+		var side := 0
+		if use_aim_pos and is_aiming_leap:
+			side = 0 if leap_aim_world_pos.x <= room_center_x else 1
+		else:
+			side = 1
+		cancel_leap_aim()
+		return choose_branch_gate(side, true)
 	if phase == RunPhase.TRANSITIONING and allow_buffer and warrior.state != WarriorEntity.State.DEAD:
 		cancel_leap_aim()
 		_queue_action("leap")
@@ -1570,6 +2040,9 @@ func commit_leap(use_aim_pos: bool, allow_buffer: bool = true) -> bool:
 	return true
 
 func _compute_auto_leap_dest() -> Vector2:
+	var hw := get_current_room_half_width()
+	if phase == RunPhase.GATE_SELECT:
+		return Vector2(room_center_x, room_center_y - 310.0)
 	var alive := _get_alive_enemies()
 	var best_pos := warrior.pos + Vector2(0, -140.0)
 	var best_score := -INF
@@ -1581,14 +2054,18 @@ func _compute_auto_leap_dest() -> Vector2:
 		for other in alive:
 			if e.pos.distance_to(other.pos) <= GameData.LEAP_RADIUS:
 				score += 1.0
-		if e.archetype == EnemyEntity.Archetype.PRIEST:
+		if e.archetype == EnemyEntity.Archetype.GOBLIN:
+			score += 4.2
+		elif e.archetype == EnemyEntity.Archetype.CRYSTAL:
+			score += 3.8
+		elif e.archetype == EnemyEntity.Archetype.PRIEST:
 			score += 2.6
 		elif e.archetype == EnemyEntity.Archetype.CASTER:
 			score += 1.5
 		if score > best_score:
 			best_score = score
 			best_pos = e.pos
-	best_pos.x = clampf(best_pos.x, -GameData.ARENA_HALF_WIDTH + 24.0, GameData.ARENA_HALF_WIDTH - 24.0)
+	best_pos.x = clampf(best_pos.x, room_center_x - hw + 24.0, room_center_x + hw - 24.0)
 	best_pos.y = clampf(best_pos.y, room_center_y - 245.0, room_center_y + 245.0)
 	return best_pos
 
@@ -1982,6 +2459,14 @@ func _deal_warrior_damage(target: EnemyEntity, base_dmg: float, force_crit: bool
 	if is_crit and not suppress_shadowmourne:
 		_add_shadowmourne_stack()
 
+	if target.archetype == EnemyEntity.Archetype.GOBLIN and target.is_alive():
+		var cur_step := int(floorf(target.hp_ratio() * 5.0))
+		if cur_step < target.goblin_last_hp_step:
+			target.goblin_last_hp_step = cur_step
+			for _gi in range(2):
+				loot_orbs.append(LootOrb.new(LootOrb.Kind.GOLD, target.pos, float(8 + key_level * 3)))
+			_spawn_sparks(target.pos, 10, Color(1.0, 0.88, 0.26))
+
 	var killed := not target.is_alive()
 	if killed:
 		_on_enemy_killed(target, suppress_shadowmourne)
@@ -1995,27 +2480,29 @@ func _apply_micro_knockback(e: EnemyEntity, from_pos: Vector2, force: float) -> 
 func _on_enemy_killed(e: EnemyEntity, suppress_shadowmourne: bool = false) -> void:
 	stat_kills += 1
 	_record_career_feat("total_kills", 1)
+	if e.is_skeleton_swarm:
+		room_event_kills += 1
 	var e_col := e.get_body_color()
-	_spawn_sparks(e.pos, 18, e_col.lightened(0.25))
+	_spawn_sparks(e.pos, 12 if e.is_skeleton_swarm else 18, e_col.lightened(0.25))
 	vfx_items.append(VfxItem.make_shockwave(e.pos, 10.0, e.radius * 2.4, e_col.lightened(0.2), 0.30, 5.0))
 	vfx_items.append(VfxItem.make_light_burst(e.pos, e.radius * 3.0, e_col.lightened(0.35), 0.22))
 	vfx_items.append(VfxItem.make_smoke(e.pos, Vector2(0, -35), e.radius * 0.6, e.radius * 1.9, Color(e_col.r, e_col.g, e_col.b, 0.42), 0.48))
-	if e.archetype == EnemyEntity.Archetype.ELITE or e.archetype == EnemyEntity.Archetype.BOSS:
-		vfx_items.append(VfxItem.make_hit_star(e.pos, e.radius * 3.4, Color(1.0, 0.86, 0.34), 0.24))
-		vfx_items.append(VfxItem.make_shockwave(e.pos, 18.0, e.radius * 3.8, Color(1.0, 0.72, 0.22), 0.42, 8.0))
-		_trigger_hitstop(0.075 if e.archetype == EnemyEntity.Archetype.BOSS else 0.032)
-		_add_shake(14.0 if e.archetype == EnemyEntity.Archetype.BOSS else 7.5)
+	if e.archetype == EnemyEntity.Archetype.ELITE or e.archetype == EnemyEntity.Archetype.BOSS or e.archetype == EnemyEntity.Archetype.GOBLIN or e.archetype == EnemyEntity.Archetype.CRYSTAL:
+		vfx_items.append(VfxItem.make_hit_star(e.pos, e.radius * 3.4, e_col.lightened(0.22), 0.26))
+		vfx_items.append(VfxItem.make_shockwave(e.pos, 18.0, e.radius * 4.2, e_col.lightened(0.15), 0.44, 8.5))
+		_trigger_hitstop(0.075 if e.archetype == EnemyEntity.Archetype.BOSS else 0.036)
+		_add_shake(14.0 if e.archetype == EnemyEntity.Archetype.BOSS else 9.0)
 	# 飞溅护甲/碎骨片
-	for i in range(6 if e.archetype == EnemyEntity.Archetype.BOSS else 4):
+	for i in range(6 if e.archetype == EnemyEntity.Archetype.BOSS else (2 if e.is_skeleton_swarm else 4)):
 		var ang := randf() * TAU
 		vfx_items.append(VfxItem.make_debris(e.pos, Vector2(cos(ang), sin(ang)) * randf_range(75.0, 175.0), e_col.darkened(0.2), randf_range(3.5, 6.0), randf_range(0.38, 0.56)))
 	# 地面持久渐隐战斗痕迹贴花
-	if e.archetype == EnemyEntity.Archetype.CASTER or e.boss_variant == "flame_weaver":
+	if e.archetype == EnemyEntity.Archetype.CASTER or e.boss_variant == "flame_weaver" or e.archetype == EnemyEntity.Archetype.CRYSTAL:
 		_add_decal(VfxItem.make_scorch_decal(e.pos, e.radius * 1.6))
-	else:
+	elif not e.is_skeleton_swarm:
 		_add_decal(VfxItem.make_blood_decal(e.pos, e.radius * 1.45))
 
-	_gain_rage(5.0)
+	_gain_rage(8.5 if e.is_skeleton_swarm else 5.0)
 	if not suppress_shadowmourne:
 		_add_shadowmourne_stack()
 
@@ -2026,6 +2513,43 @@ func _on_enemy_killed(e: EnemyEntity, suppress_shadowmourne: bool = false) -> vo
 			SfxManager.play("heal", 0.06, -1.0)
 			_spawn_floating_text(warrior.pos + Vector2(0, -26), "乘胜追击 +%d" % int(round(healed)), Color(0.32, 0.95, 0.46), 18, 0.9, 1.3)
 
+	# 特殊机制怪击杀专属反馈（财宝地精大爆金 / 邪能水晶过载碎裂震晕全场）
+	if e.archetype == EnemyEntity.Archetype.GOBLIN:
+		_goblin_slain = true
+		room_event_resolved = true
+		var bonus_valor := 15
+		GameData.add_valor(bonus_valor)
+		var g_each := float(10 + key_level * 4)
+		for _gi in range(10):
+			loot_orbs.append(LootOrb.new(LootOrb.Kind.GOLD, e.pos, g_each))
+		_spawn_special_room_gear_drop(e.pos, "elite")
+		_flash_screen(Color(1.0, 0.86, 0.24), 0.24)
+		_spawn_floating_text(e.pos + Vector2(0, -56), "★ 截杀财宝地精! 狂爆金币+装备! ★", Color(1.0, 0.90, 0.28), 23, 1.55, 1.52, true)
+		banner_requested.emit("★ 财宝地精伏诛! ★", "狂爆 10 堆金币 · 必掉高品装备 · +%d 勇气" % bonus_valor, Color(1.0, 0.84, 0.24))
+		# 顺手震退并溃散剩余金库护卫，直接享受吸金狂欢
+		for other in _get_alive_enemies():
+			if other.id != e.id:
+				_spawn_sparks(other.pos, 8, Color(1.0, 0.84, 0.30))
+				other.hp = 0.0
+		return
+	elif e.archetype == EnemyEntity.Archetype.CRYSTAL:
+		SfxManager.play("shadow_burst", 0.04, 1.6)
+		_flash_screen(Color(0.30, 0.98, 0.56), 0.18)
+		vfx_items.append(VfxItem.make_shockwave(e.pos, 22.0, 235.0, Color(0.30, 0.98, 0.56), 0.46, 10.0))
+		_spawn_floating_text(e.pos + Vector2(0, -48), "★ 邪能水晶碎裂! 敌军震晕破盾! ★", Color(0.34, 1.0, 0.60), 21, 1.35, 1.45, true)
+		loot_orbs.append(LootOrb.new(LootOrb.Kind.RAGE, e.pos, 12.0))
+		loot_orbs.append(LootOrb.new(LootOrb.Kind.HEAL, e.pos, warrior.max_hp * 0.10))
+		for other in _get_alive_enemies():
+			if other.id != e.id and other.archetype != EnemyEntity.Archetype.CRYSTAL:
+				other.warded_timer = 0.0
+				other.stun_timer = maxf(other.stun_timer, 1.8)
+				other.sunder_timer = maxf(other.sunder_timer, 4.0)
+				var burst := other.apply_damage(other.max_hp * 0.20)
+				_spawn_floating_text(other.pos + Vector2(0, -24), "过载 -%d" % int(round(burst)), Color(0.34, 0.98, 0.58), 17, 0.85, 1.25)
+				if not other.is_alive():
+					_on_enemy_killed(other, true)
+		return
+
 	# v0.6 金币掉落 & 散件装备低概率掉落（小怪 3% / 精英 18%；首领结算保底掉落）
 	if e.archetype == EnemyEntity.Archetype.BOSS:
 		var boss_gold_part := float(70 + key_level * 25) / 3.0
@@ -2035,10 +2559,12 @@ func _on_enemy_killed(e: EnemyEntity, suppress_shadowmourne: bool = false) -> vo
 		var elite_gold_part := float(22 + key_level * 8) / 2.0
 		for _gi in range(2):
 			loot_orbs.append(LootOrb.new(LootOrb.Kind.GOLD, e.pos, elite_gold_part))
+	elif e.is_skeleton_swarm:
+		loot_orbs.append(LootOrb.new(LootOrb.Kind.GOLD, e.pos, float(2 + key_level)))
 	else:
 		loot_orbs.append(LootOrb.new(LootOrb.Kind.GOLD, e.pos, float(6 + key_level * 3)))
 
-	if e.archetype != EnemyEntity.Archetype.BOSS:
+	if e.archetype != EnemyEntity.Archetype.BOSS and not e.is_skeleton_swarm:
 		var drop_chance := 0.18 if e.archetype == EnemyEntity.Archetype.ELITE else 0.03
 		if randf() < drop_chance:
 			var cur_boss_id := str(GameData.get_boss_variant_for_key(key_level)["id"])
@@ -2052,9 +2578,9 @@ func _on_enemy_killed(e: EnemyEntity, suppress_shadowmourne: bool = false) -> vo
 			if int(r_info.get("rank", 0)) >= 2:
 				SfxManager.play("legendary_drop", 0.06, -1.5)
 
-	if has_affix("sanguine") and e.archetype != EnemyEntity.Archetype.BOSS:
+	if has_affix("sanguine") and e.archetype != EnemyEntity.Archetype.BOSS and not e.is_skeleton_swarm:
 		hazards.append(HazardEntity.make_blood_pool(e.pos, 42.0 * (1.0 + float(key_level - 1) * 0.12)))
-	if has_affix("bolstering") and e.archetype != EnemyEntity.Archetype.BOSS:
+	if has_affix("bolstering") and e.archetype != EnemyEntity.Archetype.BOSS and not e.is_skeleton_swarm:
 		for ally in _get_alive_enemies():
 			if ally.id != e.id and ally.archetype != EnemyEntity.Archetype.BOSS and e.pos.distance_to(ally.pos) <= 175.0:
 				ally.apply_bolster()
@@ -2067,8 +2593,9 @@ func _gain_rage(amount: float) -> void:
 # ======================== 敌人 AI & 预警 ========================
 
 func _update_enemies(dt: float, alive_enemies: Array[EnemyEntity]) -> void:
+	var hw := get_current_room_half_width()
 	for e in alive_enemies:
-		e.tick_visuals(dt, room_center_y)
+		e.tick_visuals(dt, room_center_y, room_center_x, hw)
 		if e.boss_enrage_just_triggered:
 			e.boss_enrage_just_triggered = false
 			SfxManager.play("boss_horn", 0.06, 2.5)
@@ -2117,9 +2644,10 @@ func _update_enemies(dt: float, alive_enemies: Array[EnemyEntity]) -> void:
 			e.cancel_melee_windup()
 			e.heal_link_target_id = -1
 			e.fear_timer -= dt
-			var away := (e.pos - warrior.pos).normalized()
-			e.pos += away * e.get_effective_speed() * 0.85 * dt
-			_clamp_enemy_pos(e)
+			if e.archetype != EnemyEntity.Archetype.CRYSTAL:
+				var away := (e.pos - warrior.pos).normalized()
+				e.pos += away * e.get_effective_speed() * 0.85 * dt
+				_clamp_enemy_pos(e)
 			continue
 
 		if e.is_casting:
@@ -2167,7 +2695,7 @@ func _update_enemies(dt: float, alive_enemies: Array[EnemyEntity]) -> void:
 
 		var to_w := warrior.pos - e.pos
 		var dist := to_w.length()
-		if dist > 0.001:
+		if dist > 0.001 and e.archetype != EnemyEntity.Archetype.GOBLIN and e.archetype != EnemyEntity.Archetype.CRYSTAL:
 			e.facing_angle = to_w.angle()
 
 		e.special_cd -= dt
@@ -2188,6 +2716,10 @@ func _update_enemies(dt: float, alive_enemies: Array[EnemyEntity]) -> void:
 				_ai_elite(e, to_w, dist, dt)
 			EnemyEntity.Archetype.BOSS:
 				_ai_boss(e, to_w, dist, dt)
+			EnemyEntity.Archetype.GOBLIN:
+				_ai_goblin(e, to_w, dist, dt)
+			EnemyEntity.Archetype.CRYSTAL:
+				pass
 
 		_clamp_enemy_pos(e)
 
@@ -2204,8 +2736,10 @@ func _update_enemies(dt: float, alive_enemies: Array[EnemyEntity]) -> void:
 			var d := diff.length()
 			if d > 0.01 and d < min_d:
 				var push := diff.normalized() * (min_d - d) * 0.45
-				a.pos -= push
-				b.pos += push
+				if a.archetype != EnemyEntity.Archetype.CRYSTAL:
+					a.pos -= push
+				if b.archetype != EnemyEntity.Archetype.CRYSTAL:
+					b.pos += push
 		# 战士与敌人（尤其是 Boss）保持柔和体积分离，避免双方完全叠成一团看不清轮廓
 		if warrior.state != WarriorEntity.State.LEAPING and warrior.state != WarriorEntity.State.CHARGING and warrior.state != WarriorEntity.State.DEAD:
 			var wdiff := a.pos - warrior.pos
@@ -2214,12 +2748,40 @@ func _update_enemies(dt: float, alive_enemies: Array[EnemyEntity]) -> void:
 			if wd > 0.01 and wd < wmin:
 				var overlap := wmin - wd
 				var dir_sep := wdiff.normalized()
-				var enemy_share := 0.28 if a.archetype == EnemyEntity.Archetype.BOSS else 0.72
+				var enemy_share := 0.0 if a.archetype == EnemyEntity.Archetype.CRYSTAL else (0.28 if a.archetype == EnemyEntity.Archetype.BOSS else 0.72)
 				a.pos += dir_sep * overlap * enemy_share
 				warrior.pos -= dir_sep * overlap * (1.0 - enemy_share)
-				warrior.pos.x = clampf(warrior.pos.x, -GameData.ARENA_HALF_WIDTH + warrior.get_current_radius(), GameData.ARENA_HALF_WIDTH - warrior.get_current_radius())
+				warrior.pos.x = clampf(warrior.pos.x, room_center_x - hw + warrior.get_current_radius(), room_center_x + hw - warrior.get_current_radius())
 				warrior.pos.y = clampf(warrior.pos.y, room_center_y - 250.0, room_center_y + 250.0)
 				_clamp_enemy_pos(a)
+
+func _ai_goblin(e: EnemyEntity, to_w: Vector2, dist: float, dt: float) -> void:
+	# 财宝地精绕场逃窜 + 沿途狂撒闪亮金币，冲锋或大跳拦截爽感爆棚！
+	e.goblin_gold_timer -= dt
+	if e.goblin_gold_timer <= 0.0:
+		e.goblin_gold_timer = 1.05
+		loot_orbs.append(LootOrb.new(LootOrb.Kind.GOLD, e.pos, float(5 + key_level * 2)))
+		_spawn_sparks(e.pos, 4, Color(1.0, 0.88, 0.28))
+
+	if e.root_timer > 0.0:
+		return
+
+	var hw := get_current_room_half_width() - 48.0
+	var away := (-to_w.normalized()) if dist > 1.0 else Vector2(1.0, -0.4).normalized()
+	var tangent := Vector2(-away.y, away.x) * (1.0 if sin(_torch_phase * 0.28) >= 0.0 else -1.0)
+	var steer := away * 0.72 + tangent * 0.68
+	# 靠近墙壁时平滑折回场内绕圈，避免卡死墙角或无脑直线逃跑
+	var rel_x := e.pos.x - room_center_x
+	var rel_y := e.pos.y - room_center_y
+	if absf(rel_x) > hw * 0.76:
+		steer.x -= signf(rel_x) * 1.45
+	if absf(rel_y) > 185.0:
+		steer.y -= signf(rel_y) * 1.45
+	if steer.length_squared() < 0.01:
+		steer = Vector2(0.0, -1.0)
+	e.goblin_flee_dir = e.goblin_flee_dir.lerp(steer.normalized(), clampf(dt * 4.5, 0.0, 1.0)).normalized()
+	e.facing_angle = e.goblin_flee_dir.angle()
+	e.pos += e.goblin_flee_dir * e.get_effective_speed() * dt
 
 func _ai_melee(e: EnemyEntity, to_w: Vector2, dist: float, dt: float) -> void:
 	var reach := e.attack_range + warrior.get_current_radius()
@@ -2419,9 +2981,9 @@ func _complete_enemy_cast(e: EnemyEntity) -> void:
 			_spawn_floating_text(e.pos + Vector2(0, -38), "全军愈合!", Color(0.35, 0.98, 0.58), 19, 0.95, 1.28)
 		"boss_fireball":
 			var base_ang := (warrior.pos - e.pos).angle()
-			var offsets: Array[float] = [-0.18, 0.18] if e.boss_phase2 else [0.0]
+			var offsets: Array = [-0.18, 0.18] if e.boss_phase2 else [0.0]
 			for off in offsets:
-				var dir := Vector2(cos(base_ang + off), sin(base_ang + off))
+				var dir := Vector2(cos(base_ang + float(off)), sin(base_ang + float(off)))
 				var p := ProjectileEntity.new(ProjectileEntity.OwnerTeam.ENEMY, e.pos, dir * 295.0, e.atk * 2.1, 16.0, Color(0.76, 0.28, 1.0))
 				p.source_enemy = e
 				p.staggers_on_reflect = true
@@ -2443,9 +3005,9 @@ func _complete_enemy_cast(e: EnemyEntity) -> void:
 				enemies.append(add)
 		"flame_volley":
 			var base_ang := (warrior.pos - e.pos).angle()
-			var offsets: Array[float] = [-0.42, -0.21, 0.0, 0.21, 0.42] if e.boss_phase2 else [-0.26, 0.0, 0.26]
+			var offsets: Array = [-0.42, -0.21, 0.0, 0.21, 0.42] if e.boss_phase2 else [-0.26, 0.0, 0.26]
 			for offset in offsets:
-				var dir := Vector2(cos(base_ang + offset), sin(base_ang + offset))
+				var dir := Vector2(cos(base_ang + float(offset)), sin(base_ang + float(offset)))
 				var p := ProjectileEntity.new(ProjectileEntity.OwnerTeam.ENEMY, e.pos, dir * 310.0, e.atk * 1.65, 13.0, Color(1.0, 0.46, 0.12))
 				p.source_enemy = e
 				p.staggers_on_reflect = true
@@ -2454,9 +3016,10 @@ func _complete_enemy_cast(e: EnemyEntity) -> void:
 			_spawn_floating_text(e.pos + Vector2(0, -38), "烈焰流星雨!", Color(1.0, 0.56, 0.18), 20, 1.0, 1.3)
 			hazards.append(HazardEntity.make_volcano_plume(warrior.pos, 78.0, 1.15, e.atk * 2.1))
 			var extra_plumes := 2 if e.boss_phase2 else 1
+			var m_hw := get_current_room_half_width()
 			for pi in range(extra_plumes):
 				var alt := warrior.pos + Vector2(randf_range(-105.0, 105.0), randf_range(-85.0, 85.0))
-				alt.x = clampf(alt.x, -GameData.ARENA_HALF_WIDTH + 40.0, GameData.ARENA_HALF_WIDTH - 40.0)
+				alt.x = clampf(alt.x, room_center_x - m_hw + 40.0, room_center_x + m_hw - 40.0)
 				alt.y = clampf(alt.y, room_center_y - 210.0, room_center_y + 210.0)
 				hazards.append(HazardEntity.make_volcano_plume(alt, 82.0, 1.40 + float(pi) * 0.25, e.atk * 2.1))
 		"flame_shield":
@@ -2561,7 +3124,8 @@ func _enemy_melee_hit_warrior(e: EnemyEntity, raw_dmg: float, is_heavy: bool = f
 				_apply_micro_knockback(other, warrior.pos, 18.0)
 
 func _clamp_enemy_pos(e: EnemyEntity) -> void:
-	e.pos.x = clampf(e.pos.x, -GameData.ARENA_HALF_WIDTH + e.radius, GameData.ARENA_HALF_WIDTH - e.radius)
+	var hw := get_current_room_half_width()
+	e.pos.x = clampf(e.pos.x, room_center_x - hw + e.radius, room_center_x + hw - e.radius)
 	e.pos.y = clampf(e.pos.y, room_center_y - 250.0, room_center_y + 250.0)
 
 # ======================== 弹道 / 地面区域 / 可破坏物 ========================
@@ -2790,7 +3354,13 @@ func _update_loot_orbs(dt: float) -> void:
 	loot_orbs = kept
 
 func _check_room_completion(dt: float) -> void:
-	if not _get_alive_enemies().is_empty():
+	if current_room_type == "altar":
+		if not altar_resolved:
+			return
+	elif current_room_type == "horde":
+		if not room_event_resolved:
+			return
+	elif not _get_alive_enemies().is_empty():
 		_wave_spawn_delay = 0.0
 		_room_clear_delay = 0.0
 		return
@@ -2806,7 +3376,20 @@ func _check_room_completion(dt: float) -> void:
 			_spawn_room_wave(current_room, room_wave)
 		return
 
-	# 2. 本房全部波次清空：留 0.65s 战利品磁吸与收尾喘息，再不暂停直接开门推进
+	# 1b. 水晶阵与角斗精英厅清场瞬间发放专属战利品爆发，留给后续 0.65s 磁吸收集
+	if not room_event_resolved and (current_room_type == "crystal" or current_room_type == "elite"):
+		room_event_resolved = true
+		var bonus_valor := 18 if current_room_type == "crystal" else 24
+		GameData.add_valor(bonus_valor)
+		_spawn_special_room_gear_drop(warrior.pos + Vector2(0.0, -34.0), "elite")
+		if current_room_type == "elite":
+			loot_orbs.append(LootOrb.new(LootOrb.Kind.HEAL, warrior.pos + Vector2(-42.0, -18.0), warrior.max_hp * 0.16))
+			loot_orbs.append(LootOrb.new(LootOrb.Kind.HEAL, warrior.pos + Vector2(42.0, -18.0), warrior.max_hp * 0.16))
+			_spawn_floating_text(warrior.pos + Vector2(0, -64), "★ 精英厅通关! 必掉高品装备 +%d勇气 ★" % bonus_valor, Color(1.0, 0.72, 0.26), 21, 1.55, 1.48, true)
+		else:
+			_spawn_floating_text(warrior.pos + Vector2(0, -64), "★ 水晶阵破除! 必掉装备 +%d勇气 ★" % bonus_valor, Color(0.36, 1.0, 0.62), 21, 1.55, 1.48, true)
+
+	# 2. 本房全部波次清空：留 0.65s 战利品磁吸与收尾喘息，再开启分岔双门或首领王座
 	if _room_clear_delay <= 0.0:
 		projectiles.clear()
 		cancel_leap_aim()
@@ -2815,6 +3398,9 @@ func _check_room_completion(dt: float) -> void:
 	_room_clear_delay -= dt
 	if _room_clear_delay > 0.0:
 		return
+
+	if not run_rooms.is_empty():
+		run_rooms[run_rooms.size() - 1]["cleared"] = true
 
 	if current_room >= 4:
 		phase = RunPhase.VICTORY
@@ -2868,15 +3454,9 @@ func _check_room_completion(dt: float) -> void:
 			"max_combo": max_combo,
 			"max_style_grade": max_style_grade,
 		})
-	else:
-		# v0.10 AB 零打断心流：开门直接奔跑进下房！
-		# 第 1 房后 -> 顶部非暂停悬浮【流派心能 3 选 1】；第 2 房后 -> 即时【战场赐福】；第 3 房后 -> 顶部非暂停悬浮【Boss 决战心能】
+	elif current_room < 3:
+		# v0.12 Hades 式分岔双门：第 1 / 2 房清场后点燃北墙左/右双符文门，直接点门/选卡/大跳破门！
 		var cleared_room := current_room
-		current_room += 1
-		room_center_y = -float(current_room - 1) * GameData.ROOM_LENGTH
-		phase = RunPhase.TRANSITIONING
-		_spawn_room_contents(current_room)
-
 		if cleared_room == 2:
 			warrior.grant_battle_blessing()
 			SfxManager.play("anima", 0.03, 1.5)
@@ -2887,11 +3467,59 @@ func _check_room_completion(dt: float) -> void:
 			vfx_items.append(VfxItem.make_light_burst(warrior.pos, 130.0, Color(1.0, 0.88, 0.36), 0.38))
 			_spawn_sparks(warrior.pos, 18, Color(1.0, 0.88, 0.38))
 			_spawn_floating_text(warrior.pos + Vector2(0, -56), "★ 战场赐福! 攻击+12% · 回血25% ★", Color(1.0, 0.88, 0.30), 22, 1.85, 1.48)
-			banner_requested.emit("★ 战场赐福 · 势如破竹 ★", "攻击 +12% 持续至首领 · 回复 25% 生命 · +25 怒气", Color(1.0, 0.84, 0.28))
-		else:
-			var choices := GameData.pick_random_anima(warrior.anima_ids, 3)
-			var heading := "★ 决战心能 · Boss 战前强化" if cleared_room == 3 else "★ 流派心能 · 轻点即生效"
-			anima_choice_requested.emit(choices, heading)
+			banner_requested.emit("★ 战场赐福 · 开启分岔双门 ★", "攻击+12% · 回血25% · 请选择前方左门或右门", Color(1.0, 0.84, 0.28))
+
+		var cur_room := get_current_room_dict()
+		var opts: Array = cur_room.get("gate_options", [])
+		if opts.size() < 2:
+			opts = GameData.roll_branch_pair(current_room + 1, _used_room_types, current_room_type)
+			cur_room["gate_options"] = opts
+			run_rooms[run_rooms.size() - 1] = cur_room
+		_pending_gate_options.clear()
+		for o in opts:
+			if o is Dictionary:
+				_pending_gate_options.append(o)
+		phase = RunPhase.GATE_SELECT
+		SfxManager.play("anima", 0.04, 0.5)
+		for side_i in range(2):
+			var gp := get_gate_world_pos(cur_room, side_i)
+			var g_col: Color = _pending_gate_options[side_i].get("color", Color(1.0, 0.84, 0.30))
+			vfx_items.append(VfxItem.make_shockwave(gp, 16.0, 110.0, g_col, 0.42, 6.0))
+			vfx_items.append(VfxItem.make_light_burst(gp, 90.0, g_col, 0.32))
+		branch_choice_requested.emit(_pending_gate_options, current_room + 1)
+	else:
+		# 第 3 房清场后：直开正北猩红首领王座大门，衔接 Boss 决战心能 3 选 1
+		var prev_room := get_current_room_dict()
+		var prev_center: Vector2 = prev_room.get("center", Vector2(room_center_x, room_center_y))
+		var gate_world := Vector2(prev_center.x, prev_center.y - GameData.ROOM_LENGTH * 0.5)
+		var boss_arch := GameData.get_room_archetype("boss")
+		var new_center := Vector2(prev_center.x, prev_center.y - GameData.ROOM_LENGTH)
+		var new_south := Vector2(new_center.x, new_center.y + GameData.ROOM_LENGTH * 0.5)
+		run_rooms.append({
+			"index": 4,
+			"type": "boss",
+			"center": new_center,
+			"half_w": GameData.ARENA_HALF_WIDTH + float(boss_arch.get("half_width_delta", 10.0)),
+			"branch_dir": 0.0,
+			"entry_gate_world": gate_world,
+			"entry_south_world": new_south,
+			"gate_options": [],
+			"chosen_side": -1,
+			"cleared": false,
+			"altar_used": false,
+		})
+		current_room = 4
+		current_room_type = "boss"
+		room_center_x = new_center.x
+		room_center_y = new_center.y
+		_transition_waypoints = [
+			gate_world + Vector2(0.0, -16.0),
+			Vector2(new_center.x, new_center.y + 210.0),
+		]
+		phase = RunPhase.TRANSITIONING
+		_spawn_room_contents(4)
+		var choices := GameData.pick_random_anima(warrior.anima_ids, 3)
+		anima_choice_requested.emit(choices, "★ 决战心能 · Boss 战前强化")
 
 func _trigger_defeat() -> void:
 	if phase == RunPhase.DEFEAT:
@@ -2962,19 +3590,25 @@ func _update_vfx_and_text(dt: float) -> void:
 	floating_texts = next_txt
 
 func _update_camera(dt: float) -> void:
-	# 视野微前瞻（向最近目标/行进前方偏移），自然保留上方战场视野；标题界面居中取景避免怪物遮挡副标题
+	# 视野微前瞻（向最近目标/行进前方偏移）；分岔选门时聚焦双拱门，让左右符文门清晰入画
 	var look_ahead := Vector2(0.0, -34.0) if phase == RunPhase.TITLE else Vector2(0.0, -56.0)
-	if phase != RunPhase.TITLE:
-		var alive := _get_alive_enemies()
-		var nearest := _find_nearest_enemy(warrior.pos, alive)
-		if nearest != null:
-			var delta := nearest.pos - warrior.pos
-			if delta.length() > 10.0:
-				look_ahead += delta.normalized() * minf(delta.length() * 0.22, 34.0)
-	var desired_pos := warrior.pos + look_ahead
-	cam_pos = cam_pos.lerp(desired_pos, clampf(dt * 7.2, 0.0, 1.0))
+	if phase == RunPhase.GATE_SELECT:
+		var fork_focus := Vector2(room_center_x, room_center_y - 252.0)
+		cam_pos = cam_pos.lerp(fork_focus, clampf(dt * 6.4, 0.0, 1.0))
+	else:
+		if phase != RunPhase.TITLE:
+			var alive := _get_alive_enemies()
+			var nearest := _find_nearest_enemy(warrior.pos, alive)
+			if nearest != null:
+				var delta := nearest.pos - warrior.pos
+				if delta.length() > 10.0:
+					look_ahead += delta.normalized() * minf(delta.length() * 0.22, 34.0)
+		var desired_pos := warrior.pos + look_ahead
+		cam_pos = cam_pos.lerp(desired_pos, clampf(dt * 7.2, 0.0, 1.0))
 
-	if warrior.state == WarriorEntity.State.BLADESTORM:
+	if phase == RunPhase.GATE_SELECT:
+		target_cam_zoom = 0.94
+	elif warrior.state == WarriorEntity.State.BLADESTORM:
 		target_cam_zoom = 0.90
 	elif warrior.state == WarriorEntity.State.EXECUTING:
 		target_cam_zoom = 1.06
