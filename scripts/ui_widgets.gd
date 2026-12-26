@@ -152,6 +152,12 @@ class SkillOrbButton extends Button:
 			draw_string(f, Vector2(px, py + 15.5), badge_txt, HORIZONTAL_ALIGNMENT_CENTER, pill_w, 12, t_col)
 
 	func _draw_radial_cd_mask(center: Vector2, radius: float, frac: float) -> void:
+		if frac <= 0.005 or radius <= 1.0:
+			return
+		if frac >= 0.995:
+			draw_circle(center, radius, Color(0.04, 0.03, 0.07, 0.72))
+			draw_line(center, center + Vector2(0.0, -radius), Color(1.0, 0.92, 0.65, 0.75), 2.0)
+			return
 		var segs := maxi(3, int(ceil(frac * 28.0)))
 		var pts := PackedVector2Array()
 		pts.append(center)

@@ -167,7 +167,18 @@ const engine = new Engine(GODOT_CONFIG);
 	const statusNotice = document.getElementById('status-notice');
 
 	if ('serviceWorker' in navigator && GODOT_CONFIG['serviceWorker']) {
-		navigator.serviceWorker.register(GODOT_CONFIG['serviceWorker']).catch(() => {});
+		const hadController = !!navigator.serviceWorker.controller;
+		navigator.serviceWorker.addEventListener('controllerchange', () => {
+			if (!hadController) return;
+			try {
+				if (sessionStorage.getItem('wr_sw_reloaded') === '1') return;
+				sessionStorage.setItem('wr_sw_reloaded', '1');
+			} catch (_e) {}
+			window.location.reload();
+		});
+		navigator.serviceWorker.register(GODOT_CONFIG['serviceWorker'], { updateViaCache: 'none' })
+			.then((reg) => { reg.update().catch(() => {}); })
+			.catch(() => {});
 	}
 
 	let initializing = true;

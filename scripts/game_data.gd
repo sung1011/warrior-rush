@@ -1824,9 +1824,9 @@ func load_progress() -> void:
 			var mig_ilvl := maxi(10, highest_key_cleared * 10)
 			var old_w := str(data.get("equipped_weapon_id", ""))
 			var old_t := str(data.get("equipped_trinket_id", ""))
-			if old_w != "" and unlocked_legendaries.has(old_w):
+			if old_w != "" and unlocked_legendaries.has(old_w) and not get_legendary_by_id(old_w).is_empty():
 				equipped_gear["weapon"] = make_legendary_gear_item(old_w, mig_ilvl)
-			if old_t != "" and unlocked_legendaries.has(old_t):
+			if old_t != "" and unlocked_legendaries.has(old_t) and not get_legendary_by_id(old_t).is_empty():
 				equipped_gear["trinket"] = make_legendary_gear_item(old_t, mig_ilvl)
 		else:
 			unlocked_legendaries.clear()
