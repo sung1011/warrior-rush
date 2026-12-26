@@ -53,6 +53,7 @@ static var icon_bladestorm: Texture2D
 static var icon_leap: Texture2D
 static var icon_reflect: Texture2D
 static var icon_execute: Texture2D
+static var talent_icons: Dictionary = {}
 
 # WebGL2 兼容着色器与混合材质
 static var shader_vignette: Shader
@@ -247,3 +248,12 @@ static func make_metallic_sheen_material() -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = shader_metallic_sheen
 	return m
+
+static func get_talent_icon(talent_id: String) -> Texture2D:
+	ensure_loaded()
+	if not talent_icons.has(talent_id):
+		var p := "res://assets/icons/talent_%s.png" % talent_id
+		if ResourceLoader.exists(p):
+			talent_icons[talent_id] = load(p) as Texture2D
+	return talent_icons.get(talent_id, null) as Texture2D
+

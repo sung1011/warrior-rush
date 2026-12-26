@@ -117,7 +117,7 @@ var _armory_stats_lbl: Label
 var _btn_tab_loadout: Button
 var _btn_tab_talents: Button
 var _armory_loadout_scroll: ScrollContainer
-var _armory_talent_scroll: ScrollContainer
+var _armory_talent_root: VBoxContainer
 var _armory_anima_header: Label
 var _armory_anima_box: VBoxContainer
 var _armory_spec_desc: Label
@@ -126,7 +126,16 @@ var _armory_weapons_box: VBoxContainer
 var _armory_trinkets_box: VBoxContainer
 var _talent_header_lbl: Label
 var _talent_refund_btn: Button
-var _talent_list_box: VBoxContainer
+var _talent_canvas: UiWidgets.TalentTreeCanvas
+var _talent_node_btns: Dictionary = {}
+var _selected_talent_id: String = "war_ready"
+var _talent_detail_panel: PanelContainer
+var _talent_detail_icon: TextureRect
+var _talent_detail_name: Label
+var _talent_detail_branch: Label
+var _talent_detail_rank: Label
+var _talent_detail_desc: Label
+var _talent_upgrade_btn: Button
 
 var _result_panel: PanelContainer
 var _result_title: Label
@@ -1080,48 +1089,155 @@ func _build_armory_modal() -> void:
 	_armory_trinkets_box.add_theme_constant_override("separation", 7)
 	loadout_box.add_child(_armory_trinkets_box)
 
-	# --- 页签 2：战士天赋树（12 节点 + 免费洗点） ---
-	_armory_talent_scroll = ScrollContainer.new()
-	_armory_talent_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_armory_talent_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_armory_talent_scroll.visible = false
-	vbox.add_child(_armory_talent_scroll)
-
-	var talent_root := VBoxContainer.new()
-	talent_root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	talent_root.add_theme_constant_override("separation", 8)
-	_armory_talent_scroll.add_child(talent_root)
+	# --- 页签 2：魔兽 × 暗黑 3 列可视化图标天赋树（零滚动一屏全览 + 底部详情升级卡） ---
+	_armory_talent_root = VBoxContainer.new()
+	_armory_talent_root.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_armory_talent_root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_armory_talent_root.add_theme_constant_override("separation", 8)
+	_armory_talent_root.visible = false
+	vbox.add_child(_armory_talent_root)
 
 	var talent_top := HBoxContainer.new()
 	talent_top.add_theme_constant_override("separation", 8)
-	talent_root.add_child(talent_top)
+	_armory_talent_root.add_child(talent_top)
 
 	_talent_header_lbl = Label.new()
 	_talent_header_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_talent_header_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_talent_header_lbl.add_theme_font_size_override("font_size", 14)
 	_talent_header_lbl.add_theme_color_override("font_color", Color(1.0, 0.86, 0.36))
 	talent_top.add_child(_talent_header_lbl)
 
 	_talent_refund_btn = Button.new()
 	_talent_refund_btn.text = "免费洗点"
-	_talent_refund_btn.custom_minimum_size = Vector2(96, 34)
+	_talent_refund_btn.custom_minimum_size = Vector2(94, 32)
 	_talent_refund_btn.focus_mode = Control.FOCUS_NONE
-	_talent_refund_btn.add_theme_font_size_override("font_size", 13)
-	_apply_btn_style(_talent_refund_btn, Color(0.24, 0.18, 0.30), Color(0.72, 0.56, 0.90), 8)
+	_talent_refund_btn.add_theme_font_size_override("font_size", 12)
+	_apply_btn_style(_talent_refund_btn, Color(0.24, 0.18, 0.32), Color(0.74, 0.56, 0.94), 8)
 	_talent_refund_btn.pressed.connect(func():
 		var refunded := GameData.refund_all_talents()
 		if arena != null:
 			arena.sync_loadout_preview()
-		SfxManager.play("anima", 0.06, -1.0)
-		_refresh_armory_ui()
 		if refunded > 0:
-			_talent_header_lbl.text = "已返还 %d 勇气  |  当前勇气：%d" % [refunded, GameData.valor_points]
+			SfxManager.play("anima", 0.06, -1.0)
+			_refresh_armory_ui()
+			_talent_header_lbl.text = "★ 已返还 %d 勇气  |  当前勇气: %d" % [refunded, GameData.valor_points]
 	)
 	talent_top.add_child(_talent_refund_btn)
 
-	_talent_list_box = VBoxContainer.new()
-	_talent_list_box.add_theme_constant_override("separation", 7)
-	talent_root.add_child(_talent_list_box)
+	# 核心 3×4 图标天赋树底板（武器 / 狂暴 / 防护 三列 + 发光锻铁导管）
+	var tree_holder := Control.new()
+	tree_holder.custom_minimum_size = Vector2(480, 412)
+	tree_holder.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_armory_talent_root.add_child(tree_holder)
+
+	_talent_canvas = UiWidgets.TalentTreeCanvas.new()
+	_talent_canvas.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_talent_canvas.font_ref = _ui_font
+	_talent_canvas.col_centers = [100.0, 252.0, 404.0]
+	_talent_canvas.row_centers = [80.0, 172.0, 264.0, 358.0]
+	tree_holder.add_child(_talent_canvas)
+
+	_talent_node_btns.clear()
+	var branch_idx_map := {"arms": 0, "fury": 1, "prot": 2}
+	for t in GameData.TALENTS:
+		var tid: String = str(t["id"])
+		var tree_id: String = str(t["tree"])
+		var ci: int = int(branch_idx_map.get(tree_id, 0))
+		var ri: int = clampi(int(t.get("tier", 1)) - 1, 0, 3)
+		var meta: Dictionary = GameData.TALENT_TREES[tree_id]
+		var col: Color = meta["color"]
+		var is_cap: bool = bool(t.get("is_capstone", false))
+
+		var node_btn := UiWidgets.TalentNodeButton.new()
+		node_btn.size = Vector2(88, 86)
+		node_btn.position = Vector2(_talent_canvas.col_centers[ci] - 44.0, _talent_canvas.row_centers[ri] - 34.0)
+		node_btn.configure(tid, str(t["name"]), ArtAssets.get_talent_icon(tid), col, int(t["max_rank"]), is_cap, _ui_font)
+		node_btn.pressed.connect(func():
+			_on_talent_node_clicked(tid)
+		)
+		tree_holder.add_child(node_btn)
+		_talent_node_btns[tid] = node_btn
+
+	# 底部当前选中天赋详情与锻铁升级卡（点击节点检视，再次点击节点或点升级按钮立刻点亮）
+	_talent_detail_panel = PanelContainer.new()
+	_talent_detail_panel.custom_minimum_size = Vector2(0, 144)
+	var detail_sb := _make_box_style(Color(0.085, 0.078, 0.13, 0.98), Color(0.86, 0.66, 0.28), 12)
+	detail_sb.border_width_left = 5
+	detail_sb.content_margin_left = 12
+	detail_sb.content_margin_right = 12
+	detail_sb.content_margin_top = 8
+	detail_sb.content_margin_bottom = 8
+	_talent_detail_panel.add_theme_stylebox_override("panel", detail_sb)
+	_armory_talent_root.add_child(_talent_detail_panel)
+
+	var detail_v := VBoxContainer.new()
+	detail_v.add_theme_constant_override("separation", 6)
+	_talent_detail_panel.add_child(detail_v)
+
+	var detail_top := HBoxContainer.new()
+	detail_top.add_theme_constant_override("separation", 12)
+	detail_v.add_child(detail_top)
+
+	var icon_frame := PanelContainer.new()
+	icon_frame.custom_minimum_size = Vector2(64, 64)
+	icon_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var ifr_sb := _make_box_style(Color(0.05, 0.04, 0.08), Color(0.92, 0.72, 0.30), 8)
+	ifr_sb.content_margin_left = 3
+	ifr_sb.content_margin_right = 3
+	ifr_sb.content_margin_top = 3
+	ifr_sb.content_margin_bottom = 3
+	icon_frame.add_theme_stylebox_override("panel", ifr_sb)
+	detail_top.add_child(icon_frame)
+
+	_talent_detail_icon = TextureRect.new()
+	_talent_detail_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_talent_detail_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon_frame.add_child(_talent_detail_icon)
+
+	var info_v := VBoxContainer.new()
+	info_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info_v.add_theme_constant_override("separation", 4)
+	detail_top.add_child(info_v)
+
+	var title_row := HBoxContainer.new()
+	title_row.add_theme_constant_override("separation", 8)
+	info_v.add_child(title_row)
+
+	_talent_detail_name = Label.new()
+	_talent_detail_name.add_theme_font_size_override("font_size", 17)
+	_talent_detail_name.add_theme_color_override("font_color", Color(1.0, 0.94, 0.74))
+	title_row.add_child(_talent_detail_name)
+
+	_talent_detail_branch = Label.new()
+	_talent_detail_branch.add_theme_font_size_override("font_size", 12)
+	title_row.add_child(_talent_detail_branch)
+
+	_talent_detail_rank = Label.new()
+	_talent_detail_rank.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_talent_detail_rank.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_talent_detail_rank.add_theme_font_size_override("font_size", 13)
+	title_row.add_child(_talent_detail_rank)
+
+	_talent_detail_desc = Label.new()
+	_talent_detail_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_talent_detail_desc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_talent_detail_desc.add_theme_font_size_override("font_size", 13)
+	_talent_detail_desc.add_theme_color_override("font_color", Color(0.88, 0.88, 0.94))
+	info_v.add_child(_talent_detail_desc)
+
+	_talent_upgrade_btn = Button.new()
+	_talent_upgrade_btn.custom_minimum_size = Vector2(0, 38)
+	_talent_upgrade_btn.focus_mode = Control.FOCUS_NONE
+	_talent_upgrade_btn.add_theme_font_size_override("font_size", 15)
+	_talent_upgrade_btn.pressed.connect(func():
+		if _selected_talent_id != "" and GameData.try_upgrade_talent(_selected_talent_id):
+			if arena != null:
+				arena.sync_loadout_preview()
+			SfxManager.play("anima", 0.04, 1.0)
+			_refresh_armory_ui()
+	)
+	detail_v.add_child(_talent_upgrade_btn)
 
 	_armory_close_btn = Button.new()
 	_armory_close_btn.custom_minimum_size = Vector2(0, 50)
@@ -1232,7 +1348,7 @@ func _close_armory() -> void:
 func _refresh_armory_ui() -> void:
 	var is_loadout := (_armory_tab == "loadout")
 	_armory_loadout_scroll.visible = is_loadout
-	_armory_talent_scroll.visible = not is_loadout
+	_armory_talent_root.visible = not is_loadout
 
 	_btn_tab_talents.text = "战士天赋树 (勇气 %d)" % GameData.valor_points
 	_apply_btn_style(_btn_tab_loadout, Color(0.45, 0.28, 0.14) if is_loadout else Color(0.16, 0.15, 0.22), Color(1.0, 0.80, 0.30) if is_loadout else Color(0.35, 0.34, 0.44), 10)
@@ -1295,63 +1411,109 @@ func _rebuild_armory_anima_list() -> void:
 		card.add_child(lbl)
 		_armory_anima_box.add_child(card)
 
+func _on_talent_node_clicked(tid: String) -> void:
+	if _selected_talent_id == tid:
+		# 再次点击已选中的可升节点直接升级，单手零摩擦！
+		if GameData.try_upgrade_talent(tid):
+			if arena != null:
+				arena.sync_loadout_preview()
+			SfxManager.play("anima", 0.04, 1.0)
+			_refresh_armory_ui()
+			return
+	_selected_talent_id = tid
+	SfxManager.play("ui_click", 0.03, -1.5)
+	_rebuild_talent_tree_ui()
+
 func _rebuild_talent_tree_ui() -> void:
-	var best_txt := ("M+%d" % GameData.highest_key_cleared) if GameData.highest_key_cleared > 0 else "未通关"
-	_talent_header_lbl.text = "勇气点数：%d  |  最高记录：%s" % [GameData.valor_points, best_txt]
+	var branch_idx_map := {"arms": 0, "fury": 1, "prot": 2}
+	var branch_pts: Array[int] = [0, 0, 0]
+	var branch_max: Array[int] = [0, 0, 0]
+	var total_pts := 0
+	var total_max := 0
+	var ranks_grid := [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
+
+	if _selected_talent_id == "" or GameData.get_talent_by_id(_selected_talent_id).is_empty():
+		_selected_talent_id = "war_ready"
+
+	for t in GameData.TALENTS:
+		var tid: String = str(t["id"])
+		var tree_id: String = str(t["tree"])
+		var ci: int = int(branch_idx_map.get(tree_id, 0))
+		var ri: int = clampi(int(t.get("tier", 1)) - 1, 0, 3)
+		var rank := GameData.get_talent_rank(tid)
+		var max_r: int = int(t["max_rank"])
+		var cost := GameData.get_talent_next_cost(tid)
+		var can_buy := (rank < max_r and cost > 0 and GameData.valor_points >= cost)
+
+		branch_pts[ci] += rank
+		branch_max[ci] += max_r
+		total_pts += rank
+		total_max += max_r
+		ranks_grid[ci][ri] = rank
+
+		if _talent_node_btns.has(tid):
+			var node_btn := _talent_node_btns[tid] as UiWidgets.TalentNodeButton
+			node_btn.set_node_state(rank, can_buy, tid == _selected_talent_id)
+
+	_talent_header_lbl.text = "★ 勇气点数: %d   |   已投天赋: %d/%d" % [GameData.valor_points, total_pts, total_max]
 	if _talent_refund_btn != null:
-		var spent := GameData.get_spent_talent_points()
-		_talent_refund_btn.disabled = (spent <= 0)
-		_talent_refund_btn.text = ("免费洗点(%d)" % spent) if spent > 0 else "免费洗点"
+		_talent_refund_btn.disabled = (total_pts == 0)
+		_talent_refund_btn.text = ("免费洗点(%d)" % total_pts) if total_pts > 0 else "免费洗点"
+		_apply_btn_style(
+			_talent_refund_btn,
+			Color(0.24, 0.18, 0.34) if total_pts > 0 else Color(0.14, 0.13, 0.19),
+			Color(0.76, 0.56, 0.96) if total_pts > 0 else Color(0.32, 0.30, 0.38),
+			8
+		)
 
-	for c in _talent_list_box.get_children():
-		c.queue_free()
+	if _talent_canvas != null:
+		_talent_canvas.branch_points = branch_pts
+		_talent_canvas.branch_max_points = branch_max
+		_talent_canvas.node_ranks = ranks_grid
+		_talent_canvas.queue_redraw()
 
-	for tree_id in ["arms", "fury", "prot"]:
-		var meta: Dictionary = GameData.TALENT_TREES[tree_id]
-		var col: Color = meta["color"]
-		var hdr := Label.new()
-		hdr.text = "—— %s ——" % str(meta["label"])
-		hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		hdr.add_theme_font_size_override("font_size", 14)
-		hdr.add_theme_color_override("font_color", col)
-		_talent_list_box.add_child(hdr)
+	_refresh_talent_inspector()
 
-		for t in GameData.TALENTS:
-			if t["tree"] != tree_id:
-				continue
-			var tid: String = t["id"]
-			var rank := GameData.get_talent_rank(tid)
-			var max_r: int = t["max_rank"]
-			var cost := GameData.get_talent_next_cost(tid)
-			var maxed := (rank >= max_r)
-			var can_buy := (not maxed and cost > 0 and GameData.valor_points >= cost)
+func _refresh_talent_inspector() -> void:
+	var t := GameData.get_talent_by_id(_selected_talent_id)
+	if t.is_empty():
+		return
+	var tid: String = str(t["id"])
+	var tree_id: String = str(t["tree"])
+	var meta: Dictionary = GameData.TALENT_TREES[tree_id]
+	var col: Color = meta["color"]
+	var rank := GameData.get_talent_rank(tid)
+	var max_r: int = int(t["max_rank"])
+	var cost := GameData.get_talent_next_cost(tid)
+	var maxed := (rank >= max_r)
+	var can_buy := (not maxed and cost > 0 and GameData.valor_points >= cost)
+	var is_cap := bool(t.get("is_capstone", false))
 
-			var btn := Button.new()
-			btn.custom_minimum_size = Vector2(0, 68)
-			btn.focus_mode = Control.FOCUS_NONE
-			btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-			btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			btn.add_theme_font_size_override("font_size", 13)
-			var cost_tag := "【已满级】" if maxed else ("【点击升级 · %d勇气】" % cost)
-			btn.text = "%s (%d/%d)   %s\n%s" % [t["name"], rank, max_r, cost_tag, t["desc"]]
-			btn.disabled = maxed or not can_buy
-			if maxed:
-				btn.add_theme_color_override("font_color", Color(1.0, 0.92, 0.62))
-				_apply_btn_style(btn, col.darkened(0.68), col, 10)
-			elif can_buy:
-				btn.add_theme_color_override("font_color", Color(0.98, 0.97, 0.95))
-				_apply_btn_style(btn, Color(0.18, 0.17, 0.24), col, 10)
-			else:
-				btn.add_theme_color_override("font_color", Color(0.65, 0.65, 0.72))
-				_apply_btn_style(btn, Color(0.12, 0.11, 0.16), Color(0.28, 0.27, 0.34), 10)
-			btn.pressed.connect(func():
-				if GameData.try_upgrade_talent(tid):
-					if arena != null:
-						arena.sync_loadout_preview()
-					SfxManager.play("anima", 0.04, 1.0)
-					_refresh_armory_ui()
-			)
-			_talent_list_box.add_child(btn)
+	var d_sb := _talent_detail_panel.get_theme_stylebox("panel") as StyleBoxFlat
+	if d_sb != null:
+		d_sb.border_color = col
+
+	_talent_detail_icon.texture = ArtAssets.get_talent_icon(tid)
+	_talent_detail_name.text = str(t["name"])
+	_talent_detail_branch.text = "◆ %s%s" % [str(meta["label"]), " · 核心基石" if is_cap else ""]
+	_talent_detail_branch.add_theme_color_override("font_color", col.lightened(0.16))
+	_talent_detail_rank.text = "★ 已满级" if maxed else ("%d / %d 级" % [rank, max_r])
+	_talent_detail_rank.add_theme_color_override("font_color", Color(1.0, 0.88, 0.34) if maxed else (Color(0.46, 0.96, 0.58) if rank > 0 else Color(0.76, 0.76, 0.84)))
+	_talent_detail_desc.text = str(t["desc"])
+
+	_talent_upgrade_btn.disabled = maxed or not can_buy
+	if maxed:
+		_talent_upgrade_btn.text = "★ 已达满级 · 天赋全面生效"
+		_talent_upgrade_btn.add_theme_color_override("font_color", Color(1.0, 0.92, 0.54))
+		_apply_btn_style(_talent_upgrade_btn, col.darkened(0.68), col, 10)
+	elif can_buy:
+		_talent_upgrade_btn.text = "★ 升级天赋 · 消耗 %d 勇气" % cost
+		_talent_upgrade_btn.add_theme_color_override("font_color", Color(1.0, 0.98, 0.92))
+		_apply_btn_style(_talent_upgrade_btn, Color(0.76, 0.36, 0.12), Color(1.0, 0.82, 0.30), 10)
+	else:
+		_talent_upgrade_btn.text = "勇气不足 · 升级需 %d 勇气（当前 %d）" % [cost, GameData.valor_points]
+		_talent_upgrade_btn.add_theme_color_override("font_color", Color(0.64, 0.64, 0.72))
+		_apply_btn_style(_talent_upgrade_btn, Color(0.14, 0.13, 0.19), Color(0.32, 0.30, 0.40), 10)
 
 func _get_legendary_icon(lid: String, slot_name: String) -> Texture2D:
 	if slot_name == "weapon":
@@ -1915,6 +2077,10 @@ func _process(delta: float) -> void:
 		return
 	_apply_viewport_layout()
 	_pulse_t += delta * 7.0
+
+	if _armory_panel != null and _armory_panel.visible and _armory_tab == "talents":
+		for n_btn in _talent_node_btns.values():
+			(n_btn as UiWidgets.TalentNodeButton).tick_pulse(delta)
 
 	var in_title := (arena.phase == CombatArena.RunPhase.TITLE)
 	var hide_combat_hud := in_title or (arena.phase == CombatArena.RunPhase.ARMORY and _opened_armory_from_title)

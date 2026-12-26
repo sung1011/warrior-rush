@@ -173,76 +173,87 @@ const TALENT_TREES := {
 }
 
 const TALENTS := [
-	# 武器系
+	# 武器系（左列：Tier 1 -> Tier 4 终极基石）
 	{
 		"id": "war_ready",
 		"tree": "arms",
+		"tier": 1,
 		"name": "战意初燃",
 		"max_rank": 2,
 		"costs": [20, 35],
 		"desc": "开局自带 +25 / +50 初始怒气，进房直接起爆。",
 	},
 	{
-		"id": "double_time",
+		"id": "mortal_mastery",
 		"tree": "arms",
-		"name": "再度冲锋",
-		"max_rank": 1,
-		"costs": [45],
-		"desc": "【冲锋】获得 2 层充能，连续打断与跨图赶路神器！",
+		"tier": 2,
+		"name": "致死专精",
+		"max_rank": 2,
+		"costs": [30, 50],
+		"desc": "基础攻击力 +10% / +20%，流血伤害额外强化。",
 	},
 	{
 		"id": "sudden_death",
 		"tree": "arms",
+		"tier": 3,
 		"name": "猝死",
 		"max_rank": 2,
 		"costs": [35, 55],
 		"desc": "普攻命中时 8% / 16% 概率立刻触发一次无视血线的免费【斩杀】。",
 	},
 	{
-		"id": "mortal_mastery",
+		"id": "double_time",
 		"tree": "arms",
-		"name": "致死专精",
-		"max_rank": 2,
-		"costs": [30, 50],
-		"desc": "基础攻击力 +10% / +20%，流血伤害额外强化。",
+		"tier": 4,
+		"is_capstone": true,
+		"name": "再度冲锋",
+		"max_rank": 1,
+		"costs": [45],
+		"desc": "【冲锋】获得 2 层充能，连续打断与跨图赶路神器！",
 	},
-	# 狂暴系
+	# 狂暴系（中列：Tier 1 -> Tier 4 终极基石）
 	{
 		"id": "enraged_regen",
 		"tree": "fury",
+		"tier": 1,
 		"name": "狂怒回复",
 		"max_rank": 2,
 		"costs": [25, 40],
 		"desc": "乘胜追击回血提至 15% / 20%，触发冷却缩短 0.8s / 1.5s。",
 	},
 	{
-		"id": "avatar_extend",
-		"tree": "fury",
-		"name": "天神延绵",
-		"max_rank": 2,
-		"costs": [35, 55],
-		"desc": "【天神下凡】持续 +1.5s / +3.0s，战意获取 +15% / +30%。",
-	},
-	{
 		"id": "whirlwind_fury",
 		"tree": "fury",
+		"tier": 2,
 		"name": "旋风狂怒",
 		"max_rank": 2,
 		"costs": [30, 50],
 		"desc": "【大风车】冷却缩短 1.2s / 2.4s，旋转期间移速 +15% / +30%。",
 	},
 	{
+		"id": "avatar_extend",
+		"tree": "fury",
+		"tier": 3,
+		"name": "天神延绵",
+		"max_rank": 2,
+		"costs": [35, 55],
+		"desc": "【天神下凡】持续 +1.5s / +3.0s，战意获取 +15% / +30%。",
+	},
+	{
 		"id": "bloodbath",
 		"tree": "fury",
+		"tier": 4,
+		"is_capstone": true,
 		"name": "浴血奋战",
 		"max_rank": 1,
 		"costs": [50],
 		"desc": "全技能与普攻暴击伤害倍率从 185% 提高至 215%。",
 	},
-	# 防护系
+	# 防护系（右列：Tier 1 -> Tier 4 终极基石）
 	{
 		"id": "toughness",
 		"tree": "prot",
+		"tier": 1,
 		"name": "钢铁之躯",
 		"max_rank": 2,
 		"costs": [20, 35],
@@ -251,6 +262,7 @@ const TALENTS := [
 	{
 		"id": "bounding_stride",
 		"tree": "prot",
+		"tier": 2,
 		"name": "腾跃步伐",
 		"max_rank": 2,
 		"costs": [30, 50],
@@ -259,6 +271,7 @@ const TALENTS := [
 	{
 		"id": "spell_mastery",
 		"tree": "prot",
+		"tier": 3,
 		"name": "反射大师",
 		"max_rank": 2,
 		"costs": [30, 50],
@@ -267,6 +280,8 @@ const TALENTS := [
 	{
 		"id": "last_stand",
 		"tree": "prot",
+		"tier": 4,
+		"is_capstone": true,
 		"name": "破釜沉舟",
 		"max_rank": 1,
 		"costs": [60],
