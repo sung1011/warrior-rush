@@ -30,7 +30,7 @@ def main() -> None:
     app_hash = app_hasher.hexdigest()[:12]
 
     sw_code = f"""const ENGINE_CACHE = 'wr-engine-{wasm_hash}';
-const APP_CACHE = 'wr-app-{app_hash}';
+const APP_CACHE = 'wr-app-v2-{app_hash}';
 const KEEP_CACHES = [ENGINE_CACHE, APP_CACHE];
 
 self.addEventListener('install', () => {{
@@ -49,7 +49,7 @@ async function cacheFirst(request, cacheName) {{
   const cache = await caches.open(cacheName);
   const cached = await cache.match(request, {{ ignoreSearch: true }});
   if (cached) return cached;
-  const resp = await fetch(request);
+  const resp = await fetch(request, {{ cache: 'no-cache' }});
   if (resp && resp.ok) {{
     cache.put(request, resp.clone());
   }}
@@ -92,7 +92,7 @@ self.addEventListener('fetch', (event) => {{
 }});
 """
     (web_dir / "index.service.worker.js").write_text(sw_code, encoding="utf-8")
-    print(f"[sw] Generated two-tier SW: ENGINE_CACHE=wr-engine-{wasm_hash}, APP_CACHE=wr-app-{app_hash}")
+    print(f"[sw] Generated two-tier SW: ENGINE_CACHE=wr-engine-{wasm_hash}, APP_CACHE=wr-app-v2-{app_hash}")
 
 
 if __name__ == "__main__":
