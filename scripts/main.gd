@@ -114,6 +114,19 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			hud.open_armory(false, "loadout")
 		return
 
+	# 停表战前/Boss前心能 3 选 1 快捷键：1/2/3 或 Z/X/C 直接点选，屏蔽战斗按键防误触
+	if arena.phase == CombatArena.RunPhase.ANIMA_SELECT:
+		match k.keycode:
+			KEY_1, KEY_Z:
+				hud.try_pick_anima_by_index(0)
+			KEY_2, KEY_X:
+				hud.try_pick_anima_by_index(1)
+			KEY_3, KEY_C:
+				hud.try_pick_anima_by_index(2)
+			KEY_F5:
+				_on_restart_requested(arena.key_level)
+		return
+
 	# 分岔双门快捷键：A / Left / Z = 左门，D / Right / X = 右门
 	if arena.phase == CombatArena.RunPhase.GATE_SELECT:
 		if k.keycode == KEY_A or k.keycode == KEY_LEFT or k.keycode == KEY_Z:
@@ -123,16 +136,16 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			if hud.try_pick_gate_by_index(1):
 				return
 
-	# 悬浮心能条 / 暗影血契坛快捷选卡：Z / X / C
+	# 暗影血契坛快捷选卡：Z / X / C
 	match k.keycode:
 		KEY_Z:
-			if hud.try_pick_pact_by_index(0) or hud.try_pick_anima_by_index(0):
+			if hud.try_pick_pact_by_index(0):
 				return
 		KEY_X:
-			if hud.try_pick_pact_by_index(1) or hud.try_pick_anima_by_index(1):
+			if hud.try_pick_pact_by_index(1):
 				return
 		KEY_C:
-			if hud.try_pick_pact_by_index(2) or hud.try_pick_anima_by_index(2):
+			if hud.try_pick_pact_by_index(2):
 				return
 
 	match k.keycode:

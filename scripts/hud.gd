@@ -98,17 +98,13 @@ var _leap_in_cancel: bool = false
 var _leap_press_pos: Vector2 = Vector2.ZERO
 var _leap_press_elapsed: float = 0.0
 
-# 非暂停悬浮心能快捷条（v0.10 拇指热区零打断方案）& 弹窗层（战备库 / 结算）
+# 停表战前/Boss前心能 3 选 1 弹窗（v0.13 A1 方案）& 弹窗层（战备库 / 结算）
 var _modal_backdrop: ColorRect
 var _anima_panel: PanelContainer
-var _anima_cards_box: HBoxContainer
+var _anima_cards_box: VBoxContainer
 var _anima_heading_lbl: Label
-var _anima_timer_lbl: Label
-var _anima_timer_bar: UiWidgets.TactileBar
+var _anima_sub_lbl: Label
 var _anima_active: bool = false
-var _anima_elevated: bool = false
-var _anima_timer: float = 0.0
-var _anima_duration: float = 10.0
 var _anima_pending_ids: Array[String] = []
 
 # v0.12 分岔双门 & 暗影血契坛非暂停拇指选卡条
@@ -913,54 +909,53 @@ func _build_title_overlay(root: Control) -> void:
 	_title_overlay.add_child(_title_hint_lbl)
 
 func _build_anima_modal() -> void:
-	# v0.10.1 拇指可达区非暂停悬浮心能快捷条：位于底部血条正上方，单手大拇指直接点选，绝不遮挡 Boss 与顶部横幅
+	# v0.13 A1 停表战前/Boss前居中流派心能 3 选 1 弹窗：不扣计时、不遮挡战斗、完整展示大卡说明
 	_anima_panel = PanelContainer.new()
-	_anima_panel.position = Vector2(14, 592)
-	_anima_panel.size = Vector2(512, 118)
+	_anima_panel.position = Vector2(22, 240)
+	_anima_panel.size = Vector2(496, 464)
 	_anima_panel.visible = false
-	_anima_panel.z_index = 15
-	var sb := _make_box_style(Color(0.08, 0.07, 0.13, 0.94), Color(0.96, 0.76, 0.28, 0.94), 12)
-	sb.content_margin_left = 8
-	sb.content_margin_right = 8
-	sb.content_margin_top = 6
-	sb.content_margin_bottom = 8
+	var sb := _make_box_style(Color(0.09, 0.08, 0.14, 0.97), Color(0.98, 0.78, 0.30, 0.96), 16)
+	sb.content_margin_left = 14
+	sb.content_margin_right = 14
+	sb.content_margin_top = 14
+	sb.content_margin_bottom = 14
 	_anima_panel.add_theme_stylebox_override("panel", sb)
-	_combat_hud_root.add_child(_anima_panel)
+	_modal_backdrop.add_child(_anima_panel)
 
 	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 5)
+	vbox.add_theme_constant_override("separation", 10)
 	_anima_panel.add_child(vbox)
 
-	var header := HBoxContainer.new()
-	header.add_theme_constant_override("separation", 6)
-	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vbox.add_child(header)
-
 	_anima_heading_lbl = Label.new()
-	_anima_heading_lbl.text = "★ 流派心能 · 轻点即生效"
-	_anima_heading_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_anima_heading_lbl.add_theme_font_size_override("font_size", 13)
+	_anima_heading_lbl.text = "★ 开战赐福 · 选择本局核心流派 ★"
+	_anima_heading_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_anima_heading_lbl.add_theme_font_size_override("font_size", 19)
 	_anima_heading_lbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.36))
+	_anima_heading_lbl.add_theme_color_override("font_outline_color", Color(0.05, 0.03, 0.08, 0.95))
+	_anima_heading_lbl.add_theme_constant_override("outline_size", 3)
 	_anima_heading_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	header.add_child(_anima_heading_lbl)
+	vbox.add_child(_anima_heading_lbl)
 
-	_anima_timer_lbl = Label.new()
-	_anima_timer_lbl.text = "10s 自动选"
-	_anima_timer_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_anima_timer_lbl.add_theme_font_size_override("font_size", 11)
-	_anima_timer_lbl.add_theme_color_override("font_color", Color(0.84, 0.82, 0.90))
-	_anima_timer_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	header.add_child(_anima_timer_lbl)
+	_anima_sub_lbl = Label.new()
+	_anima_sub_lbl.text = "停表抉择 · 点击任一心能卡即刻冲锋开战"
+	_anima_sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_anima_sub_lbl.add_theme_font_size_override("font_size", 12)
+	_anima_sub_lbl.add_theme_color_override("font_color", Color(0.84, 0.82, 0.92))
+	_anima_sub_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vbox.add_child(_anima_sub_lbl)
 
-	_anima_timer_bar = UiWidgets.TactileBar.new()
-	_anima_timer_bar.custom_minimum_size = Vector2(0, 5)
-	_anima_timer_bar.configure(Color(1.0, 0.78, 0.24), Color(0.45, 0.36, 0.20), 8, _ui_font)
-	vbox.add_child(_anima_timer_bar)
-
-	_anima_cards_box = HBoxContainer.new()
+	_anima_cards_box = VBoxContainer.new()
 	_anima_cards_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_anima_cards_box.add_theme_constant_override("separation", 7)
+	_anima_cards_box.add_theme_constant_override("separation", 10)
 	vbox.add_child(_anima_cards_box)
+
+	var foot := Label.new()
+	foot.text = "已暂停计时与怪物行动 · 点卡或按 1/2/3（Z/X/C）立即生效"
+	foot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	foot.add_theme_font_size_override("font_size", 11)
+	foot.add_theme_color_override("font_color", Color(0.68, 0.67, 0.78))
+	foot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vbox.add_child(foot)
 
 func _build_branch_and_pact_panels() -> void:
 	# 1. 分岔双门快速选路条（位于拇指热区，不遮挡上方双符文拱门，也可直接点击屏幕上的左/右拱门）
@@ -1564,10 +1559,11 @@ func _close_armory() -> void:
 	if _reopen_result_after_armory:
 		_reopen_result_after_armory = false
 		_result_panel.visible = true
+	elif _anima_active and _anima_panel != null:
+		_modal_backdrop.visible = true
+		_anima_panel.visible = true
 	else:
 		_modal_backdrop.visible = false
-		if _anima_active and _anima_panel != null:
-			_anima_panel.visible = true
 
 func _refresh_armory_ui() -> void:
 	var is_loadout := (_armory_tab == "loadout")
@@ -2803,9 +2799,12 @@ func _detect_safe_insets() -> void:
 	_safe_top_inset = top_px
 	_safe_bot_inset = bot_px
 
-func _get_anima_target_y() -> float:
-	var vp_h := _get_vp_h() - _safe_bot_inset
-	return (vp_h - 480.0) if _anima_elevated else (vp_h - 368.0)
+func _position_anima_panel() -> void:
+	if _anima_panel == null:
+		return
+	var vp_h := _get_vp_h()
+	var top_in := _safe_top_inset
+	_anima_panel.position = Vector2(22.0, maxf(64.0 + top_in, (vp_h - _anima_panel.size.y) * 0.5))
 
 func _apply_viewport_layout() -> void:
 	var vp_h := _get_vp_h()
@@ -2857,9 +2856,10 @@ func _apply_viewport_layout() -> void:
 	if _title_hint_lbl != null:
 		_title_hint_lbl.position = Vector2(24.0, 872.0 + extra_h)
 
-	# 3. 战备库与结算弹窗按当前视口高度垂直居中
+	# 3. 战备库、心能 3 选 1 与结算弹窗按当前视口高度垂直居中
 	if _armory_panel != null:
 		_armory_panel.position = Vector2(16.0, maxf(24.0 + top_in, (vp_h - _armory_panel.size.y) * 0.5))
+	_position_anima_panel()
 	if _result_panel != null:
 		_result_panel.position = Vector2(32.0, maxf(48.0 + top_in, (vp_h - _result_panel.size.y) * 0.5))
 
@@ -3003,102 +3003,161 @@ func _input(event: InputEvent) -> void:
 
 # ======================== 弹窗展示 ========================
 
-func show_anima_choices(options: Array, heading: String = "★ 流派心能 · 轻点即生效") -> void:
+func _get_anima_icon(opt: Dictionary) -> Texture2D:
+	var aid := str(opt.get("id", ""))
+	if aid == "revenge_bash" or aid == "turn_the_tables":
+		return ArtAssets.icon_reflect
+	if aid == "intimidating_shout" or aid == "searing_path":
+		return ArtAssets.icon_charge
+	if aid == "reaper_threshold" or aid == "bloodlust_chain":
+		return ArtAssets.icon_execute
+	var arch_id := str(opt.get("archetype", "whirlwind"))
+	match arch_id:
+		"slam":
+			return ArtAssets.icon_leap
+		"execute":
+			return ArtAssets.icon_execute
+		_:
+			return ArtAssets.icon_bladestorm
+
+func show_anima_choices(options: Array, heading: String = "★ 开战赐福 · 选择本局核心流派 ★", subtitle: String = "") -> void:
 	if options.is_empty():
 		return
 	_set_more_drawer(false)
+	_reset_leap_pointer()
+	dismiss_branch_choices()
+	dismiss_altar_pacts()
 	_anima_active = true
-	_anima_elevated = (_btn_execute != null and _btn_execute.visible)
-	_anima_timer = _anima_duration
 	_anima_pending_ids.clear()
 	if _anima_heading_lbl != null:
 		_anima_heading_lbl.text = heading
-	if _anima_timer_lbl != null:
-		_anima_timer_lbl.text = "%ds 自动选" % int(ceilf(_anima_timer))
+	if _anima_sub_lbl != null:
+		_anima_sub_lbl.text = subtitle if subtitle != "" else "停表抉择 · 点击任一心能卡即刻生效"
 
 	for child in _anima_cards_box.get_children():
 		_anima_cards_box.remove_child(child)
 		child.queue_free()
 
+	var key_tags: Array[String] = ["[1/Z]", "[2/X]", "[3/C]"]
 	for idx in range(options.size()):
 		var opt: Dictionary = options[idx]
 		var arch_id: String = str(opt.get("archetype", "whirlwind"))
-		var meta: Dictionary = GameData.ARCHETYPE_META.get(arch_id, {"short_label": "战士", "color": Color.WHITE})
+		var meta: Dictionary = GameData.ARCHETYPE_META.get(arch_id, {"label": "战士流派", "short_label": "战士", "color": Color.WHITE})
 		var accent: Color = meta["color"]
 		var chosen_id: String = str(opt["id"])
 		_anima_pending_ids.append(chosen_id)
 
-		# 极简一行可扫读的悬浮流派卡：左侧流派彩条 + 鎏金卡名 + 6~9字核心效果（首卡标明默认自动选）
+		# 大尺寸横排心能卡：左侧技能图标框 + 流派彩条 + 鎏金卡名 + 完整效果说明
 		var card_btn := Button.new()
 		card_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		card_btn.custom_minimum_size = Vector2(0, 74)
+		card_btn.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		card_btn.custom_minimum_size = Vector2(0, 102)
 		card_btn.focus_mode = Control.FOCUS_NONE
 		card_btn.text = ""
-		var card_sb := _make_box_style(Color(0.12, 0.11, 0.18, 0.96), accent, 10)
-		card_sb.border_width_left = 4
-		card_sb.content_margin_left = 8
-		card_sb.content_margin_right = 6
-		card_sb.content_margin_top = 6
-		card_sb.content_margin_bottom = 6
+		var card_sb := _make_box_style(Color(0.13, 0.11, 0.20, 0.98), accent, 12)
+		card_sb.border_width_left = 5
+		card_sb.content_margin_left = 10
+		card_sb.content_margin_right = 10
+		card_sb.content_margin_top = 8
+		card_sb.content_margin_bottom = 8
 		var card_hover := card_sb.duplicate() as StyleBoxFlat
-		card_hover.bg_color = Color(0.18, 0.16, 0.27, 0.98)
+		card_hover.bg_color = Color(0.20, 0.17, 0.30, 0.99)
 		card_hover.border_color = accent.lightened(0.24)
 		var card_press := card_sb.duplicate() as StyleBoxFlat
-		card_press.bg_color = Color(0.08, 0.07, 0.13, 0.96)
+		card_press.bg_color = Color(0.09, 0.08, 0.14, 0.98)
 		card_btn.add_theme_stylebox_override("normal", card_sb)
 		card_btn.add_theme_stylebox_override("hover", card_hover)
 		card_btn.add_theme_stylebox_override("pressed", card_press)
 
-		var inner := VBoxContainer.new()
-		inner.set_anchors_preset(Control.PRESET_FULL_RECT)
-		inner.offset_left = 10
-		inner.offset_top = 5
-		inner.offset_right = -6
-		inner.offset_bottom = -5
-		inner.add_theme_constant_override("separation", 2)
-		inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		card_btn.add_child(inner)
+		var row := HBoxContainer.new()
+		row.set_anchors_preset(Control.PRESET_FULL_RECT)
+		row.offset_left = 12
+		row.offset_top = 8
+		row.offset_right = -10
+		row.offset_bottom = -8
+		row.add_theme_constant_override("separation", 12)
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card_btn.add_child(row)
 
-		var arch_tag := Label.new()
-		var key_tags := ["[Z]", "[X]", "[C]"]
-		var k_hint: String = key_tags[idx] if idx < key_tags.size() else ""
-		arch_tag.text = ("◆ %s·默认 %s" % [str(meta.get("short_label", "战士")), k_hint]) if idx == 0 else ("◆ %s %s" % [str(meta.get("short_label", "战士")), k_hint])
-		arch_tag.add_theme_font_size_override("font_size", 10)
-		arch_tag.add_theme_color_override("font_color", accent.lightened(0.18))
-		arch_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		inner.add_child(arch_tag)
+		var icon_frame := PanelContainer.new()
+		icon_frame.custom_minimum_size = Vector2(56, 56)
+		icon_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		icon_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var if_sb := _make_box_style(Color(0.06, 0.05, 0.10, 0.96), accent.lightened(0.10), 10)
+		if_sb.content_margin_left = 5
+		if_sb.content_margin_right = 5
+		if_sb.content_margin_top = 5
+		if_sb.content_margin_bottom = 5
+		icon_frame.add_theme_stylebox_override("panel", if_sb)
+		row.add_child(icon_frame)
+
+		var icon_tr := TextureRect.new()
+		icon_tr.texture = _get_anima_icon(opt)
+		icon_tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon_tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon_tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		icon_frame.add_child(icon_tr)
+
+		var txt_col := VBoxContainer.new()
+		txt_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		txt_col.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		txt_col.add_theme_constant_override("separation", 4)
+		txt_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(txt_col)
+
+		var title_row := HBoxContainer.new()
+		title_row.add_theme_constant_override("separation", 8)
+		title_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		txt_col.add_child(title_row)
 
 		var card_title := Label.new()
 		card_title.text = str(opt["name"])
-		card_title.add_theme_font_size_override("font_size", 14)
+		card_title.add_theme_font_size_override("font_size", 17)
 		card_title.add_theme_color_override("font_color", Color(1.0, 0.94, 0.78))
 		card_title.add_theme_color_override("font_outline_color", Color(0.04, 0.03, 0.06, 0.95))
 		card_title.add_theme_constant_override("outline_size", 2)
 		card_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		inner.add_child(card_title)
+		title_row.add_child(card_title)
 
-		var card_short := Label.new()
-		card_short.text = str(opt.get("short", opt["desc"]))
-		card_short.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		card_short.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		card_short.add_theme_font_size_override("font_size", 11)
-		card_short.add_theme_color_override("font_color", Color(0.88, 0.87, 0.94))
-		card_short.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		inner.add_child(card_short)
+		var arch_tag := Label.new()
+		arch_tag.text = "◆ %s" % str(meta.get("label", meta.get("short_label", "战士")))
+		arch_tag.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		arch_tag.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		arch_tag.add_theme_font_size_override("font_size", 11)
+		arch_tag.add_theme_color_override("font_color", accent.lightened(0.20))
+		arch_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		title_row.add_child(arch_tag)
+
+		var key_lbl := Label.new()
+		key_lbl.text = key_tags[idx] if idx < key_tags.size() else ""
+		key_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		key_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		key_lbl.add_theme_font_size_override("font_size", 11)
+		key_lbl.add_theme_color_override("font_color", Color(0.76, 0.74, 0.86))
+		key_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		title_row.add_child(key_lbl)
+
+		var card_desc := Label.new()
+		card_desc.text = str(opt.get("desc", opt.get("short", "")))
+		card_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		card_desc.add_theme_font_size_override("font_size", 13)
+		card_desc.add_theme_color_override("font_color", Color(0.90, 0.89, 0.95))
+		card_desc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		txt_col.add_child(card_desc)
 
 		card_btn.pressed.connect(func():
 			_pick_quick_anima(chosen_id)
 		)
 		_anima_cards_box.add_child(card_btn)
 
-	# 底部拇指热区平滑淡入（绝不冻结画面、不遮挡 Boss 与顶部横幅，且仅做透明度渐变不与 _process 争抢 Y 坐标）
-	var target_y := _get_anima_target_y()
-	_anima_panel.visible = true
-	_anima_panel.scale = Vector2.ONE
-	_anima_panel.position = Vector2(14.0, target_y + 14.0)
-	_anima_panel.modulate = Color(1.0, 1.0, 1.0, 0.0)
-	var tw := create_tween()
-	tw.tween_property(_anima_panel, "modulate:a", 1.0, 0.18)
+	_position_anima_panel()
+	if _armory_panel != null:
+		_armory_panel.visible = false
+	if _result_panel != null:
+		_result_panel.visible = false
+	if _modal_backdrop != null:
+		_modal_backdrop.visible = true
+	_pop_modal(_anima_panel)
 
 func _pick_quick_anima(chosen_id: String) -> void:
 	if not _anima_active:
@@ -3109,11 +3168,11 @@ func _pick_quick_anima(chosen_id: String) -> void:
 
 func _dismiss_quick_anima() -> void:
 	_anima_active = false
-	_anima_elevated = false
-	_anima_timer = 0.0
 	_anima_pending_ids.clear()
 	if _anima_panel != null:
 		_anima_panel.visible = false
+	if _modal_backdrop != null and not (_armory_panel != null and _armory_panel.visible) and not (_result_panel != null and _result_panel.visible):
+		_modal_backdrop.visible = false
 
 func show_branch_choices(options: Array, next_room_idx: int) -> void:
 	if options.size() < 2 or _gate_panel == null:
@@ -3750,22 +3809,6 @@ func _process(delta: float) -> void:
 		_btn_execute.update_state(delta, "斩杀", ex_sub, 0.0, 1.0, false, true)
 	else:
 		_btn_execute.visible = false
-
-	# 底部拇指区非暂停悬浮心能快捷条倒计时与防抖上浮（一旦因斩杀键出现上移，本轮选卡期间锁定高位防止点卡瞬间回弹误触）
-	if _anima_active and _anima_panel != null:
-		if _btn_execute != null and _btn_execute.visible:
-			_anima_elevated = true
-		var anima_target_y := _get_anima_target_y()
-		_anima_panel.position.y = lerpf(_anima_panel.position.y, anima_target_y, clampf(delta * 12.0, 0.0, 1.0))
-		if not arena.paused_by_menu and (arena.phase == CombatArena.RunPhase.FIGHTING or arena.phase == CombatArena.RunPhase.TRANSITIONING):
-			_anima_timer -= delta
-			var ratio := clampf(_anima_timer / maxf(0.1, _anima_duration), 0.0, 1.0)
-			if _anima_timer_lbl != null:
-				_anima_timer_lbl.text = "%ds 自动选" % maxi(1, int(ceilf(_anima_timer)))
-			if _anima_timer_bar != null:
-				_anima_timer_bar.set_state(delta, ratio, "", 0.0, _anima_timer <= 3.0)
-			if _anima_timer <= 0.0 and not _anima_pending_ids.is_empty():
-				_pick_quick_anima(_anima_pending_ids[0])
 
 	# 分岔双门拇指选路条（仅 GATE_SELECT 阶段显示，不暂停世界，8.5s 自动进左门保流畅）
 	if _gate_active and _gate_panel != null:

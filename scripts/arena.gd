@@ -3,7 +3,7 @@ extends Node2D
 
 ## 2.5D 竖屏单手战斗主世界：v0.2 手感精修(输入缓冲/PowerAuras/拖拽取消/轻引导) + v0.3 三系专精与 6 件传奇特效
 
-signal anima_choice_requested(options: Array, heading: String)
+signal anima_choice_requested(options: Array, heading: String, subtitle: String)
 signal branch_choice_requested(options: Array, next_room_idx: int)
 signal branch_choice_resolved()
 signal altar_pact_requested(pacts: Array)
@@ -43,8 +43,7 @@ var run_rooms: Array[Dictionary] = []
 var _used_room_types: Array[String] = []
 var _pending_gate_options: Array[Dictionary] = []
 var _transition_waypoints: Array[Vector2] = []
-var _pending_anima_after_pact: bool = false
-var _pending_anima_heading: String = ""
+var _anima_select_context: String = "" # "run_start" | "pre_boss"
 var room_event_timer: float = 0.0
 var room_event_max_time: float = 0.0
 var room_event_kills: int = 0
@@ -298,8 +297,7 @@ func start_new_run(p_key_level: int, start_in_title: bool = false) -> void:
 	_used_room_types.append("vanguard")
 	_pending_gate_options.clear()
 	_transition_waypoints.clear()
-	_pending_anima_after_pact = false
-	_pending_anima_heading = ""
+	_anima_select_context = ""
 	room_event_timer = 0.0
 	room_event_max_time = 0.0
 	room_event_kills = 0
@@ -367,19 +365,15 @@ func start_new_run(p_key_level: int, start_in_title: bool = false) -> void:
 	_spawn_room_contents(1)
 	SfxManager.play_bgm("dungeon")
 	if not start_in_title:
-		var spec_name: String = str(GameData.get_spec_by_id(warrior.spec_id).get("name", "武器战"))
-		banner_requested.emit("M+%d · %s" % [key_level, current_affix["name"]], "%s 冲锋入阵 · 前厅迎敌" % spec_name, current_affix["color"])
+		_enter_anima_select("run_start")
 
 func begin_run_from_title() -> void:
 	if phase != RunPhase.TITLE:
 		return
 	warrior.sync_starting_talents()
 	paused_by_menu = false
-	phase = RunPhase.FIGHTING
-	SfxManager.play("charge", 0.04, 1.5)
 	SfxManager.play_bgm("dungeon")
-	var spec_name: String = str(GameData.get_spec_by_id(warrior.spec_id).get("name", "武器战"))
-	banner_requested.emit("M+%d · %s" % [key_level, current_affix["name"]], "%s 冲锋入阵 · 清场后开启分岔双门" % spec_name, current_affix["color"])
+	_enter_anima_select("run_start")
 
 func return_to_title() -> void:
 	paused_by_menu = false
@@ -500,7 +494,6 @@ func choose_branch_gate(side: int, via_skill: bool = false) -> bool:
 	_spawn_sparks(gate_world, 22, accent.lightened(0.20))
 	_spawn_floating_text(gate_world + Vector2(0, -32), "★ 破门 · %s!" % str(chosen_arch.get("name", "前厅")), accent.lightened(0.18), 21, 1.25, 1.45)
 
-	var prev_room_num := current_room
 	current_room = new_idx
 	current_room_type = new_type
 	room_center_x = new_center.x
@@ -516,19 +509,6 @@ func choose_branch_gate(side: int, via_skill: bool = false) -> bool:
 	]
 	phase = RunPhase.TRANSITIONING
 	_spawn_room_contents(current_room)
-
-	# 第 1 房破门进入第 2 房时衔接顶部/拇指悬浮心能 3 选 1；若第 2 房是祭坛则延后到离坛进第 3 房时触发，避免双栏重叠
-	if prev_room_num == 1:
-		if new_type == "altar":
-			_pending_anima_after_pact = true
-			_pending_anima_heading = "★ 流派心能 · 轻点即生效"
-		else:
-			var choices := GameData.pick_random_anima(warrior.anima_ids, 3)
-			anima_choice_requested.emit(choices, "★ 流派心能 · 轻点即生效")
-	elif _pending_anima_after_pact and new_type != "altar":
-		_pending_anima_after_pact = false
-		var choices := GameData.pick_random_anima(warrior.anima_ids, 3)
-		anima_choice_requested.emit(choices, _pending_anima_heading if _pending_anima_heading != "" else "★ 流派心能 · 轻点即生效")
 	return true
 
 func get_room_event_status() -> Dictionary:
@@ -619,15 +599,87 @@ func apply_dark_pact(pact_id: String) -> void:
 	banner_requested.emit("★ 血契已成 · %s ★" % str(info.get("name", "")), str(info.get("short", "")), accent)
 	altar_pact_resolved.emit()
 
+func _enter_anima_select(context: String) -> void:
+	_anima_select_context = context
+	cancel_leap_aim()
+	buffered_action = ""
+	buffer_timer = 0.0
+	var choices := GameData.pick_random_anima(warrior.anima_ids, 3)
+	if choices.is_empty():
+		_resume_after_anima_select()
+		return
+	phase = RunPhase.ANIMA_SELECT
+	SfxManager.play("anima", 0.04, -2.5)
+	var boss_info := GameData.get_boss_variant_for_key(key_level)
+	var boss_name := str(boss_info.get("name", "深渊首领"))
+	var affix_name := str(current_affix.get("name", "常规"))
+	var heading := "★ 开战赐福 · 选择本局核心流派 ★"
+	var subtitle := "M+%d (%s) · 守关首领：%s · 停表抉择" % [key_level, affix_name, boss_name]
+	if context == "pre_boss":
+		heading = "★ 决战心能 · 首领战前强化 ★"
+		subtitle = "即将迎战 %s · 停表抉择，点卡即刻破门" % boss_name
+	anima_choice_requested.emit(choices, heading, subtitle)
+
+func _begin_boss_room_transition() -> void:
+	var prev_room := get_current_room_dict()
+	var prev_center: Vector2 = prev_room.get("center", Vector2(room_center_x, room_center_y))
+	var gate_world := Vector2(prev_center.x, prev_center.y - GameData.ROOM_LENGTH * 0.5)
+	var boss_arch := GameData.get_room_archetype("boss")
+	var new_center := Vector2(prev_center.x, prev_center.y - GameData.ROOM_LENGTH)
+	var new_south := Vector2(new_center.x, new_center.y + GameData.ROOM_LENGTH * 0.5)
+	run_rooms.append({
+		"index": 4,
+		"type": "boss",
+		"center": new_center,
+		"half_w": GameData.ARENA_HALF_WIDTH + float(boss_arch.get("half_width_delta", 10.0)),
+		"branch_dir": 0.0,
+		"entry_gate_world": gate_world,
+		"entry_south_world": new_south,
+		"gate_options": [],
+		"chosen_side": -1,
+		"cleared": false,
+		"altar_used": false,
+	})
+	var boss_accent: Color = boss_arch.get("color", Color(1.0, 0.30, 0.24))
+	SfxManager.play("charge", 0.04, 1.4)
+	_add_shake(8.5)
+	_flash_screen(boss_accent, 0.14)
+	vfx_items.append(VfxItem.make_shockwave(gate_world, 20.0, 155.0, boss_accent, 0.42, 8.0))
+	vfx_items.append(VfxItem.make_light_burst(gate_world, 130.0, boss_accent.lightened(0.24), 0.32))
+	_spawn_sparks(gate_world, 22, boss_accent.lightened(0.18))
+	current_room = 4
+	current_room_type = "boss"
+	room_center_x = new_center.x
+	room_center_y = new_center.y
+	_transition_waypoints = [
+		gate_world + Vector2(0.0, -16.0),
+		Vector2(new_center.x, new_center.y + 210.0),
+	]
+	phase = RunPhase.TRANSITIONING
+	_spawn_room_contents(4)
+
+func _resume_after_anima_select() -> void:
+	var ctx := _anima_select_context
+	_anima_select_context = ""
+	if ctx == "pre_boss":
+		_begin_boss_room_transition()
+	else:
+		phase = RunPhase.FIGHTING
+		SfxManager.play("charge", 0.04, 1.5)
+		var spec_name: String = str(GameData.get_spec_by_id(warrior.spec_id).get("name", "武器战"))
+		banner_requested.emit("M+%d · %s" % [key_level, current_affix["name"]], "%s 冲锋入阵 · 清场后开启分岔双门" % spec_name, current_affix["color"])
+
 func apply_selected_anima(anima_id: String) -> void:
-	# v0.10 非侵入实时生效：不暂停、不重设房间阶段，立即附魔战士并爆发金色光环
 	warrior.add_anima(anima_id)
 	var info := GameData.get_anima_by_id(anima_id)
 	SfxManager.play("anima", 0.04, 1.0)
-	vfx_items.append(VfxItem.make_shockwave(warrior.pos, 18.0, 125.0, Color(1.0, 0.84, 0.28), 0.36, 6.0))
-	vfx_items.append(VfxItem.make_light_burst(warrior.pos, 96.0, Color(1.0, 0.86, 0.34), 0.28))
+	vfx_items.append(VfxItem.make_shockwave(warrior.pos, 18.0, 135.0, Color(1.0, 0.84, 0.28), 0.38, 6.5))
+	vfx_items.append(VfxItem.make_light_burst(warrior.pos, 108.0, Color(1.0, 0.86, 0.34), 0.30))
+	_spawn_sparks(warrior.pos, 16, Color(1.0, 0.88, 0.38))
 	if not info.is_empty():
 		_spawn_floating_text(warrior.pos + Vector2(0, -54), "★ 心能生效: " + str(info["name"]), Color(1.0, 0.88, 0.34), 22, 1.45, 1.42)
+	if phase == RunPhase.ANIMA_SELECT:
+		_resume_after_anima_select()
 
 func _safe_wave2_pos(candidate: Vector2, cy: float) -> Vector2:
 	var p := candidate
@@ -792,7 +844,7 @@ func _process(delta: float) -> void:
 	_frame_shake = Vector2(randf_range(-shake_intensity, shake_intensity), randf_range(-shake_intensity, shake_intensity)) if shake_intensity > 0.25 else Vector2.ZERO
 
 	if paused_by_menu or phase == RunPhase.TITLE or phase == RunPhase.ANIMA_SELECT or phase == RunPhase.ARMORY or phase == RunPhase.VICTORY or phase == RunPhase.DEFEAT:
-		if phase == RunPhase.TITLE:
+		if phase == RunPhase.TITLE or phase == RunPhase.ANIMA_SELECT:
 			warrior._update_cape_trail(raw_dt)
 		_update_camera(raw_dt)
 		_update_post_process(raw_dt)
@@ -3488,38 +3540,9 @@ func _check_room_completion(dt: float) -> void:
 			vfx_items.append(VfxItem.make_light_burst(gp, 90.0, g_col, 0.32))
 		branch_choice_requested.emit(_pending_gate_options, current_room + 1)
 	else:
-		# 第 3 房清场后：直开正北猩红首领王座大门，衔接 Boss 决战心能 3 选 1
-		var prev_room := get_current_room_dict()
-		var prev_center: Vector2 = prev_room.get("center", Vector2(room_center_x, room_center_y))
-		var gate_world := Vector2(prev_center.x, prev_center.y - GameData.ROOM_LENGTH * 0.5)
-		var boss_arch := GameData.get_room_archetype("boss")
-		var new_center := Vector2(prev_center.x, prev_center.y - GameData.ROOM_LENGTH)
-		var new_south := Vector2(new_center.x, new_center.y + GameData.ROOM_LENGTH * 0.5)
-		run_rooms.append({
-			"index": 4,
-			"type": "boss",
-			"center": new_center,
-			"half_w": GameData.ARENA_HALF_WIDTH + float(boss_arch.get("half_width_delta", 10.0)),
-			"branch_dir": 0.0,
-			"entry_gate_world": gate_world,
-			"entry_south_world": new_south,
-			"gate_options": [],
-			"chosen_side": -1,
-			"cleared": false,
-			"altar_used": false,
-		})
-		current_room = 4
-		current_room_type = "boss"
-		room_center_x = new_center.x
-		room_center_y = new_center.y
-		_transition_waypoints = [
-			gate_world + Vector2(0.0, -16.0),
-			Vector2(new_center.x, new_center.y + 210.0),
-		]
-		phase = RunPhase.TRANSITIONING
-		_spawn_room_contents(4)
-		var choices := GameData.pick_random_anima(warrior.anima_ids, 3)
-		anima_choice_requested.emit(choices, "★ 决战心能 · Boss 战前强化")
+		# 第 3 房清场后：先在无怪安全状态下停表弹出 Boss 决战心能 3 选 1，选完后立刻破开猩红首领大门
+		_collect_all_pending_loot_orbs()
+		_enter_anima_select("pre_boss")
 
 func _trigger_defeat() -> void:
 	if phase == RunPhase.DEFEAT:
