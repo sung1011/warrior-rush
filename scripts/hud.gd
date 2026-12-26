@@ -1169,6 +1169,7 @@ func _build_armory_modal() -> void:
 	_talent_detail_panel.add_child(detail_v)
 
 	var detail_top := HBoxContainer.new()
+	detail_top.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	detail_top.add_theme_constant_override("separation", 12)
 	detail_v.add_child(detail_top)
 

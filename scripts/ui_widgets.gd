@@ -317,8 +317,8 @@ class TalentTreeCanvas extends Control:
 			var cx := col_centers[ci]
 			var col := branch_colors[ci]
 			for ri in range(3):
-				var y1 := row_centers[ri] + 28.0
-				var y2 := row_centers[ri + 1] - 34.0
+				var y1 := row_centers[ri] + 44.0
+				var y2 := row_centers[ri + 1] - 29.0
 				var r_top: int = int(node_ranks[ci][ri])
 				var r_bot: int = int(node_ranks[ci][ri + 1])
 				var both_lit := (r_top > 0 and r_bot > 0)
