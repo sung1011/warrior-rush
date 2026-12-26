@@ -18,12 +18,15 @@ var pos: Vector2 = Vector2.ZERO
 var facing_angle: float = -PI * 0.5
 var radius: float = 20.0
 
-# 专精与 2 格传奇装备
+# 专精与 8 槽位装备（含传奇武器/饰品、词条与 3/5/7 套装）
 var spec_id: String = "arms"
-var weapon_id: String = "thunderfury"
-var trinket_id: String = "bulwark_azzinoth"
+var weapon_id: String = ""
+var trinket_id: String = ""
 var shadowmourne_stacks: int = 0
 var avatar_wave_acc: float = 0.0
+var gear_bonuses: Dictionary = {}
+var exec_set5_icd: float = 0.0
+var ww_set7_acc: float = 0.0
 
 # 基础属性
 var max_hp: float = GameData.BASE_MAX_HP
@@ -126,6 +129,8 @@ func reset_for_run(start_pos: Vector2, keep_anima: bool = false) -> void:
 	avatar_just_triggered = false
 	avatar_wave_acc = 0.0
 	shadowmourne_stacks = 0
+	exec_set5_icd = 0.0
+	ww_set7_acc = 0.0
 	combo_step = 0
 	attack_timer = 0.0
 	swing_anim_timer = 0.0
@@ -205,26 +210,33 @@ func get_weapon_swing_offset() -> float:
 		var u := (swing_phase - 0.46) / 0.54
 		return lerpf(cleave_end, 0.62 * swing_dir, u * u)
 
+func get_gear_bonus(key: String) -> float:
+	return float(gear_bonuses.get(key, 0.0))
+
 func apply_loadout(p_spec_id: String, p_weapon_id: String, p_trinket_id: String, refill_hp: bool = false) -> void:
 	var old_ratio := clampf(hp / maxf(1.0, max_hp), 0.1, 1.0)
 	spec_id = p_spec_id
 	weapon_id = p_weapon_id
 	trinket_id = p_trinket_id
-	var hp_mult := (1.0 + float(GameData.get_talent_rank("toughness")) * 0.15) * GameData.get_legendary_stat_mult(trinket_id) * GameData.get_paragon_hp_mult()
-	var atk_mult := (1.0 + float(GameData.get_talent_rank("mortal_mastery")) * 0.10) * (1.0 + float(battle_blessing_stacks) * 0.12) * GameData.get_legendary_stat_mult(weapon_id) * GameData.get_paragon_atk_mult()
+	gear_bonuses = GameData.get_total_gear_bonuses()
+	# 初始全身 8 件装等 1 白装提供 +160 生命 / +22 攻击，与固有底数(1040/36)相加恰好等于 BASE_MAX_HP(1200) 与 BASE_ATK(58)
+	var base_hp := 1040.0 + float(gear_bonuses.get("hp", 0.0))
+	var base_atk := 36.0 + float(gear_bonuses.get("atk", 0.0))
+	var hp_mult := (1.0 + float(GameData.get_talent_rank("toughness")) * 0.15) * GameData.get_paragon_hp_mult()
+	var atk_mult := (1.0 + float(GameData.get_talent_rank("mortal_mastery")) * 0.10) * (1.0 + float(battle_blessing_stacks) * 0.12) * GameData.get_paragon_atk_mult()
 	match spec_id:
 		"arms":
-			max_hp = GameData.BASE_MAX_HP * hp_mult
-			atk = GameData.BASE_ATK * 1.15 * atk_mult
+			max_hp = base_hp * hp_mult
+			atk = base_atk * 1.15 * atk_mult
 		"fury":
-			max_hp = GameData.BASE_MAX_HP * 0.96 * hp_mult
-			atk = GameData.BASE_ATK * 0.96 * atk_mult
+			max_hp = base_hp * 0.96 * hp_mult
+			atk = base_atk * 0.96 * atk_mult
 		"prot":
-			max_hp = GameData.BASE_MAX_HP * 1.25 * hp_mult
-			atk = GameData.BASE_ATK * 0.96 * atk_mult
+			max_hp = base_hp * 1.25 * hp_mult
+			atk = base_atk * 0.96 * atk_mult
 		_:
-			max_hp = GameData.BASE_MAX_HP * hp_mult
-			atk = GameData.BASE_ATK * atk_mult
+			max_hp = base_hp * hp_mult
+			atk = base_atk * atk_mult
 	hp = max_hp if refill_hp else clampf(max_hp * old_ratio, 1.0, max_hp)
 	charge_charges = mini(charge_charges, get_max_charge_charges())
 	if charge_charges == 0 and charge_cd <= 0.0:
@@ -278,6 +290,7 @@ func get_crit_mult() -> float:
 	if trinket_id == "grim_toll" and GameData.get_legendary_stars("grim_toll") >= 5:
 		mult += 0.15
 	mult += GameData.get_paragon_crit_mult_bonus()
+	mult += get_gear_bonus("crit_dmg")
 	return mult
 
 func has_anima(anima_id: String) -> bool:
@@ -318,6 +331,8 @@ func get_bladestorm_radius() -> float:
 		r *= 1.15
 	if bladestorm_overloaded:
 		r *= GameData.BLADESTORM_OVERLOAD_RADIUS_MULT
+	if GameData.has_set_bonus("whirlwind_set", 3):
+		r *= 1.15
 	return r
 
 func get_move_speed() -> float:
@@ -332,6 +347,7 @@ func get_move_speed() -> float:
 		spd *= 1.35
 	if is_avatar_active():
 		spd *= GameData.AVATAR_HASTE_MULT
+	spd *= (1.0 + get_gear_bonus("move_spd"))
 	return spd
 
 func get_attack_interval() -> float:
@@ -358,12 +374,15 @@ func get_crit_chance() -> float:
 		if trinket_id == "deathbringers_will" and GameData.get_legendary_stars("deathbringers_will") >= 5:
 			crit += 0.10
 	crit += GameData.get_paragon_crit_bonus()
+	crit += get_gear_bonus("crit")
 	return clampf(crit, 0.0, 0.95)
 
 func get_execute_threshold() -> float:
 	var base := 0.35 if has_anima("reaper_threshold") else GameData.EXECUTE_BASE_THRESHOLD
 	if trinket_id == "grim_toll" and GameData.get_legendary_stars("grim_toll") >= 5:
 		base += 0.05
+	if GameData.has_set_bonus("executioner_set", 3):
+		base += 0.06
 	return base
 
 func trigger_avatar() -> void:
@@ -377,7 +396,7 @@ func trigger_avatar() -> void:
 func add_rage(amount: float, allow_avatar: bool = true) -> bool:
 	if is_avatar_active():
 		return false
-	var mult := 1.0 + float(GameData.get_talent_rank("avatar_extend")) * 0.15 + GameData.get_paragon_rage_bonus()
+	var mult := 1.0 + float(GameData.get_talent_rank("avatar_extend")) * 0.15 + GameData.get_paragon_rage_bonus() + get_gear_bonus("rage_gain")
 	if spec_id == "fury":
 		mult += 0.20
 	if trinket_id == "deathbringers_will":
@@ -401,7 +420,7 @@ func reduce_all_cooldowns(sec: float) -> void:
 	reflect_cd = maxf(0.0, reflect_cd - sec)
 
 func tick_timers(dt: float, in_combat: bool) -> void:
-	var cdr_mult := (GameData.AVATAR_CDR_MULT if is_avatar_active() else 1.0) * GameData.get_paragon_cdr_mult()
+	var cdr_mult := (GameData.AVATAR_CDR_MULT if is_avatar_active() else 1.0) * GameData.get_paragon_cdr_mult() * (1.0 + get_gear_bonus("haste"))
 	var max_chg := get_max_charge_charges()
 	if charge_charges < max_chg:
 		charge_cd = maxf(0.0, charge_cd - dt * cdr_mult)
@@ -416,6 +435,7 @@ func tick_timers(dt: float, in_combat: bool) -> void:
 	reflect_cd = maxf(0.0, reflect_cd - dt * cdr_mult)
 	victory_rush_icd = maxf(0.0, victory_rush_icd - dt)
 	leap_haste_timer = maxf(0.0, leap_haste_timer - dt)
+	exec_set5_icd = maxf(0.0, exec_set5_icd - dt)
 	swing_anim_timer = maxf(0.0, swing_anim_timer - dt)
 	if swing_phase < 1.0:
 		swing_phase = minf(1.0, swing_phase + dt / maxf(0.08, swing_duration))
@@ -495,8 +515,12 @@ func apply_damage(raw_amount: float) -> float:
 	var dmg := raw_amount
 	if spec_id == "prot":
 		dmg *= 0.82
+	var gear_dr := get_gear_bonus("dr")
+	if gear_dr > 0.0:
+		dmg *= (1.0 - minf(0.42, gear_dr))
 	if is_reflecting():
-		dmg *= (1.0 - GameData.REFLECT_DMG_REDUCTION)
+		var ref_dr := GameData.REFLECT_DMG_REDUCTION + (0.15 if GameData.has_set_bonus("bulwark_set", 3) else 0.0)
+		dmg *= (1.0 - minf(0.85, ref_dr))
 	var absorbed := minf(shield_hp, dmg)
 	shield_hp -= absorbed
 	dmg -= absorbed

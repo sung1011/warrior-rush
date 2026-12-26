@@ -107,7 +107,7 @@ const SPECS := [
 # ======================== v0.3 6 件同阶传奇橙装（统一传奇橙金品质色 + 流派定位标签） ========================
 
 const LEGENDARY_QUALITY_COLOR := Color(1.0, 0.58, 0.14)
-const BASE_LEGENDARY_ILVL := 200
+const BASE_LEGENDARY_ILVL := 40
 const MAX_LEGENDARY_STARS := 5
 const STAR_SHARD_COSTS := [0, 1, 2, 3, 4]
 const STAR_VALOR_COSTS := [0, 40, 70, 110, 160]
@@ -120,7 +120,7 @@ const LEGENDARIES := [
 		"short_name": "风剑",
 		"build_tag": "群攻减速",
 		"color": LEGENDARY_QUALITY_COLOR,
-		"starter": true,
+		"starter": false,
 		"desc": "普攻与大风车有 28% 概率触发【连锁闪电】，弹射 3 名敌人造成 75% 电击伤害并减速。",
 		"star3_desc": "3★ 闪电弹射增至 5 目标且必定暴击",
 		"star5_desc": "5★ 伤害提至 110% 并附加 3s 破甲感电",
@@ -156,7 +156,7 @@ const LEGENDARIES := [
 		"short_name": "蛋盾徽记",
 		"build_tag": "盾反回血",
 		"color": LEGENDARY_QUALITY_COLOR,
-		"starter": true,
+		"starter": false,
 		"desc": "【盾反】成功立刻回复 14% 最大生命，并将附近敌人拉近嘲讽且附加破甲。",
 		"star3_desc": "3★ 盾反成功立刻缩减【盾反】CD 2.0 秒",
 		"star5_desc": "5★ 回血提至 20% 并获 15% 最大生命护盾",
@@ -186,6 +186,97 @@ const LEGENDARIES := [
 		"star5_desc": "5★ 斩杀血线 +5% · 暴击伤害倍率 +15%",
 	},
 ]
+
+# ======================== v0.6 8 槽位平滑装备、品质词条、3/5/7 套装与金币槽位强化 ========================
+
+const GEAR_BAG_MAX := 24
+const GEAR_SLOTS := ["weapon", "helm", "shoulder", "chest", "gloves", "legs", "boots", "trinket"]
+
+const GEAR_SLOT_META := {
+	"weapon": {"name": "武器", "base_atk": 10.0, "base_hp": 0.0, "starter_name": "生锈铁剑"},
+	"helm": {"name": "头盔", "base_atk": 1.5, "base_hp": 22.0, "starter_name": "破旧铁盔"},
+	"shoulder": {"name": "肩甲", "base_atk": 2.5, "base_hp": 18.0, "starter_name": "粗糙肩甲"},
+	"chest": {"name": "胸甲", "base_atk": 0.0, "base_hp": 38.0, "starter_name": "轻铁胸甲"},
+	"gloves": {"name": "护手", "base_atk": 3.0, "base_hp": 14.0, "starter_name": "磨损护手"},
+	"legs": {"name": "腿甲", "base_atk": 1.0, "base_hp": 28.0, "starter_name": "旧战腿甲"},
+	"boots": {"name": "战靴", "base_atk": 1.0, "base_hp": 20.0, "starter_name": "行军铁靴"},
+	"trinket": {"name": "饰品", "base_atk": 3.0, "base_hp": 20.0, "starter_name": "新兵徽章"},
+}
+
+const GEAR_RARITY_ORDER := ["common", "uncommon", "rare", "epic", "set", "legendary"]
+
+const GEAR_RARITIES := {
+	"common": {"rank": 0, "name": "普通", "short": "白", "mult": 1.00, "gold_mult": 1.0, "color": Color(0.84, 0.86, 0.90)},
+	"uncommon": {"rank": 1, "name": "精良", "short": "绿", "mult": 1.18, "gold_mult": 1.6, "color": Color(0.32, 0.92, 0.44)},
+	"rare": {"rank": 2, "name": "稀有", "short": "蓝", "mult": 1.38, "gold_mult": 2.5, "color": Color(0.34, 0.68, 1.00)},
+	"epic": {"rank": 3, "name": "史诗", "short": "紫", "mult": 1.62, "gold_mult": 4.0, "color": Color(0.76, 0.42, 1.00)},
+	"set": {"rank": 4, "name": "套装", "short": "套", "mult": 1.78, "gold_mult": 5.5, "color": Color(0.18, 0.96, 0.72)},
+	"legendary": {"rank": 5, "name": "传奇", "short": "橙", "mult": 1.92, "gold_mult": 7.0, "color": LEGENDARY_QUALITY_COLOR},
+}
+
+const GEAR_PREFIXES := {
+	"common": ["破损", "铁铸", "老旧", "粗铁"],
+	"uncommon": ["精钢", "百战", "锋锐", "坚韧"],
+	"rare": ["秘银", "战嚎", "督军", "血誓"],
+	"epic": ["黑曜", "泰坦", "深渊", "灭世"],
+}
+
+const GEAR_NOUNS := {
+	"weapon": "战刃",
+	"helm": "战盔",
+	"shoulder": "肩铠",
+	"chest": "胸甲",
+	"gloves": "战手",
+	"legs": "腿甲",
+	"boots": "战靴",
+	"trinket": "战徽",
+}
+
+const GEAR_AFFIX_POOL := [
+	{"id": "crit", "name": "暴击率", "base": 1.5, "per_10": 0.45, "max_val": 7.0},
+	{"id": "crit_dmg", "name": "暴击伤害", "base": 4.0, "per_10": 1.2, "max_val": 20.0},
+	{"id": "haste", "name": "技能急速", "base": 2.0, "per_10": 0.55, "max_val": 9.0},
+	{"id": "lifesteal", "name": "普攻吸血", "base": 1.0, "per_10": 0.3, "max_val": 5.0},
+	{"id": "rage_gain", "name": "怒气获取", "base": 4.0, "per_10": 1.1, "max_val": 18.0},
+	{"id": "exec_dmg", "name": "斩杀伤害", "base": 6.0, "per_10": 1.8, "max_val": 28.0},
+	{"id": "dr", "name": "全伤减免", "base": 1.5, "per_10": 0.4, "max_val": 6.5},
+	{"id": "move_spd", "name": "移动速度", "base": 2.0, "per_10": 0.5, "max_val": 8.0},
+	{"id": "spin_dmg", "name": "大风车伤害", "base": 5.0, "per_10": 1.5, "max_val": 24.0},
+	{"id": "reflect_dmg", "name": "盾反伤害", "base": 8.0, "per_10": 2.2, "max_val": 32.0},
+]
+
+const GEAR_SETS := {
+	"bulwark_set": {
+		"id": "bulwark_set",
+		"name": "不朽壁垒",
+		"boss_id": "iron_lord",
+		"color": Color(0.24, 0.94, 0.78),
+		"fav_affixes": ["dr", "reflect_dmg", "haste", "rage_gain"],
+		"desc_3": "3件：盾反额外减伤 +15%，盾反与反击伤害 +35%",
+		"desc_5": "5件：精准盾反震荡 170 范围敌人附加 2.0s 破防易伤",
+		"desc_7": "7件：精准盾反立刻 +50 怒气并缩减【盾反】剩余冷却 50%",
+	},
+	"whirlwind_set": {
+		"id": "whirlwind_set",
+		"name": "焚天旋风",
+		"boss_id": "flame_weaver",
+		"color": Color(1.0, 0.62, 0.24),
+		"fav_affixes": ["spin_dmg", "crit", "crit_dmg", "rage_gain"],
+		"desc_3": "3件：【大风车】伤害 +30%、旋转范围 +15%",
+		"desc_5": "5件：过载大风车持续聚拢 210 范围非 Boss 敌人并留灼烧火环",
+		"desc_7": "7件：【大风车】与【天神】期间每 0.6s 发射 2 道必暴焚天剑气",
+	},
+	"executioner_set": {
+		"id": "executioner_set",
+		"name": "血戮处决",
+		"boss_id": "patchwerk",
+		"color": Color(1.0, 0.34, 0.44),
+		"fav_affixes": ["exec_dmg", "crit", "lifesteal", "haste"],
+		"desc_3": "3件：【斩杀】血线 +6%，【冲锋】破甲延至 6s 且增伤 +25%",
+		"desc_5": "5件：【大跳】命中立刻重置 1 层冲锋并解锁 3s 免费斩杀(10s冷却)",
+		"desc_7": "7件：【斩杀】击杀引爆 165 范围血爆(220%伤)并全技能 CD -2.0s",
+	},
+}
 
 # ======================== v0.4 经典缩略版 12 节点战士天赋树 ========================
 
@@ -525,14 +616,22 @@ const ANIMA_POWERS := [
 
 # ======================== 局外持久化状态 ========================
 
-var unlocked_legendaries: Array[String] = ["thunderfury", "bulwark_azzinoth"]
+var unlocked_legendaries: Array[String] = []
 var unseen_legendaries: Array[String] = []
-var legendary_ilvl: Dictionary = {"thunderfury": BASE_LEGENDARY_ILVL, "bulwark_azzinoth": BASE_LEGENDARY_ILVL}
-var legendary_stars: Dictionary = {"thunderfury": 1, "bulwark_azzinoth": 1}
+var legendary_ilvl: Dictionary = {}
+var legendary_stars: Dictionary = {}
 var legendary_shards: Dictionary = {}
 var selected_spec_id: String = "arms"
-var equipped_weapon_id: String = "thunderfury"
-var equipped_trinket_id: String = "bulwark_azzinoth"
+var equipped_weapon_id: String = ""
+var equipped_trinket_id: String = ""
+var gold: int = 0
+var equipped_gear: Dictionary = {}
+var gear_bag: Array[Dictionary] = []
+var slot_enhancements: Dictionary = {}
+var auto_salvage_rank: int = 0 # 0=关, 1=自动拆白装, 2=自动拆白/绿, 3=自动拆白/绿/蓝（绝不自动拆高装等升级/套装/传奇）
+var total_boss_kills: int = 0
+var next_gear_uid: int = 1
+var unseen_gear_uids: Array[String] = []
 var valor_points: int = 30 # 开局赠送 30 勇气点，方便立即可点第 1 个天赋体验！
 var highest_key_cleared: int = 0
 var current_key_level: int = 1
@@ -552,7 +651,10 @@ var last_score_delta: int = 0
 var last_unlocked_glyphs: Array[Dictionary] = []
 
 func _ready() -> void:
+	_ensure_equipped_gear_ready()
 	load_progress()
+	_ensure_equipped_gear_ready()
+	_sync_equipped_legendary_ids()
 
 # ======================== 天赋 & 巅峰 ========================
 
@@ -995,6 +1097,584 @@ func unlock_random_locked_legendary() -> Dictionary:
 		return drop["item"]
 	return {}
 
+# ======================== v0.6 8 槽位装备、套装、金币与槽位强化 ========================
+
+func _alloc_gear_uid() -> String:
+	var uid := "g_%d" % next_gear_uid
+	next_gear_uid += 1
+	return uid
+
+func _make_starter_item(slot: String) -> Dictionary:
+	var meta: Dictionary = GEAR_SLOT_META[slot]
+	return {
+		"uid": _alloc_gear_uid(),
+		"slot": slot,
+		"rarity": "common",
+		"ilvl": 1,
+		"name": str(meta["starter_name"]),
+		"affixes": [],
+		"set_id": "",
+		"legendary_id": "",
+	}
+
+func _ensure_equipped_gear_ready() -> void:
+	for slot in GEAR_SLOTS:
+		if not equipped_gear.has(slot) or not (equipped_gear[slot] is Dictionary) or (equipped_gear[slot] as Dictionary).is_empty():
+			equipped_gear[slot] = _make_starter_item(slot)
+		if not slot_enhancements.has(slot):
+			slot_enhancements[slot] = 0
+
+func _sync_equipped_legendary_ids() -> void:
+	var w_item: Dictionary = equipped_gear.get("weapon", {})
+	var t_item: Dictionary = equipped_gear.get("trinket", {})
+	equipped_weapon_id = str(w_item.get("legendary_id", ""))
+	equipped_trinket_id = str(t_item.get("legendary_id", ""))
+
+static func get_rarity_info(rarity_id: String) -> Dictionary:
+	return GEAR_RARITIES.get(rarity_id, GEAR_RARITIES["common"])
+
+static func get_rarity_rank(rarity_id: String) -> int:
+	return int(get_rarity_info(rarity_id).get("rank", 0))
+
+static func get_affix_meta(affix_id: String) -> Dictionary:
+	for a in GEAR_AFFIX_POOL:
+		if str(a["id"]) == affix_id:
+			return a
+	return {}
+
+func get_equipped_item(slot: String) -> Dictionary:
+	_ensure_equipped_gear_ready()
+	return equipped_gear[slot]
+
+func get_slot_enhance_level(slot: String) -> int:
+	return maxi(0, int(slot_enhancements.get(slot, 0)))
+
+func get_slot_enhance_cost(slot: String) -> int:
+	var lv := get_slot_enhance_level(slot)
+	return 35 + lv * 28 + int(lv * lv * 2)
+
+func can_enhance_slot(slot: String) -> bool:
+	return GEAR_SLOT_META.has(slot) and gold >= get_slot_enhance_cost(slot)
+
+func can_enhance_any_slot() -> bool:
+	for slot in GEAR_SLOTS:
+		if can_enhance_slot(slot):
+			return true
+	return false
+
+func try_enhance_slot(slot: String) -> bool:
+	if not can_enhance_slot(slot):
+		return false
+	gold -= get_slot_enhance_cost(slot)
+	slot_enhancements[slot] = get_slot_enhance_level(slot) + 1
+	save_progress()
+	return true
+
+func add_gold(amount: int) -> void:
+	if amount <= 0:
+		return
+	gold += amount
+
+func compute_item_stats(item: Dictionary, include_enhance: bool = true) -> Dictionary:
+	var slot := str(item.get("slot", "weapon"))
+	var meta: Dictionary = GEAR_SLOT_META.get(slot, GEAR_SLOT_META["weapon"])
+	var rarity := str(item.get("rarity", "common"))
+	var r_info := get_rarity_info(rarity)
+	var ilvl := maxi(1, int(item.get("ilvl", 1)))
+	var ilvl_mult := 1.0 + float(ilvl - 1) * 0.032
+	var rarity_mult := float(r_info.get("mult", 1.0))
+	var enh_lv := get_slot_enhance_level(slot) if include_enhance else 0
+	var enh_mult := 1.0 + float(enh_lv) * 0.08
+	var star_mult := 1.0
+	var lid := str(item.get("legendary_id", ""))
+	if lid != "":
+		var st := maxi(1, get_legendary_stars(lid))
+		star_mult = 1.0 + float(st - 1) * 0.07
+	var total_mult := ilvl_mult * rarity_mult * enh_mult * star_mult
+	return {
+		"atk": float(meta["base_atk"]) * total_mult,
+		"hp": float(meta["base_hp"]) * total_mult,
+		"ilvl": ilvl,
+		"enh_lv": enh_lv,
+	}
+
+func compute_item_power_score(item: Dictionary) -> float:
+	var st := compute_item_stats(item, false)
+	var affix_bonus := 0.0
+	var affixes: Array = item.get("affixes", [])
+	for af in affixes:
+		if af is Dictionary:
+			affix_bonus += float(af.get("val", 0.0)) * 2.2
+	var set_bonus := 28.0 if str(item.get("set_id", "")) != "" else 0.0
+	var leg_bonus := 45.0 if str(item.get("legendary_id", "")) != "" else 0.0
+	return float(st["atk"]) * 8.0 + float(st["hp"]) * 0.9 + affix_bonus + set_bonus + leg_bonus
+
+func get_item_salvage_gold(item: Dictionary) -> int:
+	var ilvl := maxi(1, int(item.get("ilvl", 1)))
+	var r_info := get_rarity_info(str(item.get("rarity", "common")))
+	return int(round((12.0 + float(ilvl) * 2.8) * float(r_info.get("gold_mult", 1.0))))
+
+func get_average_ilvl() -> int:
+	_ensure_equipped_gear_ready()
+	var sum_lv := 0
+	for slot in GEAR_SLOTS:
+		var it: Dictionary = equipped_gear[slot]
+		sum_lv += maxi(1, int(it.get("ilvl", 1)))
+	return int(round(float(sum_lv) / float(GEAR_SLOTS.size())))
+
+func get_active_set_counts() -> Dictionary:
+	_ensure_equipped_gear_ready()
+	var counts: Dictionary = {}
+	for slot in GEAR_SLOTS:
+		var it: Dictionary = equipped_gear[slot]
+		var sid := str(it.get("set_id", ""))
+		if sid != "" and GEAR_SETS.has(sid):
+			counts[sid] = int(counts.get(sid, 0)) + 1
+	return counts
+
+func get_set_count(set_id: String) -> int:
+	var counts := get_active_set_counts()
+	return int(counts.get(set_id, 0))
+
+func has_set_bonus(set_id: String, piece_req: int) -> bool:
+	return get_set_count(set_id) >= piece_req
+
+func get_total_gear_bonuses() -> Dictionary:
+	_ensure_equipped_gear_ready()
+	var out := {
+		"atk": 0.0,
+		"hp": 0.0,
+		"crit": 0.0,
+		"crit_dmg": 0.0,
+		"haste": 0.0,
+		"lifesteal": 0.0,
+		"rage_gain": 0.0,
+		"exec_dmg": 0.0,
+		"dr": 0.0,
+		"move_spd": 0.0,
+		"spin_dmg": 0.0,
+		"reflect_dmg": 0.0,
+		"avg_ilvl": 1,
+		"set_counts": {},
+	}
+	var sum_lv := 0
+	var sets: Dictionary = {}
+	for slot in GEAR_SLOTS:
+		var it: Dictionary = equipped_gear[slot]
+		var st := compute_item_stats(it, true)
+		out["atk"] = float(out["atk"]) + float(st["atk"])
+		out["hp"] = float(out["hp"]) + float(st["hp"])
+		sum_lv += int(st["ilvl"])
+		var sid := str(it.get("set_id", ""))
+		if sid != "" and GEAR_SETS.has(sid):
+			sets[sid] = int(sets.get(sid, 0)) + 1
+		var affixes: Array = it.get("affixes", [])
+		for af in affixes:
+			if af is Dictionary:
+				var aid := str(af.get("id", ""))
+				if out.has(aid):
+					out[aid] = float(out[aid]) + float(af.get("val", 0.0)) * 0.01
+	out["dr"] = minf(0.42, float(out["dr"]))
+	out["haste"] = minf(0.55, float(out["haste"]))
+	out["move_spd"] = minf(0.35, float(out["move_spd"]))
+	out["avg_ilvl"] = int(round(float(sum_lv) / float(GEAR_SLOTS.size())))
+	out["set_counts"] = sets
+	return out
+
+func _roll_affixes_for_item(rarity: String, ilvl: int, set_id: String = "", force_min_one: bool = false) -> Array[Dictionary]:
+	var count := 0
+	match rarity:
+		"common":
+			count = 0
+		"uncommon":
+			count = 1 if (force_min_one or randf() < 0.58) else 0
+		"rare":
+			count = 2 if randf() < 0.45 else 1
+		"epic":
+			count = 3 if randf() < 0.40 else 2
+		"set":
+			count = 3 if (ilvl >= 55 or randf() < 0.50) else 2
+		"legendary":
+			count = 2
+	var out: Array[Dictionary] = []
+	if count <= 0:
+		return out
+	var used: Array[String] = []
+	var favs: Array = []
+	if set_id != "" and GEAR_SETS.has(set_id):
+		favs = GEAR_SETS[set_id]["fav_affixes"]
+	var r_rank := get_rarity_rank(rarity)
+	for i in range(count):
+		var chosen_meta: Dictionary = {}
+		if i < favs.size() and randf() < 0.78:
+			var f_id := str(favs[i])
+			if not used.has(f_id):
+				chosen_meta = get_affix_meta(f_id)
+		if chosen_meta.is_empty():
+			var cands: Array[Dictionary] = []
+			for a in GEAR_AFFIX_POOL:
+				if not used.has(str(a["id"])):
+					cands.append(a)
+			if cands.is_empty():
+				break
+			chosen_meta = cands[randi() % cands.size()]
+		var aid := str(chosen_meta["id"])
+		used.append(aid)
+		var raw_val := (float(chosen_meta["base"]) + float(ilvl) / 10.0 * float(chosen_meta["per_10"])) * (1.0 + float(r_rank) * 0.08) * randf_range(0.86, 1.15)
+		var final_val := snappedf(clampf(raw_val, float(chosen_meta["base"]) * 0.8, float(chosen_meta["max_val"])), 0.1)
+		out.append({"id": aid, "val": final_val})
+	return out
+
+func _pick_set_id_for_boss(boss_id: String) -> String:
+	var matching := ""
+	for sid in GEAR_SETS.keys():
+		if str(GEAR_SETS[sid]["boss_id"]) == boss_id:
+			matching = sid
+			break
+	if matching != "" and randf() < 0.78:
+		return matching
+	var all_ids := GEAR_SETS.keys()
+	return str(all_ids[randi() % all_ids.size()])
+
+func _pick_smart_set_slot(set_id: String) -> String:
+	var owned_slots: Dictionary = {}
+	for slot in GEAR_SLOTS:
+		var eq: Dictionary = equipped_gear.get(slot, {})
+		if str(eq.get("set_id", "")) == set_id:
+			owned_slots[slot] = true
+	for it in gear_bag:
+		if str(it.get("set_id", "")) == set_id:
+			owned_slots[str(it.get("slot", ""))] = true
+	var missing: Array[String] = []
+	for slot in GEAR_SLOTS:
+		if not owned_slots.has(slot):
+			missing.append(slot)
+	if not missing.is_empty() and randf() < 0.72:
+		return missing[randi() % missing.size()]
+	return GEAR_SLOTS[randi() % GEAR_SLOTS.size()]
+
+func _roll_rarity_for_drop(key_lv: int, source: String) -> String:
+	var r := randf()
+	if source == "boss":
+		if key_lv <= 1:
+			return "uncommon" if r < 0.72 else "rare"
+		elif key_lv == 2:
+			if r < 0.25: return "uncommon"
+			if r < 0.80: return "rare"
+			return "epic"
+		elif key_lv == 3:
+			if r < 0.25: return "rare"
+			if r < 0.70: return "epic"
+			return "set"
+		elif key_lv <= 6:
+			if r < 0.28: return "epic"
+			if r < 0.72: return "set"
+			return "legendary"
+		else:
+			if r < 0.18: return "epic"
+			if r < 0.68: return "set"
+			return "legendary"
+	elif source == "elite":
+		if key_lv <= 1:
+			if r < 0.42: return "common"
+			if r < 0.92: return "uncommon"
+			return "rare"
+		elif key_lv == 2:
+			if r < 0.15: return "common"
+			if r < 0.65: return "uncommon"
+			if r < 0.95: return "rare"
+			return "epic"
+		elif key_lv == 3:
+			if r < 0.28: return "uncommon"
+			if r < 0.72: return "rare"
+			if r < 0.94: return "epic"
+			return "set"
+		elif key_lv <= 6:
+			if r < 0.12: return "uncommon"
+			if r < 0.52: return "rare"
+			if r < 0.86: return "epic"
+			return "set"
+		else:
+			if r < 0.22: return "rare"
+			if r < 0.70: return "epic"
+			return "set"
+	else:
+		# 普通小怪低概率掉落，按层数平滑递进品质
+		if key_lv <= 1:
+			return "common" if r < 0.76 else "uncommon"
+		elif key_lv == 2:
+			if r < 0.42: return "common"
+			if r < 0.88: return "uncommon"
+			return "rare"
+		elif key_lv == 3:
+			if r < 0.18: return "common"
+			if r < 0.62: return "uncommon"
+			if r < 0.92: return "rare"
+			if r < 0.98: return "epic"
+			return "set"
+		elif key_lv <= 6:
+			if r < 0.06: return "common"
+			if r < 0.34: return "uncommon"
+			if r < 0.74: return "rare"
+			if r < 0.93: return "epic"
+			return "set"
+		else:
+			if r < 0.12: return "uncommon"
+			if r < 0.50: return "rare"
+			if r < 0.86: return "epic"
+			return "set"
+
+func _roll_drop_ilvl(key_lv: int, source: String, upgrade: int = 1) -> int:
+	var center := maxi(1, key_lv) * 10
+	if source == "boss":
+		return maxi(8, center + randi_range(0, 4) + maxi(0, upgrade - 1) * 2)
+	elif source == "elite":
+		return maxi(4, center - 2 + randi_range(-1, 2))
+	return maxi(2, center - 5 + randi_range(-2, 1))
+
+func make_legendary_gear_item(leg_id: String, ilvl: int) -> Dictionary:
+	var info := get_legendary_by_id(leg_id)
+	var slot := str(info.get("slot", "weapon"))
+	return {
+		"uid": _alloc_gear_uid(),
+		"slot": slot,
+		"rarity": "legendary",
+		"ilvl": maxi(1, ilvl),
+		"name": str(info.get("name", "传奇武装")),
+		"affixes": _roll_affixes_for_item("legendary", ilvl, "", true),
+		"set_id": "",
+		"legendary_id": leg_id,
+	}
+
+func roll_gear_item(key_lv: int, source: String, boss_id: String = "", upgrade: int = 1, force_first_boss_green: bool = false) -> Dictionary:
+	var ilvl := _roll_drop_ilvl(key_lv, source, upgrade)
+	var rarity := "uncommon" if force_first_boss_green else _roll_rarity_for_drop(key_lv, source)
+	if force_first_boss_green:
+		ilvl = clampi(8 + maxi(0, upgrade - 1) * 2, 8, 14)
+
+	if rarity == "legendary":
+		var l_drop := roll_boss_legendary_drop(key_lv, upgrade)
+		var l_item: Dictionary = l_drop.get("item", LEGENDARIES[0])
+		var lid := str(l_item["id"])
+		legendary_ilvl[lid] = maxi(int(legendary_ilvl.get(lid, 0)), ilvl)
+		var gear := make_legendary_gear_item(lid, ilvl)
+		gear["is_new_legendary"] = bool(l_drop.get("is_new", false))
+		gear["shards_gained"] = int(l_drop.get("shards_gained", 0))
+		gear["converted_valor"] = int(l_drop.get("converted_valor", 0))
+		return gear
+
+	if rarity == "set":
+		var sid := _pick_set_id_for_boss(boss_id)
+		var s_meta: Dictionary = GEAR_SETS[sid]
+		var slot := _pick_smart_set_slot(sid)
+		return {
+			"uid": _alloc_gear_uid(),
+			"slot": slot,
+			"rarity": "set",
+			"ilvl": ilvl,
+			"name": "%s · %s" % [str(s_meta["name"]), str(GEAR_SLOT_META[slot]["name"])],
+			"affixes": _roll_affixes_for_item("set", ilvl, sid, true),
+			"set_id": sid,
+			"legendary_id": "",
+		}
+
+	var slot := GEAR_SLOTS[randi() % GEAR_SLOTS.size()]
+	if force_first_boss_green:
+		var first_slots: Array[String] = ["weapon", "weapon", "chest", "helm", "gloves"]
+		slot = first_slots[randi() % first_slots.size()]
+	var prefs: Array = GEAR_PREFIXES.get(rarity, GEAR_PREFIXES["common"])
+	var pref := str(prefs[randi() % prefs.size()])
+	var noun := str(GEAR_NOUNS.get(slot, "装备"))
+	return {
+		"uid": _alloc_gear_uid(),
+		"slot": slot,
+		"rarity": rarity,
+		"ilvl": ilvl,
+		"name": "%s%s" % [pref, noun],
+		"affixes": _roll_affixes_for_item(rarity, ilvl, "", force_first_boss_green),
+		"set_id": "",
+		"legendary_id": "",
+	}
+
+func roll_boss_gear_drops(key_lv: int, upgrade: int, boss_id: String) -> Array[Dictionary]:
+	var drops: Array[Dictionary] = []
+	var is_first := (total_boss_kills == 0)
+	total_boss_kills += 1
+	if is_first:
+		# 首个 Boss 100% 保底掉落绿色精良升级装（带词条）
+		drops.append(roll_gear_item(key_lv, "boss", boss_id, upgrade, true))
+		if upgrade >= 3:
+			var extra := roll_gear_item(key_lv, "elite", boss_id, upgrade, false)
+			if str(extra["rarity"]) == "rare":
+				extra["rarity"] = "uncommon"
+			drops.append(extra)
+	else:
+		drops.append(roll_gear_item(key_lv, "boss", boss_id, upgrade, false))
+		if upgrade >= 2 or key_lv >= 3:
+			drops.append(roll_gear_item(key_lv, "elite" if key_lv < 4 else "boss", boss_id, upgrade, false))
+	save_progress()
+	return drops
+
+func is_item_upgrade_for_slot(item: Dictionary) -> bool:
+	var slot := str(item.get("slot", "weapon"))
+	var eq := get_equipped_item(slot)
+	return compute_item_power_score(item) > compute_item_power_score(eq) + 0.5
+
+func has_upgrade_in_bag_for_slot(slot: String) -> bool:
+	var eq_score := compute_item_power_score(get_equipped_item(slot))
+	for it in gear_bag:
+		if str(it.get("slot", "")) == slot and compute_item_power_score(it) > eq_score + 0.5:
+			return true
+	return false
+
+func has_any_gear_upgrade_in_bag() -> bool:
+	for slot in GEAR_SLOTS:
+		if has_upgrade_in_bag_for_slot(slot):
+			return true
+	return false
+
+func add_dropped_gear(item: Dictionary) -> Dictionary:
+	_ensure_equipped_gear_ready()
+	var slot := str(item.get("slot", "weapon"))
+	var eq := get_equipped_item(slot)
+	var eq_ilvl := int(eq.get("ilvl", 1))
+	var ilvl_diff := int(item.get("ilvl", 1)) - eq_ilvl
+	var is_upg := is_item_upgrade_for_slot(item)
+	var r_rank := get_rarity_rank(str(item.get("rarity", "common")))
+	var is_special := (r_rank >= 4) # 套装与传奇永不自动拆解
+
+	# 智能自动拆解：低于设定品质且非升级、非套装/传奇直接折算金币
+	if auto_salvage_rank > 0 and not is_upg and not is_special and r_rank < auto_salvage_rank:
+		var g_val := get_item_salvage_gold(item)
+		gold += g_val
+		save_progress()
+		return {"status": "salvaged", "gold": g_val, "is_upgrade": false, "ilvl_diff": ilvl_diff, "item": item}
+
+	# 背包满时自动拆解背包中最弱的非套装/非传奇散件腾出空间
+	var overflow_gold := 0
+	if gear_bag.size() >= GEAR_BAG_MAX:
+		var weakest_idx := -1
+		var weakest_score := INF
+		for i in range(gear_bag.size()):
+			var b_it: Dictionary = gear_bag[i]
+			if get_rarity_rank(str(b_it.get("rarity", "common"))) >= 4:
+				continue
+			var sc := compute_item_power_score(b_it)
+			if sc < weakest_score:
+				weakest_score = sc
+				weakest_idx = i
+		if weakest_idx >= 0:
+			overflow_gold = get_item_salvage_gold(gear_bag[weakest_idx])
+			gold += overflow_gold
+			unseen_gear_uids.erase(str(gear_bag[weakest_idx].get("uid", "")))
+			gear_bag.remove_at(weakest_idx)
+		else:
+			var g_val := get_item_salvage_gold(item)
+			gold += g_val
+			save_progress()
+			return {"status": "salvaged", "gold": g_val, "is_upgrade": is_upg, "ilvl_diff": ilvl_diff, "item": item}
+
+	gear_bag.append(item)
+	if is_upg or is_special:
+		var uid := str(item.get("uid", ""))
+		if uid != "" and not unseen_gear_uids.has(uid):
+			unseen_gear_uids.append(uid)
+	save_progress()
+	return {"status": "bag", "gold": overflow_gold, "is_upgrade": is_upg, "ilvl_diff": ilvl_diff, "item": item}
+
+func equip_bag_item(uid: String) -> bool:
+	_ensure_equipped_gear_ready()
+	var idx := -1
+	for i in range(gear_bag.size()):
+		if str(gear_bag[i].get("uid", "")) == uid:
+			idx = i
+			break
+	if idx < 0:
+		return false
+	var new_item: Dictionary = gear_bag[idx]
+	var slot := str(new_item.get("slot", "weapon"))
+	var old_item: Dictionary = equipped_gear[slot]
+	gear_bag.remove_at(idx)
+	# 旧白装装等1直接丢弃不占背包，其余放回背包
+	if not (str(old_item.get("rarity", "common")) == "common" and int(old_item.get("ilvl", 1)) <= 1):
+		gear_bag.append(old_item)
+	equipped_gear[slot] = new_item
+	unseen_gear_uids.erase(uid)
+	var lid := str(new_item.get("legendary_id", ""))
+	if lid != "":
+		unseen_legendaries.erase(lid)
+	_sync_equipped_legendary_ids()
+	save_progress()
+	return true
+
+func salvage_bag_item(uid: String) -> int:
+	for i in range(gear_bag.size()):
+		if str(gear_bag[i].get("uid", "")) == uid:
+			var g_val := get_item_salvage_gold(gear_bag[i])
+			gear_bag.remove_at(i)
+			unseen_gear_uids.erase(uid)
+			gold += g_val
+			save_progress()
+			return g_val
+	return 0
+
+func salvage_non_upgrades_in_bag() -> Dictionary:
+	var kept: Array[Dictionary] = []
+	var count := 0
+	var earned := 0
+	for it in gear_bag:
+		var r_rank := get_rarity_rank(str(it.get("rarity", "common")))
+		if r_rank >= 4 or is_item_upgrade_for_slot(it):
+			kept.append(it)
+		else:
+			count += 1
+			earned += get_item_salvage_gold(it)
+			unseen_gear_uids.erase(str(it.get("uid", "")))
+	gear_bag = kept
+	gold += earned
+	if count > 0:
+		save_progress()
+	return {"count": count, "gold": earned}
+
+func auto_equip_best_gear() -> int:
+	_ensure_equipped_gear_ready()
+	var swapped := 0
+	for slot in GEAR_SLOTS:
+		var best_uid := ""
+		var best_score := compute_item_power_score(equipped_gear[slot])
+		for it in gear_bag:
+			if str(it.get("slot", "")) != slot:
+				continue
+			var sc := compute_item_power_score(it)
+			if sc > best_score + 0.5:
+				best_score = sc
+				best_uid = str(it.get("uid", ""))
+		if best_uid != "":
+			if equip_bag_item(best_uid):
+				swapped += 1
+	return swapped
+
+func cycle_auto_salvage_rank() -> int:
+	auto_salvage_rank = (auto_salvage_rank + 1) % 4
+	save_progress()
+	return auto_salvage_rank
+
+func get_auto_salvage_label() -> String:
+	match auto_salvage_rank:
+		1: return "自动拆: 白装"
+		2: return "自动拆: 白+绿"
+		3: return "自动拆: 白绿蓝"
+		_: return "自动拆: 关"
+
+func has_unseen_gear() -> bool:
+	return not unseen_gear_uids.is_empty() or has_any_gear_upgrade_in_bag()
+
+func mark_gear_seen() -> void:
+	if unseen_gear_uids.is_empty():
+		return
+	unseen_gear_uids.clear()
+	save_progress()
+
 func save_progress() -> void:
 	var payload := {
 		"unlocked_legendaries": unlocked_legendaries,
@@ -1005,6 +1685,14 @@ func save_progress() -> void:
 		"selected_spec_id": selected_spec_id,
 		"equipped_weapon_id": equipped_weapon_id,
 		"equipped_trinket_id": equipped_trinket_id,
+		"gold": gold,
+		"equipped_gear": equipped_gear,
+		"gear_bag": gear_bag,
+		"slot_enhancements": slot_enhancements,
+		"auto_salvage_rank": auto_salvage_rank,
+		"total_boss_kills": total_boss_kills,
+		"next_gear_uid": next_gear_uid,
+		"unseen_gear_uids": unseen_gear_uids,
 		"valor_points": valor_points,
 		"highest_key_cleared": highest_key_cleared,
 		"current_key_level": current_key_level,
@@ -1038,33 +1726,7 @@ func load_progress() -> void:
 	if not (parsed is Dictionary):
 		return
 	var data: Dictionary = parsed
-	if data.has("unlocked_legendaries") and data["unlocked_legendaries"] is Array:
-		unlocked_legendaries.clear()
-		for id_val in data["unlocked_legendaries"]:
-			unlocked_legendaries.append(str(id_val))
-		for starter in ["thunderfury", "bulwark_azzinoth"]:
-			if not unlocked_legendaries.has(starter):
-				unlocked_legendaries.append(starter)
-	if data.has("unseen_legendaries") and data["unseen_legendaries"] is Array:
-		unseen_legendaries.clear()
-		for id_val in data["unseen_legendaries"]:
-			var s_id := str(id_val)
-			if unlocked_legendaries.has(s_id) and not unseen_legendaries.has(s_id):
-				unseen_legendaries.append(s_id)
-	if data.has("legendary_ilvl") and data["legendary_ilvl"] is Dictionary:
-		legendary_ilvl = data["legendary_ilvl"]
-	if data.has("legendary_stars") and data["legendary_stars"] is Dictionary:
-		legendary_stars = data["legendary_stars"]
-	if data.has("legendary_shards") and data["legendary_shards"] is Dictionary:
-		legendary_shards = data["legendary_shards"]
-	for lid in unlocked_legendaries:
-		if not legendary_ilvl.has(lid):
-			legendary_ilvl[lid] = BASE_LEGENDARY_ILVL
-		if not legendary_stars.has(lid):
-			legendary_stars[lid] = 1
 	selected_spec_id = str(data.get("selected_spec_id", selected_spec_id))
-	equipped_weapon_id = str(data.get("equipped_weapon_id", equipped_weapon_id))
-	equipped_trinket_id = str(data.get("equipped_trinket_id", equipped_trinket_id))
 	valor_points = int(data.get("valor_points", valor_points))
 	highest_key_cleared = int(data.get("highest_key_cleared", highest_key_cleared))
 	current_key_level = maxi(1, int(data.get("current_key_level", maxi(1, highest_key_cleared))))
@@ -1100,6 +1762,78 @@ func load_progress() -> void:
 				unseen_glyphs.append(gs)
 	if data.has("equipped_glyphs") and data["equipped_glyphs"] is Dictionary:
 		equipped_glyphs = data["equipped_glyphs"]
+
+	var has_new_gear_save := data.has("equipped_gear") and data["equipped_gear"] is Dictionary
+	if has_new_gear_save:
+		gold = maxi(0, int(data.get("gold", 0)))
+		total_boss_kills = maxi(0, int(data.get("total_boss_kills", highest_key_cleared)))
+		auto_salvage_rank = clampi(int(data.get("auto_salvage_rank", 0)), 0, 3)
+		next_gear_uid = maxi(1, int(data.get("next_gear_uid", 1)))
+		if data.has("slot_enhancements") and data["slot_enhancements"] is Dictionary:
+			slot_enhancements = data["slot_enhancements"]
+		equipped_gear = data["equipped_gear"]
+		gear_bag.clear()
+		if data.has("gear_bag") and data["gear_bag"] is Array:
+			for it_val in data["gear_bag"]:
+				if it_val is Dictionary:
+					gear_bag.append(it_val)
+		unseen_gear_uids.clear()
+		if data.has("unseen_gear_uids") and data["unseen_gear_uids"] is Array:
+			for u_val in data["unseen_gear_uids"]:
+				unseen_gear_uids.append(str(u_val))
+		if data.has("unlocked_legendaries") and data["unlocked_legendaries"] is Array:
+			unlocked_legendaries.clear()
+			for id_val in data["unlocked_legendaries"]:
+				unlocked_legendaries.append(str(id_val))
+		if data.has("unseen_legendaries") and data["unseen_legendaries"] is Array:
+			unseen_legendaries.clear()
+			for id_val in data["unseen_legendaries"]:
+				var s_id := str(id_val)
+				if unlocked_legendaries.has(s_id) and not unseen_legendaries.has(s_id):
+					unseen_legendaries.append(s_id)
+		if data.has("legendary_ilvl") and data["legendary_ilvl"] is Dictionary:
+			legendary_ilvl = data["legendary_ilvl"]
+		if data.has("legendary_stars") and data["legendary_stars"] is Dictionary:
+			legendary_stars = data["legendary_stars"]
+		if data.has("legendary_shards") and data["legendary_shards"] is Dictionary:
+			legendary_shards = data["legendary_shards"]
+	else:
+		# 旧版存档平滑迁移：未通关玩家回到全身装等1白装起点；已通关老玩家保留已解锁传奇与历史进度
+		equipped_gear.clear()
+		gear_bag.clear()
+		slot_enhancements.clear()
+		_ensure_equipped_gear_ready()
+		if highest_key_cleared > 0:
+			total_boss_kills = highest_key_cleared
+			gold = highest_key_cleared * 120
+			if data.has("unlocked_legendaries") and data["unlocked_legendaries"] is Array:
+				unlocked_legendaries.clear()
+				for id_val in data["unlocked_legendaries"]:
+					unlocked_legendaries.append(str(id_val))
+			if data.has("legendary_ilvl") and data["legendary_ilvl"] is Dictionary:
+				legendary_ilvl = data["legendary_ilvl"]
+			if data.has("legendary_stars") and data["legendary_stars"] is Dictionary:
+				legendary_stars = data["legendary_stars"]
+			if data.has("legendary_shards") and data["legendary_shards"] is Dictionary:
+				legendary_shards = data["legendary_shards"]
+			var mig_ilvl := maxi(10, highest_key_cleared * 10)
+			var old_w := str(data.get("equipped_weapon_id", ""))
+			var old_t := str(data.get("equipped_trinket_id", ""))
+			if old_w != "" and unlocked_legendaries.has(old_w):
+				equipped_gear["weapon"] = make_legendary_gear_item(old_w, mig_ilvl)
+			if old_t != "" and unlocked_legendaries.has(old_t):
+				equipped_gear["trinket"] = make_legendary_gear_item(old_t, mig_ilvl)
+		else:
+			unlocked_legendaries.clear()
+			unseen_legendaries.clear()
+			legendary_ilvl.clear()
+			legendary_stars.clear()
+			legendary_shards.clear()
+			total_boss_kills = 0
+			gold = 0
+
+	_ensure_equipped_gear_ready()
+	_sync_equipped_legendary_ids()
 	_check_glyph_unlocks()
 
 static func get_boss_variant_for_key(key_level: int) -> Dictionary:

@@ -494,14 +494,28 @@ static func _draw_warrior(arena: CombatArena, c: CanvasItem, z: float) -> void:
 		var hem_line := PackedVector2Array([left_pts[0], left_pts[1], left_pts[2], left_pts[3], notch_pt, right_pts[3], right_pts[2], right_pts[1], right_pts[0]])
 		c.draw_polyline(hem_line, trim_col, 1.7 * z)
 
-	# 3. 关节化手绘传奇武器精灵（按三段式挥砍曲线平滑挥舞）
+	# 3. 关节化手绘武器精灵（非传奇按品质着色，传奇呈现专属原画；按三段式挥砍曲线平滑挥舞）
 	var wp_tex := ArtAssets.get_weapon_sprite(w.weapon_id)
 	var sword_angle := w.spin_angle if w.state == WarriorEntity.State.BLADESTORM else (w.visual_facing + w.get_weapon_swing_offset())
 	var wp_len := r * (4.15 if w.spec_id == "arms" else 3.72)
+	var wp_mod := Color.WHITE
+	if w.weapon_id == "":
+		var eq_wp := GameData.get_equipped_item("weapon")
+		match str(eq_wp.get("rarity", "common")):
+			"common":
+				wp_mod = Color(0.76, 0.78, 0.82, 1.0)
+			"uncommon":
+				wp_mod = Color(0.80, 1.04, 0.86, 1.0)
+			"rare":
+				wp_mod = Color(0.78, 0.94, 1.16, 1.0)
+			"epic":
+				wp_mod = Color(1.02, 0.80, 1.16, 1.0)
+			"set":
+				wp_mod = Color(0.76, 1.14, 1.02, 1.0)
 	if wp_tex != null:
-		_draw_weapon_sprite(c, wp_tex, sp, sword_angle, wp_len, w.visual_scale)
+		_draw_weapon_sprite(c, wp_tex, sp, sword_angle, wp_len, w.visual_scale, wp_mod)
 		if w.spec_id == "fury":
-			_draw_weapon_sprite(c, wp_tex, sp, sword_angle + 1.35, wp_len * 0.92, w.visual_scale)
+			_draw_weapon_sprite(c, wp_tex, sp, sword_angle + 1.35, wp_len * 0.92, w.visual_scale, wp_mod)
 
 	# 4. Blender 3D 预渲染 8 帧战士序列帧动画（含法线贴图 CanvasTexture，随待机/冲锋奔跑/蓄力重劈实时切帧）
 	var body_sheet := ArtAssets.get_warrior_sheet(w.spec_id)
@@ -545,10 +559,10 @@ static func _draw_sheet_frame(c: CanvasItem, sheet: Texture2D, frame_idx: int, f
 	c.draw_texture_rect_region(sheet, Rect2(-size * 0.5, -size * 0.5, size, size), src, mod)
 	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
-static func _draw_weapon_sprite(c: CanvasItem, tex: Texture2D, origin: Vector2, angle: float, size: float, vscale: Vector2) -> void:
+static func _draw_weapon_sprite(c: CanvasItem, tex: Texture2D, origin: Vector2, angle: float, size: float, vscale: Vector2, mod: Color = Color.WHITE) -> void:
 	# 握柄位于贴图左侧 x = 0.18 处，让武器自然绕战士手部旋转挥劈
 	c.draw_set_transform(origin, angle, vscale)
-	c.draw_texture_rect(tex, Rect2(-size * 0.18, -size * 0.50, size, size), false, Color.WHITE)
+	c.draw_texture_rect(tex, Rect2(-size * 0.18, -size * 0.50, size, size), false, mod)
 	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 static func _draw_leap_aim_guide(arena: CombatArena, c: CanvasItem, z: float) -> void:
@@ -708,14 +722,47 @@ static func draw_vfx_additive_layer(arena: CombatArena, c: CanvasItem) -> void:
 			c.draw_polyline(pts, Color(0.22, 0.90, 0.54, pulse * 0.45), 9.0 * z)
 			c.draw_polyline(pts, col, 3.4 * z)
 
-	# 4. 磁吸拾取光球（翠绿血球 / 炽金怒气球）
+	# 4. 磁吸拾取光球（翠绿血球 / 炽金怒气球 / 闪耀金币 / 暗黑品质光柱装备）
 	for orb in arena.loot_orbs:
-		var osp := arena._world_to_screen(orb.pos) + Vector2(0.0, -orb.z_height * z)
+		var gsp := arena._world_to_screen(orb.pos)
+		var osp := gsp + Vector2(0.0, -orb.z_height * z)
 		var ocol := orb.get_color()
-		if glow_tex != null:
-			_draw_tex_centered(c, glow_tex, osp, 42.0 * z, 0.0, Color(ocol.r, ocol.g, ocol.b, 0.65))
-		c.draw_circle(osp, 6.2 * z, ocol)
-		c.draw_circle(osp, 2.8 * z, Color(1.0, 1.0, 0.95))
+		if orb.kind == LootOrb.Kind.GEAR:
+			var rarity := str(orb.gear_item.get("rarity", "common"))
+			var r_rank := GameData.get_rarity_rank(rarity)
+			var beam_fade := 1.0 if not orb.is_magneting() else clampf(1.0 - (orb.age - orb.hover_duration) * 3.8, 0.0, 1.0)
+			if beam_fade > 0.02:
+				var pulse := 0.88 + 0.16 * sin(arena._torch_phase * 2.4 + orb.pos.x * 0.04)
+				var beam_h := (96.0 + float(r_rank) * 24.0) * z * pulse
+				var outer_w := (14.0 + float(r_rank) * 3.0) * z
+				var mid_w := (6.5 + float(r_rank) * 1.4) * z
+				var core_w := 2.4 * z
+				c.draw_rect(Rect2(gsp.x - outer_w * 0.5, gsp.y - beam_h, outer_w, beam_h), Color(ocol.r, ocol.g, ocol.b, 0.24 * beam_fade))
+				c.draw_rect(Rect2(gsp.x - mid_w * 0.5, gsp.y - beam_h * 0.92, mid_w, beam_h * 0.92), Color(ocol.r, ocol.g, ocol.b, 0.54 * beam_fade))
+				c.draw_rect(Rect2(gsp.x - core_w * 0.5, gsp.y - beam_h * 0.78, core_w, beam_h * 0.78), Color(1.0, 0.98, 0.92, 0.85 * beam_fade))
+				c.draw_arc(gsp, (14.0 + float(r_rank) * 2.5) * z * pulse, 0.0, TAU, 22, Color(ocol.r, ocol.g, ocol.b, 0.78 * beam_fade), 2.5 * z)
+			if glow_tex != null:
+				_draw_tex_centered(c, glow_tex, osp, (52.0 + float(r_rank) * 10.0) * z, 0.0, Color(ocol.r, ocol.g, ocol.b, 0.78))
+			var gem_r := (8.0 + float(r_rank) * 0.9) * z
+			var gem_pts := PackedVector2Array([
+				osp + Vector2(0.0, -gem_r * 1.25),
+				osp + Vector2(gem_r * 0.88, 0.0),
+				osp + Vector2(0.0, gem_r * 1.25),
+				osp + Vector2(-gem_r * 0.88, 0.0),
+			])
+			c.draw_colored_polygon(gem_pts, ocol)
+			c.draw_circle(osp, gem_r * 0.38, Color(1.0, 1.0, 0.96))
+		elif orb.kind == LootOrb.Kind.GOLD:
+			if glow_tex != null:
+				_draw_tex_centered(c, glow_tex, osp, 34.0 * z, 0.0, Color(1.0, 0.82, 0.20, 0.56))
+			c.draw_circle(osp, 5.6 * z, Color(0.96, 0.72, 0.12))
+			c.draw_circle(osp, 4.1 * z, Color(1.0, 0.90, 0.34))
+			c.draw_circle(osp + Vector2(-1.3 * z, -1.3 * z), 1.6 * z, Color(1.0, 1.0, 0.92))
+		else:
+			if glow_tex != null:
+				_draw_tex_centered(c, glow_tex, osp, 42.0 * z, 0.0, Color(ocol.r, ocol.g, ocol.b, 0.65))
+			c.draw_circle(osp, 6.2 * z, ocol)
+			c.draw_circle(osp, 2.8 * z, Color(1.0, 1.0, 0.95))
 
 	# 5. 战士实时武器剑尖光带拖尾 + 常驻发光特效
 	var w := arena.warrior
@@ -927,7 +974,18 @@ static func _draw_weapon_ribbon_trail(arena: CombatArena, c: CanvasItem, z: floa
 	var n := w.weapon_trail.size()
 	if n < 2:
 		return
-	var col := Color(0.42, 0.94, 1.0) if w.weapon_id == "thunderfury" else (Color(0.84, 0.40, 1.0) if w.weapon_id == "shadowmourne" else Color(1.0, 0.60, 0.16))
+	var col := Color(0.86, 0.88, 0.94)
+	if w.weapon_id == "thunderfury":
+		col = Color(0.42, 0.94, 1.0)
+	elif w.weapon_id == "shadowmourne":
+		col = Color(0.84, 0.40, 1.0)
+	elif w.weapon_id == "earthshaker":
+		col = Color(1.0, 0.56, 0.16)
+	else:
+		var eq_wp := GameData.get_equipped_item("weapon")
+		var r_id := str(eq_wp.get("rarity", "common"))
+		if r_id != "common":
+			col = GameData.get_rarity_info(r_id).get("color", col)
 	if w.is_avatar_active():
 		col = Color(1.0, 0.82, 0.24)
 	var max_seg := 76.0 * z
@@ -946,6 +1004,15 @@ static func draw_world_text_layer(arena: CombatArena, c: CanvasItem) -> void:
 	_draw_enemy_overhead_bars(arena, c, z)
 	if arena._default_font == null:
 		return
+	# 地面装备掉落光柱悬浮名称与装等标签
+	for orb in arena.loot_orbs:
+		if orb.kind == LootOrb.Kind.GEAR and not orb.is_magneting():
+			var osp := arena._world_to_screen(orb.pos) + Vector2(0.0, -(orb.z_height + 24.0) * z)
+			var r_info := GameData.get_rarity_info(str(orb.gear_item.get("rarity", "common")))
+			var r_col: Color = r_info.get("color", Color.WHITE)
+			var lbl := "%s 装%d" % [str(orb.gear_item.get("name", "装备")), int(orb.gear_item.get("ilvl", 1))]
+			c.draw_string_outline(arena._default_font, osp + Vector2(-110.0, 0.0), lbl, HORIZONTAL_ALIGNMENT_CENTER, 220.0, 12, 3, Color(0.04, 0.03, 0.06))
+			c.draw_string(arena._default_font, osp + Vector2(-110.0, 0.0), lbl, HORIZONTAL_ALIGNMENT_CENTER, 220.0, 12, r_col)
 	# 最佳盾反窗口头顶穿透角标（仅盾反就绪且高危攻击将在 ≤0.5s 命中时闪现）
 	if arena.phase == CombatArena.RunPhase.FIGHTING and arena.warrior.state != WarriorEntity.State.DEAD and not arena.warrior.is_reflecting() and arena.warrior.reflect_cd <= 0.0 and arena.is_reflect_window_optimal():
 		var wsp := arena._world_to_screen(arena.warrior.pos) + Vector2(0.0, -(arena.warrior.get_current_radius() * 2.35 + 32.0) * z)
