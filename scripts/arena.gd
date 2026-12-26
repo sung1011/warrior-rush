@@ -613,7 +613,7 @@ func _update_dynamic_lighting() -> void:
 
 func _update_post_process(dt: float) -> void:
 	var fighting := (phase == RunPhase.FIGHTING and warrior.state != WarriorEntity.State.DEAD)
-	var t_overload := 1.0 if (fighting and warrior.rage >= GameData.RAGE_OVERLOAD_THRESHOLD) else 0.0
+	var t_overload := 1.0 if (fighting and warrior.rage >= GameData.RAGE_OVERLOAD_THRESHOLD and not warrior.is_avatar_active()) else 0.0
 	var t_execute := 1.0 if (fighting and find_execute_target() != null) else 0.0
 	var t_reflect := 1.0 if (fighting and (warrior.is_reflecting() or warrior.recent_perfect_reflect_flash > 0.0)) else 0.0
 	var t_avatar := 1.0 if (fighting and warrior.is_avatar_active()) else 0.0
@@ -666,11 +666,11 @@ func _update_simulation(dt: float) -> void:
 		_update_projectiles(dt)
 		_update_hazards(dt)
 		_tick_volcanic_affix(dt, alive_enemies)
-		_check_last_stand_feedback()
 		_check_contextual_tips(alive_enemies)
 		_check_room_completion(dt)
 
 	_update_loot_orbs(dt)
+	_check_warrior_procs()
 	_update_vfx_and_text(dt)
 
 func add_combo_hit(hits: int = 1, style_pts: float = 3.5) -> void:
@@ -709,16 +709,29 @@ func _tick_volcanic_affix(dt: float, alive_enemies: Array[EnemyEntity]) -> void:
 		var dmg := 125.0 * (1.0 + float(key_level - 1) * 0.14)
 		hazards.append(HazardEntity.make_volcano_plume(warrior.pos, 64.0, 1.15, dmg))
 
-func _check_last_stand_feedback() -> void:
-	if not warrior.last_stand_just_triggered:
-		return
-	warrior.last_stand_just_triggered = false
-	SfxManager.play("avatar", 0.02, 3.0)
-	_trigger_hitstop(0.06)
-	_add_shake(15.0)
-	_flash_screen(Color(1.0, 0.85, 0.25), 0.34)
-	vfx_items.append(VfxItem.make_shockwave(warrior.pos, 20.0, 185.0, Color(1.0, 0.86, 0.28), 0.45, 10.0))
-	_spawn_floating_text(warrior.pos + Vector2(0, -68), "★ 破釜沉舟! 满怒重生! ★", Color(1.0, 0.88, 0.26), 25, 1.4, 1.65)
+func _check_warrior_procs() -> void:
+	if warrior.last_stand_just_triggered:
+		warrior.last_stand_just_triggered = false
+		warrior.avatar_just_triggered = false
+		SfxManager.play("avatar", 0.02, 3.0)
+		_trigger_hitstop(0.06)
+		_add_shake(15.0)
+		_add_cam_punch(Vector2.ZERO, 0.055)
+		_flash_screen(Color(1.0, 0.85, 0.25), 0.34)
+		vfx_items.append(VfxItem.make_shockwave(warrior.pos, 20.0, 198.0, Color(1.0, 0.86, 0.28), 0.48, 11.0))
+		vfx_items.append(VfxItem.make_light_burst(warrior.pos, 180.0, Color(1.0, 0.84, 0.30), 0.36))
+		_spawn_sparks(warrior.pos, 24, Color(1.0, 0.85, 0.30))
+		_spawn_floating_text(warrior.pos + Vector2(0, -68), "★ 破釜沉舟! 满怒天神! ★", Color(1.0, 0.88, 0.26), 25, 1.4, 1.65, true)
+	elif warrior.avatar_just_triggered:
+		warrior.avatar_just_triggered = false
+		SfxManager.play("avatar", 0.02, 3.0)
+		_add_shake(15.0)
+		_add_cam_punch(Vector2.ZERO, 0.055)
+		_flash_screen(Color(1.0, 0.74, 0.22), 0.30)
+		vfx_items.append(VfxItem.make_shockwave(warrior.pos, 24.0, 198.0, Color(1.0, 0.78, 0.22), 0.48, 11.0))
+		vfx_items.append(VfxItem.make_light_burst(warrior.pos, 180.0, Color(1.0, 0.82, 0.30), 0.36))
+		_spawn_sparks(warrior.pos, 24, Color(1.0, 0.85, 0.30))
+		_spawn_floating_text(warrior.pos + Vector2(0, -64), "★ 满怒 · 天神下凡! ★", Color(1.0, 0.88, 0.25), 27, 1.4, 1.65, true)
 
 func _queue_action(action_name: String) -> void:
 	buffered_action = action_name
@@ -748,7 +761,7 @@ func _check_contextual_tips(alive_enemies: Array[EnemyEntity]) -> void:
 	if not _seen_tips.has("interrupt"):
 		for e in alive_enemies:
 			if e.is_casting and e.cast_interruptible:
-				_emit_tip("interrupt", "提示：发现黄色施法条！点【冲锋】立刻打断 +25怒并减半CD")
+				_emit_tip("interrupt", "提示：发现黄色施法条！点【冲锋】立刻打断 +30怒并减半CD")
 				break
 	if not _seen_tips.has("leap_red"):
 		for e in alive_enemies:
@@ -756,7 +769,7 @@ func _check_contextual_tips(alive_enemies: Array[EnemyEntity]) -> void:
 				_emit_tip("leap_red", "提示：地面红圈蓄力！按住【大跳】拖拽慢动作跳出红圈")
 				break
 	if not _seen_tips.has("overload") and warrior.rage >= GameData.RAGE_OVERLOAD_THRESHOLD:
-		_emit_tip("overload", "提示：怒气已达 80！点【大风车】触发过载范围+25%与流血")
+		_emit_tip("overload", "提示：怒气已达 80！点【大风车】触发过载（满 100 变身天神下凡）")
 	if not _seen_tips.has("execute") and find_execute_target() != null:
 		_emit_tip("execute", "提示：敌人进入斩杀线！点上方红色【斩杀】触发连环处决")
 
@@ -914,18 +927,16 @@ func _perform_auto_swing(primary: EnemyEntity) -> void:
 				_trigger_chain_lightning(e)
 			if res["crit"]:
 				any_crit = true
-				warrior.add_rage(12.0)
-				_gain_fury(5.0)
+				_gain_rage(6.0)
 			else:
-				warrior.add_rage(6.0)
-				_gain_fury(2.5)
+				_gain_rage(3.0)
 			hit_any = true
 
-	# v0.4 天赋【猝死】：普攻命中概率触发免费无视血线斩杀
+	# v0.4 天赋【猝死】：普攻命中概率触发无视血线斩杀
 	var sd_rank := GameData.get_talent_rank("sudden_death")
 	if hit_any and sd_rank > 0 and warrior.free_execute_timer <= 0.0 and randf() < float(sd_rank) * 0.08:
 		warrior.free_execute_timer = 3.5
-		_spawn_floating_text(warrior.pos + Vector2(0, -60), "★ 猝死! 免费斩杀! ★", Color(1.0, 0.24, 0.34), 21, 1.05, 1.45)
+		_spawn_floating_text(warrior.pos + Vector2(0, -60), "★ 猝死! 无视血线斩杀! ★", Color(1.0, 0.24, 0.34), 21, 1.05, 1.45)
 
 	# v0.3 狂暴战被动：普攻 9% 吸血
 	if warrior.spec_id == "fury" and total_dealt > 0.0:
@@ -1085,8 +1096,7 @@ func _on_charge_impact() -> void:
 	warrior.state = WarriorEntity.State.AUTO_ATTACK
 	warrior.attack_timer = 0.08
 	warrior.apply_squash(1.26, 0.78)
-	warrior.add_rage(GameData.CHARGE_RAGE_GAIN)
-	_gain_fury(8.0)
+	_gain_rage(GameData.CHARGE_RAGE_GAIN)
 
 	var charge_dir := (warrior.pos - warrior.charge_start).normalized()
 	if charge_dir.length_squared() < 0.01:
@@ -1128,9 +1138,8 @@ func _on_charge_impact() -> void:
 	if interrupted:
 		stat_interrupts += 1
 		add_combo_hit(2, 18.0)
-		warrior.add_rage(GameData.CHARGE_INTERRUPT_BONUS_RAGE)
+		_gain_rage(GameData.CHARGE_INTERRUPT_BONUS_RAGE)
 		warrior.refund_charge_cd_half()
-		_gain_fury(16.0)
 		SfxManager.play("interrupt", 0.03, 2.5)
 		_trigger_hitstop(0.062)
 		_add_shake(13.5)
@@ -1140,7 +1149,7 @@ func _on_charge_impact() -> void:
 		vfx_items.append(VfxItem.make_light_burst(warrior.pos, 130.0, Color(1.0, 0.92, 0.42), 0.28))
 		vfx_items.append(VfxItem.make_hit_star(warrior.pos, 82.0, Color(1.0, 0.96, 0.55), 0.24))
 		_spawn_sparks(warrior.pos, 18, Color(1.0, 0.92, 0.35))
-		_spawn_floating_text(warrior.pos + Vector2(0, -48), "★ 完美打断! +25怒", Color(1.0, 0.92, 0.28), 24, 1.15, 1.60, true)
+		_spawn_floating_text(warrior.pos + Vector2(0, -48), "★ 完美打断! +30怒", Color(1.0, 0.92, 0.28), 24, 1.15, 1.60, true)
 		if warrior.has_anima("intimidating_shout"):
 			vfx_items.append(VfxItem.make_shockwave(warrior.pos, 24.0, 175.0, Color(0.95, 0.28, 0.35), 0.36, 7.0))
 			for e in _get_alive_enemies():
@@ -1151,7 +1160,7 @@ func _on_charge_impact() -> void:
 		SfxManager.play("charge_hit", 0.06, 1.0)
 		_trigger_hitstop(0.04)
 		_add_shake(8.5)
-		_spawn_floating_text(warrior.pos + Vector2(0, -34), "+25怒 · 破甲", Color(1.0, 0.72, 0.28), 16, 0.8, 1.2)
+		_spawn_floating_text(warrior.pos + Vector2(0, -34), "+12怒 · 破甲", Color(1.0, 0.72, 0.28), 16, 0.8, 1.2)
 
 	warrior.charge_target = null
 
@@ -1168,14 +1177,9 @@ func try_bladestorm(allow_buffer: bool = true) -> bool:
 		if allow_buffer and warrior.bladestorm_cd <= GameData.INPUT_BUFFER_WINDOW:
 			_queue_action("bladestorm")
 		return false
-	if warrior.rage < GameData.BLADESTORM_RAGE_COST:
-		if allow_buffer:
-			_spawn_floating_text(warrior.pos + Vector2(0, -34), "怒气不足!", Color(0.95, 0.42, 0.36), 17, 0.65, 1.2)
-		return false
 
-	var overloaded := warrior.rage >= GameData.RAGE_OVERLOAD_THRESHOLD
-	warrior.spend_rage(GameData.BLADESTORM_RAGE_COST)
-	_gain_fury(14.0 if overloaded else 9.0)
+	var overloaded := (warrior.rage >= GameData.RAGE_OVERLOAD_THRESHOLD) or warrior.is_avatar_active()
+	_gain_rage(10.0 if overloaded else 6.0)
 
 	warrior.bladestorm_cd = warrior.get_bladestorm_cd_base()
 	warrior.state = WarriorEntity.State.BLADESTORM
@@ -1259,7 +1263,7 @@ func _do_bladestorm_tick() -> void:
 				_trigger_chain_lightning(e)
 			if res["crit"]:
 				warrior.leap_cd = maxf(0.0, warrior.leap_cd - GameData.BLADESTORM_CRIT_LEAP_CDR)
-				_gain_fury(3.0)
+				_gain_rage(2.0)
 			if res["killed"] and warrior.has_anima("endless_spin") and warrior.bladestorm_bonus_time < 2.4:
 				warrior.bladestorm_timer += 0.4
 				warrior.bladestorm_bonus_time += 0.4
@@ -1406,8 +1410,7 @@ func _on_leap_land() -> void:
 	warrior.state = WarriorEntity.State.AUTO_ADVANCE
 	warrior.post_leap_grace = 0.60
 	warrior.apply_squash(1.34, 0.68)
-	warrior.add_rage(GameData.LEAP_RAGE_GAIN)
-	_gain_fury(10.0)
+	_gain_rage(GameData.LEAP_RAGE_GAIN)
 
 	if GameData.get_talent_rank("bounding_stride") > 0:
 		warrior.leap_haste_timer = 2.0
@@ -1513,11 +1516,10 @@ func _trigger_perfect_reflect_bonus() -> void:
 	warrior.reflect_perfect_icd = 0.38
 	stat_perfect_reflects += 1
 	add_combo_hit(2, 18.0)
-	warrior.add_rage(GameData.REFLECT_PERFECT_RAGE)
+	_gain_rage(GameData.REFLECT_PERFECT_RAGE)
 	warrior.forced_mortal_strike = true
 	warrior.recent_perfect_reflect_flash = 0.85
 	warrior.apply_squash(1.22, 0.84)
-	_gain_fury(18.0)
 	SfxManager.play("reflect_perfect", 0.03, 3.0)
 	_trigger_hitstop(0.058)
 	_add_shake(12.0)
@@ -1528,7 +1530,7 @@ func _trigger_perfect_reflect_bonus() -> void:
 	vfx_items.append(VfxItem.make_light_burst(warrior.pos, 128.0, Color(0.48, 0.96, 1.0), 0.26))
 	vfx_items.append(VfxItem.make_hit_star(warrior.pos, 78.0, Color(0.75, 0.98, 1.0), 0.22))
 	_spawn_sparks(warrior.pos, 16, Color(0.50, 0.95, 1.0))
-	_spawn_floating_text(warrior.pos + Vector2(0, -56), "★ 完美盾反! +30怒", Color(0.45, 0.94, 1.0), 24, 1.1, 1.60, true)
+	_spawn_floating_text(warrior.pos + Vector2(0, -56), "★ 完美盾反! +20怒", Color(0.45, 0.94, 1.0), 24, 1.1, 1.60, true)
 	var sm_rank := GameData.get_talent_rank("spell_mastery")
 	if sm_rank > 0:
 		var healed := warrior.heal(warrior.max_hp * float(sm_rank) * 0.08)
@@ -1537,7 +1539,7 @@ func _trigger_perfect_reflect_bonus() -> void:
 	_apply_bulwark_trinket_proc()
 	if warrior.has_anima("turn_the_tables"):
 		warrior.free_execute_timer = 3.0
-		_spawn_floating_text(warrior.pos + Vector2(0, -88), "反客为主: 免费斩杀!", Color(1.0, 0.28, 0.38), 19, 1.05, 1.32)
+		_spawn_floating_text(warrior.pos + Vector2(0, -88), "反客为主: 无视血线斩杀!", Color(1.0, 0.28, 0.38), 19, 1.05, 1.32)
 
 func _apply_bulwark_trinket_proc() -> void:
 	if warrior.trinket_id != "bulwark_azzinoth":
@@ -1583,12 +1585,7 @@ func find_execute_target() -> EnemyEntity:
 	return best
 
 func can_use_execute() -> bool:
-	var target := find_execute_target()
-	if target == null:
-		return false
-	if warrior.free_execute_timer > 0.0:
-		return true
-	return warrior.rage >= GameData.EXECUTE_RAGE_COST
+	return find_execute_target() != null
 
 func try_execute(allow_buffer: bool = true) -> bool:
 	var target := find_execute_target()
@@ -1599,13 +1596,8 @@ func try_execute(allow_buffer: bool = true) -> bool:
 			_queue_action("execute")
 		return false
 
-	var is_free := warrior.free_execute_timer > 0.0
-	if is_free:
+	if warrior.free_execute_timer > 0.0:
 		warrior.free_execute_timer = 0.0
-	elif not warrior.spend_rage(GameData.EXECUTE_RAGE_COST):
-		if allow_buffer:
-			_spawn_floating_text(warrior.pos + Vector2(0, -34), "斩杀需20怒!", Color(1.0, 0.35, 0.35), 17, 0.65, 1.2)
-		return false
 
 	var origin := warrior.pos
 	var dir := (target.pos - origin).normalized()
@@ -1642,20 +1634,19 @@ func try_execute(allow_buffer: bool = true) -> bool:
 	_spawn_sparks(target.pos, 22, Color(1.0, 0.24, 0.32))
 
 	var res := _deal_warrior_damage(target, dmg, true, true, true)
-	_gain_fury(14.0)
+	_gain_rage(GameData.EXECUTE_RAGE_GAIN)
 
 	if res["killed"]:
-		warrior.add_rage(GameData.EXECUTE_RAGE_COST)
 		warrior.execute_chain_window = GameData.EXECUTE_CHAIN_WINDOW
 		if warrior.has_anima("bloodlust_chain"):
 			warrior.execute_chain_stacks = mini(5, warrior.execute_chain_stacks + 1)
 		if warrior.trinket_id == "grim_toll":
 			warrior.reduce_all_cooldowns(2.0)
 			_spawn_floating_text(warrior.pos + Vector2(0, -78), "死亡之钟: 全CD -2s!", Color(1.0, 0.34, 0.44), 18, 0.9, 1.35)
-		_spawn_floating_text(warrior.pos + Vector2(0, -56), "★ 连环斩杀! +20怒", Color(1.0, 0.22, 0.30), 23, 0.95, 1.55, true)
+		_spawn_floating_text(warrior.pos + Vector2(0, -56), "★ 连环斩杀! +15怒", Color(1.0, 0.22, 0.30), 23, 0.95, 1.55, true)
 	return true
 
-# ======================== 伤害结算 / 死亡 / 战意 ========================
+# ======================== 伤害结算 / 死亡 / 怒气 ========================
 
 func _deal_warrior_damage(target: EnemyEntity, base_dmg: float, force_crit: bool, heavy_hit: bool, is_execute: bool = false, suppress_shadowmourne: bool = false, is_rapid_tick: bool = false) -> Dictionary:
 	var is_crit := force_crit or (randf() < warrior.get_crit_chance())
@@ -1724,7 +1715,7 @@ func _on_enemy_killed(e: EnemyEntity, suppress_shadowmourne: bool = false) -> vo
 	else:
 		_add_decal(VfxItem.make_blood_decal(e.pos, e.radius * 1.45))
 
-	_gain_fury(6.0)
+	_gain_rage(5.0)
 	if not suppress_shadowmourne:
 		_add_shadowmourne_stack()
 
@@ -1744,18 +1735,9 @@ func _on_enemy_killed(e: EnemyEntity, suppress_shadowmourne: bool = false) -> vo
 				ally.apply_bolster()
 				_spawn_floating_text(ally.pos + Vector2(0, -26), "激励!", Color(1.0, 0.68, 0.22), 14, 0.7, 1.2)
 
-func _gain_fury(amount: float) -> void:
+func _gain_rage(amount: float) -> void:
 	var rank_bonus := 1.16 if style_score >= 92.0 else (1.08 if style_score >= 75.0 else 1.0)
-	var proc := warrior.add_fury(amount * rank_bonus)
-	if proc:
-		SfxManager.play("avatar", 0.02, 3.0)
-		_add_shake(15.0)
-		_add_cam_punch(Vector2.ZERO, 0.055)
-		_flash_screen(Color(1.0, 0.74, 0.22), 0.30)
-		vfx_items.append(VfxItem.make_shockwave(warrior.pos, 24.0, 198.0, Color(1.0, 0.78, 0.22), 0.48, 11.0))
-		vfx_items.append(VfxItem.make_light_burst(warrior.pos, 180.0, Color(1.0, 0.82, 0.30), 0.36))
-		_spawn_sparks(warrior.pos, 24, Color(1.0, 0.85, 0.30))
-		_spawn_floating_text(warrior.pos + Vector2(0, -64), "★ 天神下凡! ★", Color(1.0, 0.88, 0.25), 28, 1.4, 1.65, true)
+	warrior.add_rage(amount * rank_bonus, phase == RunPhase.FIGHTING)
 
 # ======================== 敌人 AI & 预警 ========================
 
@@ -2219,8 +2201,8 @@ func _break_destructibles_in_radius(center: Vector2, radius: float) -> void:
 				var dcol := Color(0.32, 0.28, 0.36) if is_brazier else Color(0.56, 0.34, 0.18)
 				vfx_items.append(VfxItem.make_debris(d.pos, Vector2(cos(ang), sin(ang)) * randf_range(70.0, 155.0), dcol, randf_range(3.5, 5.5), 0.48))
 			if is_brazier:
-				loot_orbs.append(LootOrb.new(LootOrb.Kind.RAGE, d.pos, 7.0))
-				loot_orbs.append(LootOrb.new(LootOrb.Kind.RAGE, d.pos, 7.0))
+				loot_orbs.append(LootOrb.new(LootOrb.Kind.RAGE, d.pos, 5.0))
+				loot_orbs.append(LootOrb.new(LootOrb.Kind.RAGE, d.pos, 5.0))
 			else:
 				loot_orbs.append(LootOrb.new(LootOrb.Kind.HEAL, d.pos, warrior.max_hp * 0.035))
 				loot_orbs.append(LootOrb.new(LootOrb.Kind.HEAL, d.pos, warrior.max_hp * 0.035))
@@ -2235,7 +2217,7 @@ func _update_loot_orbs(dt: float) -> void:
 		elif orb.collected and warrior.state != WarriorEntity.State.DEAD:
 			SfxManager.play("orb_pickup", 0.10, -1.0)
 			if orb.kind == LootOrb.Kind.RAGE:
-				warrior.add_rage(orb.value)
+				_gain_rage(orb.value)
 				vfx_items.append(VfxItem.make_light_burst(warrior.pos, 46.0, Color(1.0, 0.62, 0.16), 0.16))
 				_spawn_floating_text(warrior.pos + Vector2(18, -22), "+%d怒" % int(round(orb.value)), Color(1.0, 0.76, 0.24), 14, 0.65, 1.15)
 			else:

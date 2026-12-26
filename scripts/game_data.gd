@@ -19,14 +19,14 @@ const BASE_CRIT_MULT := 1.85
 const BASE_ATTACK_INTERVAL := 0.62
 const MELEE_RANGE := 64.0
 
-# 怒气与战意
+# 统一单能量条：怒气（0~100；≥80 过载大风车；满 100 自动变身天神下凡）
 const MAX_RAGE := 100.0
+const RAGE_START_BASE := 25.0
 const RAGE_OVERLOAD_THRESHOLD := 80.0
-const RAGE_DECAY_DELAY := 3.0
-const RAGE_DECAY_PER_SEC := 5.0
+const RAGE_DECAY_DELAY := 4.0
+const RAGE_DECAY_PER_SEC := 3.5
 const RAGE_CRIT_PER_10 := 0.015
 
-const MAX_FURY := 100.0
 const AVATAR_DURATION := 8.0
 const AVATAR_SCALE := 1.3
 const AVATAR_HASTE_MULT := 1.4
@@ -34,8 +34,8 @@ const AVATAR_CDR_MULT := 1.5
 
 # 技能基线参数
 const CHARGE_CD := 7.0
-const CHARGE_RAGE_GAIN := 25.0
-const CHARGE_INTERRUPT_BONUS_RAGE := 25.0
+const CHARGE_RAGE_GAIN := 12.0
+const CHARGE_INTERRUPT_BONUS_RAGE := 18.0
 const CHARGE_DMG_MULT := 1.4
 const CHARGE_RANGE := 380.0
 const CHARGE_SPEED := 980.0
@@ -45,7 +45,6 @@ const CHARGE_SUNDER_TIME := 4.0
 const CHARGE_SUNDER_BONUS := 0.25
 
 const BLADESTORM_CD := 10.0
-const BLADESTORM_RAGE_COST := 30.0
 const BLADESTORM_DURATION := 2.5
 const BLADESTORM_TICK := 0.25
 const BLADESTORM_DMG_MULT := 0.65
@@ -54,7 +53,7 @@ const BLADESTORM_OVERLOAD_RADIUS_MULT := 1.25
 const BLADESTORM_CRIT_LEAP_CDR := 0.3
 
 const LEAP_CD := 12.0
-const LEAP_RAGE_GAIN := 15.0
+const LEAP_RAGE_GAIN := 10.0
 const LEAP_DMG_MULT := 2.2
 const LEAP_RADIUS := 112.0
 const LEAP_MAX_RANGE := 320.0
@@ -66,10 +65,10 @@ const REFLECT_CD := 9.0
 const REFLECT_DURATION := 1.5
 const REFLECT_PERFECT_WINDOW := 0.5
 const REFLECT_DMG_REDUCTION := 0.5
-const REFLECT_PERFECT_RAGE := 30.0
+const REFLECT_PERFECT_RAGE := 20.0
 const REFLECT_PERFECT_MULT := 3.0
 
-const EXECUTE_RAGE_COST := 20.0
+const EXECUTE_RAGE_GAIN := 10.0
 const EXECUTE_DMG_MULT := 4.0
 const EXECUTE_BASE_THRESHOLD := 0.20
 const EXECUTE_CHAIN_WINDOW := 1.5
@@ -151,7 +150,7 @@ const LEGENDARIES := [
 		"short_name": "意志饰品",
 		"color": Color(1.0, 0.78, 0.24),
 		"starter": false,
-		"desc": "战意获取 +30%；【天神下凡】持续时间 +3 秒，且期间每秒向周围发射一道剑气斩。",
+		"desc": "怒气获取 +30%；【天神下凡】持续时间 +3 秒，且期间每秒向周围发射一道剑气斩。",
 	},
 	{
 		"id": "grim_toll",
@@ -178,10 +177,10 @@ const TALENTS := [
 		"id": "war_ready",
 		"tree": "arms",
 		"tier": 1,
-		"name": "战意初燃",
+		"name": "怒意初燃",
 		"max_rank": 2,
 		"costs": [20, 35],
-		"desc": "开局自带 +25 / +50 初始怒气，进房直接起爆。",
+		"desc": "开局自带 +25 / +50 初始怒气，更快进入过载与天神下凡。",
 	},
 	{
 		"id": "mortal_mastery",
@@ -199,7 +198,7 @@ const TALENTS := [
 		"name": "猝死",
 		"max_rank": 2,
 		"costs": [35, 55],
-		"desc": "普攻命中时 8% / 16% 概率立刻触发一次无视血线的免费【斩杀】。",
+		"desc": "普攻命中时 8% / 16% 概率立刻解锁一次无视血线的【斩杀】。",
 	},
 	{
 		"id": "double_time",
@@ -237,7 +236,7 @@ const TALENTS := [
 		"name": "天神延绵",
 		"max_rank": 2,
 		"costs": [35, 55],
-		"desc": "【天神下凡】持续 +1.5s / +3.0s，战意获取 +15% / +30%。",
+		"desc": "【天神下凡】持续 +1.5s / +3.0s，怒气获取 +15% / +30%。",
 	},
 	{
 		"id": "bloodbath",
@@ -285,7 +284,7 @@ const TALENTS := [
 		"name": "破釜沉舟",
 		"max_rank": 1,
 		"costs": [60],
-		"desc": "每局 1 次免死：受致命伤锁血并立刻回复 35% 生命 + 3 秒护盾 + 满怒！",
+		"desc": "每局 1 次免死：受致命伤锁血并立刻回复 35% 生命 + 3 秒护盾 + 满怒天神下凡！",
 	},
 ]
 
@@ -331,7 +330,7 @@ const ANIMA_POWERS := [
 	{"id": "meteor_drop", "name": "陨石天降", "archetype": "slam", "short": "远距大跳必暴+120%", "desc": "大跳起跳与落点距离越远伤害越高，最高 +120% 且必定暴击。"},
 	{"id": "reaper_threshold", "name": "死神降临", "archetype": "execute", "short": "斩杀血线提至35%", "desc": "【斩杀】触发血线从 20% 提高至 35%。"},
 	{"id": "bloodlust_chain", "name": "嗜血连斩", "archetype": "execute", "short": "连环斩杀叠+30%伤", "desc": "连环斩杀每连续击杀 1 次，下次斩杀伤害 +30%（最多 5 层）。"},
-	{"id": "turn_the_tables", "name": "反客为主", "archetype": "execute", "short": "精准盾反解锁免费斩", "desc": "精准【盾反】成功后的 3 秒内，下次【斩杀】无视血线直接释放。"},
+	{"id": "turn_the_tables", "name": "反客为主", "archetype": "execute", "short": "精准盾反无视血线斩", "desc": "精准【盾反】成功后的 3 秒内，下次【斩杀】无视血线直接释放。"},
 	{"id": "intimidating_shout", "name": "破胆怒吼", "archetype": "execute", "short": "冲锋打断恐惧周围怪", "desc": "【冲锋】成功打断读条时，向周围发射冲击波恐惧小怪 2 秒。"},
 	{"id": "revenge_bash", "name": "复仇反击", "archetype": "execute", "short": "盾反受击自动扇形盾猛", "desc": "【盾反】持续期间每次受近战攻击，自动回敬一次扇形盾猛。"},
 ]

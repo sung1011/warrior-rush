@@ -76,7 +76,6 @@ var _boss_cast_bar: UiWidgets.TactileBar
 # 底部锻铁金属缓降资源条 & 渐变底幕
 var _bottom_grad: TextureRect
 var _hp_bar: UiWidgets.TactileBar
-var _fury_bar: UiWidgets.TactileBar
 var _rage_bar: UiWidgets.TactileBar
 var _leap_cancel_badge: PanelContainer
 
@@ -464,22 +463,16 @@ func _build_ui() -> void:
 	_leap_cancel_badge.add_child(cancel_lbl)
 	_combat_hud_root.add_child(_leap_cancel_badge)
 
-	# 紧凑金属浮雕缓降资源条（生命 + 战意 + 带 80 过载宝石的怒气条）
+	# 紧凑双层金属浮雕缓降资源条（全宽生命条 + 80 过载/满怒天神合一怒气条）
 	_hp_bar = UiWidgets.TactileBar.new()
 	_hp_bar.position = Vector2(18, 720)
-	_hp_bar.size = Vector2(304, 22)
+	_hp_bar.size = Vector2(504, 22)
 	_hp_bar.configure(Color(0.20, 0.74, 0.36), Color(0.62, 0.50, 0.30), 13, _ui_font)
 	_combat_hud_root.add_child(_hp_bar)
 
-	_fury_bar = UiWidgets.TactileBar.new()
-	_fury_bar.position = Vector2(330, 720)
-	_fury_bar.size = Vector2(192, 22)
-	_fury_bar.configure(Color(0.96, 0.62, 0.16), Color(0.76, 0.58, 0.28), 12, _ui_font)
-	_combat_hud_root.add_child(_fury_bar)
-
 	_rage_bar = UiWidgets.TactileBar.new()
-	_rage_bar.position = Vector2(18, 747)
-	_rage_bar.size = Vector2(504, 19)
+	_rage_bar.position = Vector2(18, 746)
+	_rage_bar.size = Vector2(504, 20)
 	_rage_bar.configure(Color(0.92, 0.28, 0.14), Color(0.72, 0.52, 0.28), 12, _ui_font, 0.80)
 	_combat_hud_root.add_child(_rage_bar)
 
@@ -1691,10 +1684,8 @@ func _apply_viewport_layout() -> void:
 		_btn_execute.position = Vector2(216.0, 602.0 + extra_h)
 	if _hp_bar != null:
 		_hp_bar.position = Vector2(18.0, 720.0 + extra_h)
-	if _fury_bar != null:
-		_fury_bar.position = Vector2(330.0, 720.0 + extra_h)
 	if _rage_bar != null:
-		_rage_bar.position = Vector2(18.0, 747.0 + extra_h)
+		_rage_bar.position = Vector2(18.0, 746.0 + extra_h)
 	if _pause_badge != null:
 		_pause_badge.position = Vector2(115.0, maxf(260.0, vp_h * 0.45 - 24.0))
 	_layout_skill_arc()
@@ -2210,12 +2201,12 @@ func _process(delta: float) -> void:
 		var rank_color: Color = rank["color"]
 		_combo_grade_lbl.text = "%s · %s" % [rank_grade, rank_title]
 		_combo_grade_lbl.add_theme_color_override("font_color", rank_color)
-		var fury_bonus_tag := ""
+		var rage_bonus_tag := ""
 		if rank_grade == "SS":
-			fury_bonus_tag = " (+16%战意)"
+			rage_bonus_tag = " (+16%怒气)"
 		elif rank_grade == "S":
-			fury_bonus_tag = " (+8%战意)"
-		_combo_count_lbl.text = "%d 连击%s" % [arena.combo_count, fury_bonus_tag]
+			rage_bonus_tag = " (+8%怒气)"
+		_combo_count_lbl.text = "%d 连击%s" % [arena.combo_count, rage_bonus_tag]
 		_combo_bar.fill_color = rank_color
 		_combo_bar.set_state(delta, arena.style_score / 100.0, "", 0.0, rank_grade == "S" or rank_grade == "SS")
 		var combo_sb := _combo_panel.get_theme_stylebox("panel") as StyleBoxFlat
@@ -2230,34 +2221,32 @@ func _process(delta: float) -> void:
 	else:
 		_combo_panel.visible = false
 
-	# 底部锻铁缓降资源条更新
+	# 底部双层锻铁缓降资源条更新（全宽生命 + 怒气/过载/天神下凡合一槽）
 	var hp_ratio := clampf(w.hp / maxf(1.0, w.max_hp), 0.0, 1.0)
 	var shield_ratio := clampf(w.shield_hp / maxf(1.0, w.max_hp), 0.0, 1.0)
 	var hp_txt := ("%d (+%d) / %d" % [int(round(w.hp)), int(round(w.shield_hp)), int(round(w.max_hp))]) if w.shield_hp > 1.0 else ("%d / %d" % [int(round(w.hp)), int(round(w.max_hp))])
 	_hp_bar.fill_color = Color(0.88, 0.22, 0.24) if hp_ratio < 0.30 else Color(0.20, 0.74, 0.36)
 	_hp_bar.set_state(delta, hp_ratio, hp_txt, shield_ratio, hp_ratio < 0.30)
 
-	if w.is_avatar_active():
-		_fury_bar.fill_color = Color(1.0, 0.80, 0.22)
-		_fury_bar.set_state(delta, w.avatar_timer / maxf(1.0, w.avatar_max_duration), "★ 天神 %.1fs" % w.avatar_timer, 0.0, true)
-	else:
-		_fury_bar.fill_color = Color(0.96, 0.60, 0.16)
-		_fury_bar.set_state(delta, w.fury / 100.0, "战意 %d%%" % int(round(w.fury)), 0.0, false)
-
 	var crit_pct := int(round(w.get_crit_chance() * 100.0))
-	var rage_over := w.rage >= GameData.RAGE_OVERLOAD_THRESHOLD
-	var rage_txt := ("怒气 %d · ★过载就绪 (暴击%d%%)" % [int(round(w.rage)), crit_pct]) if rage_over else ("怒气 %d/100 (暴击 %d%%)" % [int(round(w.rage)), crit_pct])
-	_rage_bar.fill_color = Color(1.0, 0.44, 0.14) if rage_over else Color(0.88, 0.24, 0.14)
-	_rage_bar.set_state(delta, w.rage / 100.0, rage_txt, 0.0, rage_over)
+	if w.is_avatar_active():
+		_rage_bar.threshold_mark = -1.0
+		_rage_bar.fill_color = Color(1.0, 0.80, 0.22)
+		_rage_bar.set_state(delta, w.avatar_timer / maxf(1.0, w.avatar_max_duration), "★ 天神下凡 %.1fs · 全程过载 (暴击%d%%)" % [w.avatar_timer, crit_pct], 0.0, true)
+	else:
+		_rage_bar.threshold_mark = 0.80
+		var rage_over := w.rage >= GameData.RAGE_OVERLOAD_THRESHOLD
+		var rage_txt := ("怒气 %d · ★过载就绪 (暴击%d%%)" % [int(round(w.rage)), crit_pct]) if rage_over else ("怒气 %d/100 (暴击 %d%%)" % [int(round(w.rage)), crit_pct])
+		_rage_bar.fill_color = Color(1.0, 0.44, 0.14) if rage_over else Color(0.88, 0.24, 0.14)
+		_rage_bar.set_state(delta, w.rage / 100.0, rage_txt, 0.0, rage_over)
 
-	# 动态第 5 键：【斩杀】猩红圆环徽章
+	# 动态第 5 键：【斩杀】猩红圆环徽章（无怒气门槛，亮起即可瞬发）
 	var exec_target := arena.find_execute_target()
 	if exec_target != null and arena.phase == CombatArena.RunPhase.FIGHTING:
 		_btn_execute.visible = true
-		var ex_sub := "免费斩杀!" if w.free_execute_timer > 0.0 else ("连环斩杀!" if w.execute_chain_window > 0.0 else "斩杀 20怒")
-		var can_exec := arena.can_use_execute()
-		_btn_execute.disabled = not can_exec
-		_btn_execute.update_state(delta, "斩杀", ex_sub, 0.0, 1.0, not can_exec, can_exec)
+		var ex_sub := "无视血线!" if w.free_execute_timer > 0.0 else ("连环斩杀!" if w.execute_chain_window > 0.0 else "处决!")
+		_btn_execute.disabled = false
+		_btn_execute.update_state(delta, "斩杀", ex_sub, 0.0, 1.0, false, true)
 	else:
 		_btn_execute.visible = false
 
@@ -2280,11 +2269,11 @@ func _process(delta: float) -> void:
 	# 4 枚常驻锻铁圆环技能徽章（支持真实扇形冷却扫光 & 2层充能宝石）
 	var max_chg := w.get_max_charge_charges()
 	var charge_display_cd := w.charge_cd if w.charge_charges == 0 else 0.0
-	var charge_sub := "打断!" if _has_casting_enemy() else ("聚怪" if w.spec_id == "prot" else "+25怒")
+	var charge_sub := "打断!" if _has_casting_enemy() else ("聚怪" if w.spec_id == "prot" else "+12怒")
 	_btn_charge.update_state(delta, "冲锋", charge_sub, charge_display_cd, GameData.CHARGE_CD, false, _has_casting_enemy(), w.charge_charges, max_chg)
 
-	var bs_overload := w.rage >= GameData.RAGE_OVERLOAD_THRESHOLD and w.bladestorm_cd <= 0.0
-	_btn_bladestorm.update_state(delta, "大风车", "★过载!" if bs_overload else "30怒", w.bladestorm_cd, w.get_bladestorm_cd_base(), w.rage < GameData.BLADESTORM_RAGE_COST, bs_overload)
+	var bs_overload := (w.rage >= GameData.RAGE_OVERLOAD_THRESHOLD or w.is_avatar_active()) and w.bladestorm_cd <= 0.0
+	_btn_bladestorm.update_state(delta, "大风车", "★过载!" if bs_overload else "顺劈", w.bladestorm_cd, w.get_bladestorm_cd_base(), false, bs_overload)
 
 	var leap_sub := "松手取消" if arena.leap_aim_canceled else ("慢动作" if arena.is_aiming_leap else "躲避!")
 	_btn_leap.update_state(delta, "大跳", leap_sub, w.leap_cd, w.get_leap_cd_base(), false, _has_telegraph_enemy() or arena.is_aiming_leap)

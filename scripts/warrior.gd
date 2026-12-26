@@ -32,12 +32,12 @@ var shield_hp: float = 0.0
 var shield_timer: float = 0.0
 var atk: float = GameData.BASE_ATK
 
-# 双资源：怒气 (0~100) & 战意 (0~100 -> 天神下凡)
-var rage: float = 40.0
-var fury: float = 0.0
+# 统一能量：怒气 (0~100；≥80 过载大风车；满 100 自动开启天神下凡)
+var rage: float = GameData.RAGE_START_BASE
 var combat_idle_timer: float = 0.0
 var avatar_timer: float = 0.0
 var avatar_max_duration: float = GameData.AVATAR_DURATION
+var avatar_just_triggered: bool = false
 
 # 自动三连斩 / 致死重劈 & v0.6 三段式挥砍运动学
 var combo_step: int = 0
@@ -119,10 +119,10 @@ func reset_for_run(start_pos: Vector2, keep_anima: bool = false) -> void:
 	shield_hp = 0.0
 	shield_timer = 0.0
 	var war_ready_rank := GameData.get_talent_rank("war_ready")
-	rage = clampf(40.0 + float(war_ready_rank) * 25.0, 0.0, GameData.MAX_RAGE)
-	fury = 0.0
+	rage = clampf(GameData.RAGE_START_BASE + float(war_ready_rank) * 25.0, 0.0, GameData.MAX_RAGE - 1.0)
 	combat_idle_timer = 0.0
 	avatar_timer = 0.0
+	avatar_just_triggered = false
 	avatar_wave_acc = 0.0
 	shadowmourne_stacks = 0
 	combo_step = 0
@@ -165,7 +165,7 @@ func reset_for_run(start_pos: Vector2, keep_anima: bool = false) -> void:
 func sync_starting_talents() -> void:
 	apply_loadout(GameData.selected_spec_id, GameData.equipped_weapon_id, GameData.equipped_trinket_id, true)
 	var war_ready_rank := GameData.get_talent_rank("war_ready")
-	rage = clampf(40.0 + float(war_ready_rank) * 25.0, 0.0, GameData.MAX_RAGE)
+	rage = clampf(GameData.RAGE_START_BASE + float(war_ready_rank) * 25.0, 0.0, GameData.MAX_RAGE - 1.0)
 	charge_charges = get_max_charge_charges()
 	charge_cd = 0.0
 
@@ -234,7 +234,7 @@ func grant_battle_blessing() -> float:
 	battle_blessing_stacks += 1
 	apply_loadout(spec_id, weapon_id, trinket_id, false)
 	var healed := heal(max_hp * 0.25)
-	add_rage(25.0)
+	add_rage(25.0, false)
 	return healed
 
 func get_max_charge_charges() -> int:
@@ -337,7 +337,8 @@ func get_attack_interval() -> float:
 	return maxf(0.18, interval)
 
 func get_crit_chance() -> float:
-	var steps := floorf(rage / 10.0)
+	var eff_rage := GameData.MAX_RAGE if is_avatar_active() else rage
+	var steps := floorf(eff_rage / 10.0)
 	var crit := GameData.BASE_CRIT_CHANCE + steps * GameData.RAGE_CRIT_PER_10
 	if spec_id == "fury":
 		var missing_steps := floorf((1.0 - clampf(hp / max_hp, 0.0, 1.0)) * 10.0)
@@ -351,30 +352,27 @@ func get_crit_chance() -> float:
 func get_execute_threshold() -> float:
 	return 0.35 if has_anima("reaper_threshold") else GameData.EXECUTE_BASE_THRESHOLD
 
-func add_rage(amount: float) -> void:
-	var mult := 1.20 if spec_id == "fury" else 1.0
-	rage = clampf(rage + amount * mult, 0.0, GameData.MAX_RAGE)
+func trigger_avatar() -> void:
+	rage = 0.0
 	combat_idle_timer = 0.0
+	avatar_max_duration = GameData.AVATAR_DURATION + float(GameData.get_talent_rank("avatar_extend")) * 1.5 + (3.0 if trinket_id == "deathbringers_will" else 0.0)
+	avatar_timer = avatar_max_duration
+	avatar_wave_acc = 0.0
+	avatar_just_triggered = true
 
-func spend_rage(amount: float) -> bool:
-	if rage < amount:
-		return false
-	rage = maxf(0.0, rage - amount)
-	combat_idle_timer = 0.0
-	return true
-
-func add_fury(amount: float) -> bool:
+func add_rage(amount: float, allow_avatar: bool = true) -> bool:
 	if is_avatar_active():
 		return false
 	var mult := 1.0 + float(GameData.get_talent_rank("avatar_extend")) * 0.15
+	if spec_id == "fury":
+		mult += 0.20
 	if trinket_id == "deathbringers_will":
 		mult += 0.30
-	fury = clampf(fury + amount * mult, 0.0, GameData.MAX_FURY)
-	if fury >= GameData.MAX_FURY:
-		fury = 0.0
-		avatar_max_duration = GameData.AVATAR_DURATION + float(GameData.get_talent_rank("avatar_extend")) * 1.5 + (3.0 if trinket_id == "deathbringers_will" else 0.0)
-		avatar_timer = avatar_max_duration
-		avatar_wave_acc = 0.0
+	var cap := GameData.MAX_RAGE if allow_avatar else (GameData.MAX_RAGE - 1.0)
+	rage = clampf(rage + amount * mult, 0.0, cap)
+	combat_idle_timer = 0.0
+	if allow_avatar and rage >= GameData.MAX_RAGE:
+		trigger_avatar()
 		return true
 	return false
 
@@ -438,7 +436,7 @@ func tick_timers(dt: float, in_combat: bool) -> void:
 		if execute_chain_window <= 0.0:
 			execute_chain_stacks = 0
 
-	if in_combat:
+	if in_combat or is_avatar_active():
 		combat_idle_timer = 0.0
 	else:
 		combat_idle_timer += dt
@@ -491,7 +489,7 @@ func apply_damage(raw_amount: float) -> float:
 	hit_flash = 0.14
 	apply_squash(1.16, 0.86)
 	if dmg > 0.0:
-		var rage_gain := clampf(4.0 + (dmg / max_hp) * 45.0, 4.0, 10.0)
+		var rage_gain := clampf(2.0 + (dmg / max_hp) * 20.0, 2.0, 5.0)
 		add_rage(rage_gain)
 	if hp <= 0.0:
 		if GameData.get_talent_rank("last_stand") > 0 and not last_stand_used:
@@ -500,7 +498,7 @@ func apply_damage(raw_amount: float) -> float:
 			hp = max_hp * 0.35
 			shield_hp = max_hp * 0.25
 			shield_timer = 3.0
-			rage = GameData.MAX_RAGE
+			trigger_avatar()
 		else:
 			state = State.DEAD
 	return dmg
