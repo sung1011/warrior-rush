@@ -23,7 +23,7 @@ def main() -> None:
     web_dir = Path("build/web")
     wasm_hash = file_sha(web_dir / "index.wasm")
     app_hasher = hashlib.sha256()
-    for name in ("index.pck", "index.js"):
+    for name in ("index.pck", "index.js", "index.icon.png", "index.180x180.png"):
         p = web_dir / name
         if p.exists():
             app_hasher.update(p.read_bytes())
