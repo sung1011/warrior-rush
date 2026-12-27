@@ -1638,8 +1638,8 @@ class ForgedActionButton extends Button:
 			var bg := Color(0.14, 0.13, 0.18, 0.94) if is_off else (Color(0.84, 0.44, 0.12, 0.98) if is_hovered() else Color(0.72, 0.35, 0.08, 0.98))
 			draw_rect(rect, bg)
 			if not is_off:
-				draw_rect(Rect2(rect.position + Vector2(2.0, 2.0), Vector2(rect.size.x - 4.0, rect.size.y * 0.42)), Color(1.0, 0.86, 0.42, 0.28 + 0.08 * pulse))
-				draw_rect(Rect2(rect.position + Vector2(2.0, rect.size.y * 0.62), Vector2(rect.size.x - 4.0, rect.size.y * 0.34)), Color(0.24, 0.08, 0.02, 0.34))
+				draw_rect(Rect2(rect.position + Vector2(2.0, 2.0), Vector2(rect.size.x - 4.0, rect.size.y * 0.40)), Color(1.0, 0.88, 0.48, 0.14 + 0.05 * pulse))
+				draw_rect(Rect2(rect.position + Vector2(2.0, rect.size.y * 0.60), Vector2(rect.size.x - 4.0, rect.size.y * 0.36)), Color(0.22, 0.07, 0.02, 0.38))
 			draw_rect(rect, Color(0.04, 0.02, 0.02, 0.98), false, 3.0)
 			var rim := Color(0.34, 0.32, 0.40, 0.85) if is_off else Color(0.98, 0.80, 0.36, 0.98)
 			draw_rect(rect.grow(-1.0), rim, false, 1.8)
@@ -2323,11 +2323,13 @@ class HeroPedestalCard extends Control:
 		draw_arc(Vector2.ZERO, 44.0, 0.0, TAU, 24, Color(bronze.r, bronze.g, bronze.b, 0.45), 2.2)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
-		# 2.5D 战士立绘
+		# 2.5D 战士立绘（顺正朝上呈英雄正面俯视姿态，肩甲居中悬于石座之上）
 		if warrior_tex != null:
-			var sz := minf(w - 22.0, 118.0)
-			var dst := Rect2(Vector2(w * 0.5 - sz * 0.5, hero_c.y - sz * 0.52), Vector2(sz, sz))
-			draw_texture_rect(warrior_tex, dst, false, Color.WHITE)
+			var sz := minf(w - 18.0, 120.0)
+			var spr_c := Vector2(w * 0.5, hero_c.y - 4.0)
+			draw_set_transform(spr_c, -PI * 0.5, Vector2.ONE)
+			draw_texture_rect(warrior_tex, Rect2(-sz * 0.5, -sz * 0.5, sz, sz), false, Color.WHITE)
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 		# 底部装备总加成胶囊 & 套装状态
 		var f := font_ref if font_ref != null else ThemeDB.fallback_font
@@ -2399,7 +2401,10 @@ class SpecCardButton extends Button:
 		var av := Rect2(Vector2(7.0, (h - 36.0) * 0.5), Vector2(36.0, 36.0))
 		draw_rect(av, Color(0.04, 0.04, 0.06, 0.94))
 		if icon_tex != null:
-			draw_texture_rect(icon_tex, av.grow(-1.5), false, Color.WHITE if is_active else Color(0.76, 0.78, 0.84))
+			var av_sz := 33.0
+			draw_set_transform(av.get_center(), -PI * 0.5, Vector2.ONE)
+			draw_texture_rect(icon_tex, Rect2(-av_sz * 0.5, -av_sz * 0.5, av_sz, av_sz), false, Color.WHITE if is_active else Color(0.76, 0.78, 0.84))
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		draw_rect(av, rim, false, 1.3)
 
 		var f := font_ref if font_ref != null else ThemeDB.fallback_font
@@ -2493,10 +2498,10 @@ class GlyphCardButton extends Button:
 		var ibox := Rect2(Vector2(11.0, (h - 46.0) * 0.5), Vector2(46.0, 46.0))
 		draw_rect(ibox, Color(0.04, 0.04, 0.06, 0.98))
 		if icon_tex != null:
-			var tint := Color.WHITE if is_unlocked else Color(0.36, 0.38, 0.44, 0.85)
+			var tint := Color.WHITE if is_unlocked else Color(0.52, 0.54, 0.62, 0.90)
 			draw_texture_rect(icon_tex, ibox.grow(-2.5), false, tint)
 			if not is_unlocked:
-				draw_rect(ibox.grow(-2.5), Color(0.03, 0.03, 0.06, 0.46))
+				draw_rect(ibox.grow(-2.5), Color(0.03, 0.03, 0.06, 0.34))
 				_draw_mini_lock(ibox.get_center() + Vector2(0.0, 1.0))
 		draw_rect(ibox.grow(0.8), Color(0.02, 0.02, 0.04, 0.96), false, 2.0)
 		draw_rect(ibox, rim, false, 1.9 if is_equipped else 1.4)
@@ -2547,12 +2552,12 @@ class GlyphCardButton extends Button:
 		draw_string(f, Vector2(b_rect.position.x, b_rect.position.y + 13.5), badge_txt, HORIZONTAL_ALIGNMENT_CENTER, bw, 10, badge_fg)
 
 		# 标题
-		var name_col := accent_color.lightened(0.24) if is_equipped else (Color(0.98, 0.95, 0.88) if is_unlocked else Color(0.66, 0.68, 0.74))
+		var name_col := accent_color.lightened(0.24) if is_equipped else (Color(0.98, 0.95, 0.88) if is_unlocked else Color(0.76, 0.78, 0.84))
 		draw_string_outline(f, Vector2(tx, 22.0), glyph_name, HORIZONTAL_ALIGNMENT_LEFT, content_w - bw - 8.0, 14, 2, Color(0.03, 0.02, 0.05))
 		draw_string(f, Vector2(tx, 22.0), glyph_name, HORIZONTAL_ALIGNMENT_LEFT, content_w - bw - 8.0, 14, name_col)
 
 		# 效果描述（支持 2 行自动换行，杜绝截断）
-		var desc_col := Color(0.90, 0.90, 0.95) if is_unlocked else Color(0.58, 0.60, 0.68)
+		var desc_col := Color(0.92, 0.92, 0.96) if is_unlocked else Color(0.72, 0.74, 0.80)
 		draw_multiline_string(f, Vector2(tx, 39.0), glyph_desc, HORIZONTAL_ALIGNMENT_LEFT, content_w, 11, 2, desc_col)
 
 		# 锁定态金属进度条 + 简洁解锁条件
