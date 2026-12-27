@@ -258,6 +258,8 @@ static func get_talent_icon(talent_id: String) -> Texture2D:
 			talent_icons[talent_id] = load(p) as Texture2D
 	return talent_icons.get(talent_id, null) as Texture2D
 
+static var legendary_icons: Dictionary = {}
+
 static func get_gear_icon(slot_id: String) -> Texture2D:
 	ensure_loaded()
 	if not gear_icons.has(slot_id):
@@ -265,4 +267,14 @@ static func get_gear_icon(slot_id: String) -> Texture2D:
 		if ResourceLoader.exists(p):
 			gear_icons[slot_id] = load(p) as Texture2D
 	return gear_icons.get(slot_id, null) as Texture2D
+
+static func get_legendary_icon(leg_id: String) -> Texture2D:
+	ensure_loaded()
+	if leg_id == "":
+		return null
+	if not legendary_icons.has(leg_id):
+		var p := "res://assets/icons/leg_%s.png" % leg_id
+		if ResourceLoader.exists(p):
+			legendary_icons[leg_id] = load(p) as Texture2D
+	return legendary_icons.get(leg_id, null) as Texture2D
 

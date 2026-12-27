@@ -136,6 +136,8 @@ var _armory_anima_box: VBoxContainer
 var _armory_spec_desc: Label
 var _armory_spec_btns: Dictionary = {}
 var _gear_slot_btns: Array[UiWidgets.GearSlotButton] = []
+var _hero_pedestal: UiWidgets.HeroPedestalCard = null
+var _glyph_cards: Array[UiWidgets.GlyphCardButton] = []
 var _gear_enh_btn: UiWidgets.ForgedActionButton = null
 var _selected_gear_slot: String = "weapon"
 var _gear_bag_show_all: bool = false
@@ -1775,11 +1777,12 @@ func _get_glyph_slot_icon(slot: String) -> Texture2D:
 func _rebuild_glyphs_and_rating_ui() -> void:
 	if _armory_glyphs_box == null:
 		return
+	_glyph_cards.clear()
 	for c in _armory_glyphs_box.get_children():
 		_armory_glyphs_box.remove_child(c)
 		c.queue_free()
 
-	# 1. 大秘境评分 & 段位锻铁铭牌（带视觉进度条 + 3 系专精头像评分卡）
+	# 1. 大秘境评分 & 段位锻铁铭牌（带视觉进度条 + 3 系正姿专精头像评分卡）
 	var rank_info := GameData.get_mythic_rank_info()
 	var r_col: Color = rank_info["color"]
 	var r_score := int(rank_info["score"])
@@ -1803,7 +1806,7 @@ func _rebuild_glyphs_and_rating_ui() -> void:
 	rv.add_child(r_top)
 
 	var rank_title_l := Label.new()
-	rank_title_l.text = str(rank_info["title"])
+	rank_title_l.text = "◆ %s" % str(rank_info["title"])
 	rank_title_l.add_theme_font_size_override("font_size", 18)
 	rank_title_l.add_theme_color_override("font_color", r_col.lightened(0.18))
 	rank_title_l.add_theme_color_override("font_outline_color", Color(0.03, 0.02, 0.05))
@@ -1882,24 +1885,11 @@ func _rebuild_glyphs_and_rating_ui() -> void:
 
 		spec_scores_row.add_child(pill)
 
-	# 2. 4 技能专精铭文槽（锻铁技能图标卡 + 锁定暗锁 + 进度条）
-	var glyph_hdr := HBoxContainer.new()
-	glyph_hdr.add_theme_constant_override("separation", 6)
-	_armory_glyphs_box.add_child(glyph_hdr)
-
-	var glyph_intro := Label.new()
-	glyph_intro.text = "技能专精铭文"
-	glyph_intro.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	glyph_intro.add_theme_font_size_override("font_size", 14)
-	glyph_intro.add_theme_color_override("font_color", Color(1.0, 0.86, 0.38))
-	glyph_hdr.add_child(glyph_intro)
-
-	var glyph_cnt := Label.new()
-	glyph_cnt.text = "已解锁 %d / 8" % GameData.unlocked_glyphs.size()
-	glyph_cnt.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	glyph_cnt.add_theme_font_size_override("font_size", 12)
-	glyph_cnt.add_theme_color_override("font_color", Color(0.80, 0.80, 0.88))
-	glyph_hdr.add_child(glyph_cnt)
+	# 2. 4 技能专精铭文槽（Demo 3 锻铁分组分隔栏 + 技能厚涂流光铭文卡）
+	var top_div := UiWidgets.ForgedSectionDivider.new()
+	top_div.custom_minimum_size = Vector2(0, 22)
+	top_div.configure("技能专精铭文", "已解锁 %d / 8" % GameData.unlocked_glyphs.size(), Color(1.0, 0.84, 0.36), true, _ui_font)
+	_armory_glyphs_box.add_child(top_div)
 
 	for slot in GameData.GLYPH_SLOTS:
 		var meta: Dictionary = GameData.GLYPH_SLOT_META[slot]
@@ -1909,23 +1899,10 @@ func _rebuild_glyphs_and_rating_ui() -> void:
 		var eq_info := GameData.get_glyph_by_id(eq_id)
 		var eq_name := str(eq_info.get("name", "未装配"))
 
-		var sh_row := HBoxContainer.new()
-		sh_row.add_theme_constant_override("separation", 6)
-		_armory_glyphs_box.add_child(sh_row)
-
-		var sh := Label.new()
-		sh.text = str(meta["label"])
-		sh.add_theme_font_size_override("font_size", 12)
-		sh.add_theme_color_override("font_color", slot_col.lightened(0.18))
-		sh_row.add_child(sh)
-
-		var sh_eq := Label.new()
-		sh_eq.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		sh_eq.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		sh_eq.text = eq_name
-		sh_eq.add_theme_font_size_override("font_size", 11)
-		sh_eq.add_theme_color_override("font_color", Color(1.0, 0.88, 0.42) if eq_id != "" else Color(0.56, 0.56, 0.64))
-		sh_row.add_child(sh_eq)
+		var sec_div := UiWidgets.ForgedSectionDivider.new()
+		sec_div.custom_minimum_size = Vector2(0, 20)
+		sec_div.configure(str(meta["label"]), eq_name, slot_col, eq_id != "", _ui_font)
+		_armory_glyphs_box.add_child(sec_div)
 
 		for g in GameData.get_glyphs_by_slot(slot):
 			var gid := str(g["id"])
@@ -1961,6 +1938,7 @@ func _rebuild_glyphs_and_rating_ui() -> void:
 					_refresh_armory_ui()
 				)
 			_armory_glyphs_box.add_child(gbtn)
+			_glyph_cards.append(gbtn)
 
 func _select_talent_tree(tree_id: String) -> void:
 	if not GameData.TALENT_TREES.has(tree_id):
@@ -2284,6 +2262,9 @@ func _refresh_talent_inspector() -> void:
 		_talent_upgrade_btn.queue_redraw()
 
 func _get_legendary_icon(lid: String, slot_name: String) -> Texture2D:
+	var bespoke := ArtAssets.get_legendary_icon(lid)
+	if bespoke != null:
+		return bespoke
 	if slot_name == "weapon":
 		return ArtAssets.get_weapon_sprite(lid)
 	match lid:
@@ -2350,6 +2331,7 @@ func _rebuild_gear_paperdoll_ui() -> void:
 		return
 	_gear_slot_btns.clear()
 	_gear_enh_btn = null
+	_hero_pedestal = null
 	for c in _armory_gear_root.get_children():
 		_armory_gear_root.remove_child(c)
 		c.queue_free()
@@ -2361,20 +2343,16 @@ func _rebuild_gear_paperdoll_ui() -> void:
 	var set_counts: Dictionary = bonuses.get("set_counts", {})
 	var has_any_upg := GameData.has_any_gear_upgrade_in_bag()
 
-	# 1. 顶部精简锻铁快捷栏（一键最优 / 自动拆解 / 拆低装）
+	# 1. 顶部精简 Demo 3 锻铁快捷栏（一键最优 / 自动拆解 / 拆低装）
 	var act_row := HBoxContainer.new()
 	act_row.add_theme_constant_override("separation", 6)
 	_armory_gear_root.add_child(act_row)
 
-	var best_btn := Button.new()
+	var best_btn := UiWidgets.ForgedMiniButton.new()
 	best_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	best_btn.custom_minimum_size = Vector2(0, 30)
-	best_btn.focus_mode = Control.FOCUS_NONE
-	best_btn.text = "一键最优 ▲" if has_any_upg else "一键最优"
+	best_btn.custom_minimum_size = Vector2(0, 31)
 	best_btn.disabled = not has_any_upg
-	best_btn.add_theme_font_size_override("font_size", 12)
-	best_btn.add_theme_color_override("font_color", Color(0.86, 1.0, 0.90) if has_any_upg else Color(0.56, 0.56, 0.64))
-	_apply_btn_style(best_btn, Color(0.14, 0.34, 0.20) if has_any_upg else Color(0.10, 0.10, 0.14), Color(0.32, 0.86, 0.48) if has_any_upg else Color(0.26, 0.27, 0.34), 2)
+	best_btn.configure("一键最优 ▲" if has_any_upg else "一键最优", "emerald" if has_any_upg else "iron", _ui_font, 12, has_any_upg)
 	best_btn.pressed.connect(func():
 		var swapped := GameData.auto_equip_best_gear()
 		if swapped > 0:
@@ -2385,14 +2363,10 @@ func _rebuild_gear_paperdoll_ui() -> void:
 	)
 	act_row.add_child(best_btn)
 
-	var auto_btn := Button.new()
+	var auto_btn := UiWidgets.ForgedMiniButton.new()
 	auto_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	auto_btn.custom_minimum_size = Vector2(0, 30)
-	auto_btn.focus_mode = Control.FOCUS_NONE
-	auto_btn.text = GameData.get_auto_salvage_label()
-	auto_btn.add_theme_font_size_override("font_size", 11)
-	auto_btn.add_theme_color_override("font_color", Color(0.86, 0.86, 0.92))
-	_apply_btn_style(auto_btn, Color(0.11, 0.11, 0.16), Color(0.42, 0.40, 0.52), 2)
+	auto_btn.custom_minimum_size = Vector2(0, 31)
+	auto_btn.configure(GameData.get_auto_salvage_label(), "iron", _ui_font, 11, false)
 	auto_btn.pressed.connect(func():
 		SfxManager.play("ui_click", 0.03, -2.0)
 		GameData.cycle_auto_salvage_rank()
@@ -2400,15 +2374,11 @@ func _rebuild_gear_paperdoll_ui() -> void:
 	)
 	act_row.add_child(auto_btn)
 
-	var salv_btn := Button.new()
+	var salv_btn := UiWidgets.ForgedMiniButton.new()
 	salv_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	salv_btn.custom_minimum_size = Vector2(0, 30)
-	salv_btn.focus_mode = Control.FOCUS_NONE
-	salv_btn.text = "拆低装换金"
+	salv_btn.custom_minimum_size = Vector2(0, 31)
 	salv_btn.disabled = GameData.gear_bag.is_empty()
-	salv_btn.add_theme_font_size_override("font_size", 11)
-	salv_btn.add_theme_color_override("font_color", Color(1.0, 0.90, 0.64) if not GameData.gear_bag.is_empty() else Color(0.54, 0.54, 0.62))
-	_apply_btn_style(salv_btn, Color(0.24, 0.16, 0.10) if not GameData.gear_bag.is_empty() else Color(0.10, 0.10, 0.14), Color(0.84, 0.64, 0.28) if not GameData.gear_bag.is_empty() else Color(0.26, 0.27, 0.34), 2)
+	salv_btn.configure("拆低装换金", "bronze" if not GameData.gear_bag.is_empty() else "iron", _ui_font, 11, false)
 	salv_btn.pressed.connect(func():
 		var res := GameData.salvage_non_upgrades_in_bag()
 		if int(res["count"]) > 0:
@@ -2419,7 +2389,7 @@ func _rebuild_gear_paperdoll_ui() -> void:
 	)
 	act_row.add_child(salv_btn)
 
-	# 2. 8 槽位暗黑锻铁纸娃娃（左 4 槽 | 中央战士描金神龛台座 | 右 4 槽）
+	# 2. 8 槽位暗黑锻铁纸娃娃（左 4 槽 | 中央战士描金神龛台座 + 实装武器辉光 | 右 4 槽）
 	var doll_row := HBoxContainer.new()
 	doll_row.add_theme_constant_override("separation", 6)
 	_armory_gear_root.add_child(doll_row)
@@ -2452,9 +2422,14 @@ func _rebuild_gear_paperdoll_ui() -> void:
 		int(round(float(bonuses["atk"]))),
 		int(round(float(bonuses["hp"]))),
 		set_entries,
-		_ui_font
+		_ui_font,
+		ArtAssets.get_weapon_sprite(GameData.equipped_weapon_id),
+		GameData.equipped_weapon_id,
+		GameData.selected_spec_id,
+		ArtAssets.spr_shield_prot
 	)
 	doll_row.add_child(pedestal)
+	_hero_pedestal = pedestal
 
 	var right_col := VBoxContainer.new()
 	right_col.custom_minimum_size = Vector2(154, 0)
@@ -2476,8 +2451,13 @@ func _rebuild_gear_paperdoll_ui() -> void:
 	var lid := str(eq_item.get("legendary_id", ""))
 
 	var insp_card := PanelContainer.new()
-	var isb := _make_box_style(Color(0.086, 0.088, 0.126, 0.985), eq_col.lerp(Color(0.76, 0.58, 0.28), 0.30), 3)
+	var insp_bg := Color(0.115, 0.088, 0.070, 0.985) if lid != "" else Color(0.082, 0.084, 0.120, 0.985)
+	var insp_bd := Color(1.0, 0.74, 0.24, 0.96) if lid != "" else eq_col.lerp(Color(0.74, 0.56, 0.28), 0.36)
+	var isb := _make_box_style(insp_bg, insp_bd, 3)
 	isb.border_width_left = 4
+	isb.border_width_top = 1
+	isb.border_width_right = 1
+	isb.border_width_bottom = 2
 	isb.content_margin_left = 10
 	isb.content_margin_right = 10
 	isb.content_margin_top = 8
@@ -2494,10 +2474,11 @@ func _rebuild_gear_paperdoll_ui() -> void:
 	iv.add_child(head_row)
 
 	var insp_icon_frame := PanelContainer.new()
-	insp_icon_frame.custom_minimum_size = Vector2(50, 50)
+	insp_icon_frame.custom_minimum_size = Vector2(52, 52)
 	insp_icon_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var iisb := _make_box_style(Color(0.04, 0.04, 0.07, 0.98), eq_col, 2)
-	iisb.shadow_size = 0
+	var iisb := _make_box_style(Color(0.04, 0.04, 0.07, 0.98), eq_col.lightened(0.18) if lid != "" else eq_col, 2)
+	iisb.shadow_size = 5 if lid != "" else 0
+	iisb.shadow_color = Color(1.0, 0.62, 0.16, 0.42) if lid != "" else Color(0, 0, 0, 0)
 	iisb.content_margin_left = 2
 	iisb.content_margin_right = 2
 	iisb.content_margin_top = 2
@@ -2623,7 +2604,7 @@ func _rebuild_gear_paperdoll_ui() -> void:
 			s5_l.add_theme_color_override("font_color", Color(1.0, 0.84, 0.34) if l_stars >= 5 else Color(0.58, 0.58, 0.66))
 			iv.add_child(s5_l)
 
-	# 底部行动行：锻铁炽金强化按钮（+ 可选传奇升星按钮）
+	# 底部行动行：锻铁炽金强化按钮（+ 可选传奇锻铁紫金升星按钮）
 	var enh_row := HBoxContainer.new()
 	enh_row.add_theme_constant_override("separation", 6)
 	iv.add_child(enh_row)
@@ -2651,13 +2632,10 @@ func _rebuild_gear_paperdoll_ui() -> void:
 			var can_up := GameData.can_star_up_legendary(lid)
 			var l_stars := GameData.get_legendary_stars(lid)
 			var l_shards := GameData.get_legendary_shards(lid)
-			var star_btn := Button.new()
-			star_btn.custom_minimum_size = Vector2(126, 38)
-			star_btn.focus_mode = Control.FOCUS_NONE
+			var star_btn := UiWidgets.ForgedMiniButton.new()
+			star_btn.custom_minimum_size = Vector2(130, 38)
 			star_btn.disabled = not can_up
-			star_btn.add_theme_font_size_override("font_size", 11)
-			star_btn.text = "升%d★ 碎%d/%d %d点" % [l_stars + 1, l_shards, int(req["shards"]), int(req["valor"])]
-			_apply_btn_style(star_btn, Color(0.56, 0.24, 0.62) if can_up else Color(0.12, 0.12, 0.17), Color(1.0, 0.72, 0.96) if can_up else Color(0.32, 0.30, 0.40), 3)
+			star_btn.configure("升%d★ 碎%d/%d %d点" % [l_stars + 1, l_shards, int(req["shards"]), int(req["valor"])], "purple" if can_up else "iron", _ui_font, 11, can_up)
 			var lid_cap: String = lid
 			star_btn.pressed.connect(func():
 				if GameData.try_star_up_legendary(lid_cap):
@@ -2668,24 +2646,25 @@ func _rebuild_gear_paperdoll_ui() -> void:
 			)
 			enh_row.add_child(star_btn)
 
-	# 4. 背包装备过滤头 + 锻铁装备对比卡列表
+	# 4. 锻铁分隔栏 + 背包过滤按钮 + 暗黑锻铁装备对比卡列表
 	var slot_bag_count := 0
 	for it in GameData.gear_bag:
 		if str(it.get("slot", "")) == _selected_gear_slot:
 			slot_bag_count += 1
 
+	var bag_div := UiWidgets.ForgedSectionDivider.new()
+	bag_div.custom_minimum_size = Vector2(0, 18)
+	bag_div.configure("行囊装备", "%d / %d" % [GameData.gear_bag.size(), GameData.GEAR_BAG_MAX], Color(0.92, 0.74, 0.34), GameData.gear_bag.size() > 0, _ui_font)
+	_armory_gear_root.add_child(bag_div)
+
 	var bag_hdr := HBoxContainer.new()
 	bag_hdr.add_theme_constant_override("separation", 6)
 	_armory_gear_root.add_child(bag_hdr)
 
-	var f_slot_btn := Button.new()
+	var f_slot_btn := UiWidgets.ForgedMiniButton.new()
 	f_slot_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	f_slot_btn.custom_minimum_size = Vector2(0, 30)
-	f_slot_btn.focus_mode = Control.FOCUS_NONE
-	f_slot_btn.text = "%s位 (%d)" % [str(slot_meta["name"]), slot_bag_count]
-	f_slot_btn.add_theme_font_size_override("font_size", 12)
-	f_slot_btn.add_theme_color_override("font_color", Color(1.0, 0.92, 0.64) if not _gear_bag_show_all else Color(0.74, 0.74, 0.82))
-	_apply_btn_style(f_slot_btn, Color(0.24, 0.18, 0.11) if not _gear_bag_show_all else Color(0.10, 0.10, 0.15), Color(0.92, 0.74, 0.32) if not _gear_bag_show_all else Color(0.28, 0.29, 0.38), 2)
+	f_slot_btn.configure("%s位 (%d)" % [str(slot_meta["name"]), slot_bag_count], "gold" if not _gear_bag_show_all else "iron", _ui_font, 12, not _gear_bag_show_all)
 	f_slot_btn.pressed.connect(func():
 		SfxManager.play("ui_click", 0.03, -2.0)
 		_gear_bag_show_all = false
@@ -2693,14 +2672,10 @@ func _rebuild_gear_paperdoll_ui() -> void:
 	)
 	bag_hdr.add_child(f_slot_btn)
 
-	var f_all_btn := Button.new()
+	var f_all_btn := UiWidgets.ForgedMiniButton.new()
 	f_all_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	f_all_btn.custom_minimum_size = Vector2(0, 30)
-	f_all_btn.focus_mode = Control.FOCUS_NONE
-	f_all_btn.text = "全部背包 (%d/%d)" % [GameData.gear_bag.size(), GameData.GEAR_BAG_MAX]
-	f_all_btn.add_theme_font_size_override("font_size", 12)
-	f_all_btn.add_theme_color_override("font_color", Color(1.0, 0.92, 0.64) if _gear_bag_show_all else Color(0.74, 0.74, 0.82))
-	_apply_btn_style(f_all_btn, Color(0.24, 0.18, 0.11) if _gear_bag_show_all else Color(0.10, 0.10, 0.15), Color(0.92, 0.74, 0.32) if _gear_bag_show_all else Color(0.28, 0.29, 0.38), 2)
+	f_all_btn.configure("全部背包 (%d/%d)" % [GameData.gear_bag.size(), GameData.GEAR_BAG_MAX], "gold" if _gear_bag_show_all else "iron", _ui_font, 12, _gear_bag_show_all)
 	f_all_btn.pressed.connect(func():
 		SfxManager.play("ui_click", 0.03, -2.0)
 		_gear_bag_show_all = true
@@ -2734,6 +2709,7 @@ func _rebuild_gear_paperdoll_ui() -> void:
 		var b_rinfo := GameData.get_rarity_info(b_rar)
 		var b_col: Color = b_rinfo.get("color", Color.WHITE)
 		var b_ilvl := int(b_it.get("ilvl", 1))
+		var b_lid := str(b_it.get("legendary_id", ""))
 		var b_stats := GameData.compute_item_stats(b_it, true)
 		var b_eq := GameData.get_equipped_item(b_slot)
 		var ilvl_diff := b_ilvl - int(b_eq.get("ilvl", 1))
@@ -2741,12 +2717,13 @@ func _rebuild_gear_paperdoll_ui() -> void:
 		var salv_g := GameData.get_item_salvage_gold(b_it)
 
 		var b_card := PanelContainer.new()
-		var b_rim := b_col.lerp(Color(0.56, 0.48, 0.36), 0.32) if GameData.get_rarity_rank(b_rar) >= 1 else Color(0.32, 0.34, 0.42, 0.92)
-		var b_sb := _make_box_style(Color(0.088, 0.104, 0.118, 0.98) if is_upg else Color(0.080, 0.082, 0.118, 0.96), b_rim, 3)
+		var b_rim := Color(1.0, 0.76, 0.26, 0.96) if b_lid != "" else (b_col.lerp(Color(0.56, 0.48, 0.36), 0.32) if GameData.get_rarity_rank(b_rar) >= 1 else Color(0.32, 0.34, 0.42, 0.92))
+		var b_bg := Color(0.118, 0.088, 0.068, 0.98) if b_lid != "" else (Color(0.088, 0.104, 0.118, 0.98) if is_upg else Color(0.080, 0.082, 0.118, 0.96))
+		var b_sb := _make_box_style(b_bg, b_rim, 3)
 		b_sb.border_width_left = 4
 		b_sb.border_width_top = 1
 		b_sb.border_width_right = 1
-		b_sb.border_width_bottom = 1
+		b_sb.border_width_bottom = 2
 		b_sb.content_margin_left = 8
 		b_sb.content_margin_right = 8
 		b_sb.content_margin_top = 6
@@ -2761,8 +2738,9 @@ func _rebuild_gear_paperdoll_ui() -> void:
 		var b_frame := PanelContainer.new()
 		b_frame.custom_minimum_size = Vector2(44, 44)
 		b_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		var bfsb := _make_box_style(Color(0.04, 0.04, 0.07, 0.98), b_col, 2)
-		bfsb.shadow_size = 0
+		var bfsb := _make_box_style(Color(0.04, 0.04, 0.07, 0.98), b_col.lightened(0.16) if b_lid != "" else b_col, 2)
+		bfsb.shadow_size = 4 if b_lid != "" else 0
+		bfsb.shadow_color = Color(1.0, 0.62, 0.16, 0.38) if b_lid != "" else Color(0, 0, 0, 0)
 		bfsb.content_margin_left = 2
 		bfsb.content_margin_right = 2
 		bfsb.content_margin_top = 2
@@ -2774,7 +2752,7 @@ func _rebuild_gear_paperdoll_ui() -> void:
 		b_ic.texture = _get_gear_item_icon(b_it)
 		b_ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		b_ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		b_ic.modulate = Color.WHITE if (str(b_it.get("legendary_id", "")) != "" or b_rar == "common") else Color.WHITE.lerp(b_col.lightened(0.42), 0.12)
+		b_ic.modulate = Color.WHITE if (b_lid != "" or b_rar == "common") else Color.WHITE.lerp(b_col.lightened(0.42), 0.12)
 		b_frame.add_child(b_ic)
 
 		var b_info := VBoxContainer.new()
@@ -2839,13 +2817,9 @@ func _rebuild_gear_paperdoll_ui() -> void:
 		b_btns.add_theme_constant_override("separation", 4)
 		b_row.add_child(b_btns)
 
-		var eq_btn := Button.new()
-		eq_btn.custom_minimum_size = Vector2(72, 26)
-		eq_btn.focus_mode = Control.FOCUS_NONE
-		eq_btn.text = "装备 ▲" if is_upg else "装备"
-		eq_btn.add_theme_font_size_override("font_size", 11)
-		eq_btn.add_theme_color_override("font_color", Color(0.90, 1.0, 0.92) if is_upg else Color(0.88, 0.88, 0.94))
-		_apply_btn_style(eq_btn, Color(0.16, 0.42, 0.24) if is_upg else Color(0.16, 0.16, 0.24), Color(0.36, 0.88, 0.52) if is_upg else Color(0.46, 0.46, 0.58), 2)
+		var eq_btn := UiWidgets.ForgedMiniButton.new()
+		eq_btn.custom_minimum_size = Vector2(74, 26)
+		eq_btn.configure("装备 ▲" if is_upg else "装备", "emerald" if is_upg else "iron", _ui_font, 11, is_upg)
 		var uid_eq: String = b_uid
 		var sl_eq: String = b_slot
 		eq_btn.pressed.connect(func():
@@ -2858,13 +2832,9 @@ func _rebuild_gear_paperdoll_ui() -> void:
 		)
 		b_btns.add_child(eq_btn)
 
-		var sal_btn := Button.new()
-		sal_btn.custom_minimum_size = Vector2(72, 22)
-		sal_btn.focus_mode = Control.FOCUS_NONE
-		sal_btn.text = "拆 +%d金" % salv_g
-		sal_btn.add_theme_font_size_override("font_size", 10)
-		sal_btn.add_theme_color_override("font_color", Color(0.96, 0.82, 0.56))
-		_apply_btn_style(sal_btn, Color(0.20, 0.13, 0.11), Color(0.68, 0.48, 0.26), 2)
+		var sal_btn := UiWidgets.ForgedMiniButton.new()
+		sal_btn.custom_minimum_size = Vector2(74, 23)
+		sal_btn.configure("拆 +%d金" % salv_g, "bronze", _ui_font, 10, false)
 		var uid_sal: String = b_uid
 		sal_btn.pressed.connect(func():
 			if GameData.salvage_bag_item(uid_sal) > 0:
@@ -3786,8 +3756,14 @@ func _process(delta: float) -> void:
 			for gb in _gear_slot_btns:
 				if is_instance_valid(gb):
 					gb.tick(delta)
+			if _hero_pedestal != null and is_instance_valid(_hero_pedestal):
+				_hero_pedestal.tick(delta)
 			if _gear_enh_btn != null and is_instance_valid(_gear_enh_btn):
 				_gear_enh_btn.tick(delta)
+		elif _armory_tab == "glyphs":
+			for gc in _glyph_cards:
+				if is_instance_valid(gc):
+					gc.tick(delta)
 
 	if _result_panel != null and _result_panel.visible:
 		_result_primary_btn.tick(delta)

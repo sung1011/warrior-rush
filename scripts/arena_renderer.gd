@@ -1274,12 +1274,13 @@ static func draw_vfx_additive_layer(arena: CombatArena, c: CanvasItem) -> void:
 			c.draw_circle(osp, 6.2 * z, ocol)
 			c.draw_circle(osp, 2.8 * z, Color(1.0, 1.0, 0.95))
 
-	# 5. 战士实时武器剑尖光带拖尾 + 常驻发光特效
+	# 5. 战士实时武器剑尖光带拖尾 + 传奇/品质武器常驻元素发光特效
 	var w := arena.warrior
 	if w.state != WarriorEntity.State.DEAD:
 		_draw_weapon_ribbon_trail(arena, c, z)
 		var wsp := arena._world_to_screen(w.pos + w.lunge_offset) + Vector2(0.0, -w.leap_height * z)
 		var wr := w.get_current_radius() * z
+		_draw_legendary_weapon_aura(arena, c, wsp, wr, z, glow_tex, star_tex)
 
 		if w.weapon_id == "shadowmourne" and w.shadowmourne_stacks > 0:
 			var sm_cap := 8.0 if GameData.get_legendary_stars("shadowmourne") >= 3 else 10.0
@@ -1287,8 +1288,11 @@ static func draw_vfx_additive_layer(arena: CombatArena, c: CanvasItem) -> void:
 				var ang := arena._torch_phase * 0.88 + float(i) * (TAU / sm_cap)
 				var orb := wsp + Vector2(cos(ang), sin(ang)) * (wr * 1.78)
 				if glow_tex != null:
-					_draw_tex_centered(c, glow_tex, orb, 28.0 * z, 0.0, Color(0.78, 0.28, 1.0, 0.58))
-				c.draw_circle(orb, 3.6 * z, Color(0.96, 0.80, 1.0, 0.96))
+					_draw_tex_centered(c, glow_tex, orb, 34.0 * z, 0.0, Color(0.84, 0.30, 1.0, 0.68))
+				c.draw_circle(orb, 4.2 * z, Color(0.98, 0.84, 1.0, 0.98))
+			if w.shadowmourne_stacks >= int(sm_cap) - 1:
+				var surge_p := 0.82 + 0.18 * sin(arena._torch_phase * 5.0)
+				c.draw_arc(wsp, wr * 1.82, 0.0, TAU, 28, Color(0.92, 0.34, 1.0, 0.56 * surge_p), 2.8 * z)
 
 		if w.is_avatar_active():
 			var pulse := 1.0 + sin(arena._torch_phase * 2.5) * 0.08
@@ -1604,3 +1608,60 @@ static func _build_jagged_bolt(p1: Vector2, p2: Vector2, segs: int, amp: float, 
 		pts.append(p1.lerp(p2, t) + perp * h)
 	pts.append(p2)
 	return pts
+
+static func _draw_legendary_weapon_aura(arena: CombatArena, c: CanvasItem, wsp: Vector2, wr: float, z: float, glow_tex: Texture2D, star_tex: Texture2D) -> void:
+	var w := arena.warrior
+	var sword_angle := w.spin_angle if w.state == WarriorEntity.State.BLADESTORM else (w.visual_facing + w.get_weapon_swing_offset())
+	var wp_len := wr * (3.10 if w.spec_id == "arms" else 2.75)
+	var b_dir := Vector2(cos(sword_angle), sin(sword_angle))
+	var b_hilt := wsp + b_dir * (wr * 0.65)
+	var b_mid := wsp + b_dir * (wp_len * 0.56)
+	var b_tip := wsp + b_dir * (wp_len * 0.98)
+	var pulse := 0.84 + 0.16 * sin(arena._torch_phase * 2.8)
+
+	match w.weapon_id:
+		"thunderfury":
+			# 雷霆之怒·风剑：青白等离子刃鞘 + 双叉高频电弧 + 飓风风暴核心
+			if glow_tex != null:
+				_draw_tex_centered(c, glow_tex, b_mid, wr * 3.1 * pulse, 0.0, Color(0.26, 0.88, 1.0, 0.42))
+				_draw_tex_centered(c, glow_tex, b_tip, wr * 1.9 * pulse, 0.0, Color(0.72, 0.98, 1.0, 0.50))
+			c.draw_line(b_hilt, b_tip, Color(0.30, 0.86, 1.0, 0.46), 11.0 * z)
+			c.draw_line(b_hilt, b_tip, Color(0.86, 0.99, 1.0, 0.80), 3.6 * z)
+			var bolt1 := _build_jagged_bolt(b_hilt, b_tip, 5, 7.5 * z, 11)
+			var bolt2 := _build_jagged_bolt(b_hilt, b_tip, 4, 5.5 * z, 29)
+			c.draw_polyline(bolt1, Color(0.40, 0.94, 1.0, 0.88), 2.4 * z)
+			c.draw_polyline(bolt2, Color(0.92, 0.99, 1.0, 0.85), 1.4 * z)
+			if star_tex != null:
+				_draw_tex_centered(c, star_tex, b_hilt, 22.0 * z * pulse, arena._torch_phase * 1.2, Color(0.56, 0.96, 1.0, 0.72))
+		"shadowmourne":
+			# 影之哀伤：暗紫灵魂烈焰斧刃光晕 + 符文寒芒 + 飘升魂火微粒
+			if glow_tex != null:
+				_draw_tex_centered(c, glow_tex, b_mid, wr * 3.2 * pulse, 0.0, Color(0.80, 0.24, 1.0, 0.46))
+				_draw_tex_centered(c, glow_tex, b_tip, wr * 2.2 * pulse, 0.0, Color(1.0, 0.34, 0.86, 0.42))
+			c.draw_line(b_mid, b_tip, Color(0.82, 0.24, 1.0, 0.56), 13.0 * z)
+			c.draw_line(b_mid, b_tip, Color(0.98, 0.84, 1.0, 0.82), 3.8 * z)
+			for si in range(3):
+				var ft := fmod(arena._torch_phase * 0.45 + float(si) * 0.33, 1.0)
+				var sp_pos := b_mid.lerp(b_tip, ft) + Vector2(sin(arena._torch_phase * 3.0 + float(si) * 2.1) * 8.0 * z, -ft * 16.0 * z)
+				c.draw_circle(sp_pos, (3.6 - ft * 1.6) * z, Color(0.92, 0.44, 1.0, (1.0 - ft) * 0.92))
+		"earthshaker":
+			# 裂地者战锤：炽热熔岩锤头核心 + 岩浆裂纹热浪 + 飞溅炉火余烬
+			if glow_tex != null:
+				_draw_tex_centered(c, glow_tex, b_tip, wr * 3.4 * pulse, 0.0, Color(1.0, 0.44, 0.10, 0.50))
+				_draw_tex_centered(c, glow_tex, b_tip, wr * 1.8 * pulse, 0.0, Color(1.0, 0.86, 0.34, 0.56))
+			c.draw_line(b_mid, b_tip, Color(1.0, 0.46, 0.12, 0.52), 12.0 * z)
+			for ei in range(4):
+				var ft := fmod(arena._torch_phase * 0.55 + float(ei) * 0.25, 1.0)
+				var ea := sword_angle + sin(float(ei) * 2.3 + arena._torch_phase) * 1.1
+				var ep := b_tip + Vector2(cos(ea), sin(ea)) * (ft * 22.0 * z) + Vector2(0.0, -ft * 12.0 * z)
+				c.draw_circle(ep, (3.2 - ft * 1.5) * z, Color(1.0, 0.72, 0.20, (1.0 - ft) * 0.95))
+		_:
+			# 非传奇精良/稀有/史诗/套装武器：按品质在剑尖呈现柔和附魔流光
+			var eq_wp := GameData.get_equipped_item("weapon")
+			var r_rank := GameData.get_rarity_rank(str(eq_wp.get("rarity", "common")))
+			if r_rank >= 2 and glow_tex != null:
+				var r_col: Color = GameData.get_rarity_info(str(eq_wp.get("rarity", "rare"))).get("color", Color(0.40, 0.78, 1.0))
+				var intensity := 0.18 + float(r_rank - 2) * 0.08
+				_draw_tex_centered(c, glow_tex, b_tip, wr * (1.5 + float(r_rank) * 0.18) * pulse, 0.0, Color(r_col.r, r_col.g, r_col.b, intensity))
+				c.draw_line(b_mid, b_tip, Color(r_col.r, r_col.g, r_col.b, intensity * 1.35), 4.0 * z)
+
