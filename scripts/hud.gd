@@ -32,6 +32,7 @@ var _title_start_btn: Button
 var _title_armory_btn: Button
 var _title_talent_btn: Button
 var _title_mute_btn: Button
+var _title_gm_btn: Button
 
 # 电影感非阻挡进场横幅（房间/首领入场/Boss P2 狂暴）
 var _banner_panel: PanelContainer
@@ -175,6 +176,10 @@ var _result_armory_default_tab: String = "talents"
 var _pending_next_key: int = 1
 var _pending_retry_key: int = 1
 var _reopen_result_after_armory: bool = false
+
+var _gm_panel: PanelContainer
+var _gm_reset_btn: Button
+var _gm_reset_armed: bool = false
 
 var _pulse_t: float = 0.0
 var _last_vp_h: float = -1.0
@@ -569,6 +574,7 @@ func _build_ui() -> void:
 	_combat_hud_root.move_child(_more_drawer, -1)
 	_build_armory_modal()
 	_build_result_modal()
+	_build_gm_modal()
 	_apply_viewport_layout()
 
 func is_menu_drawer_open() -> bool:
@@ -700,6 +706,14 @@ func _build_title_overlay(root: Control) -> void:
 	_title_bot_veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_title_bot_veil.texture = _make_vertical_gradient(Color(0.025, 0.02, 0.04, 0.0), Color(0.025, 0.02, 0.04, 0.94))
 	_title_overlay.add_child(_title_bot_veil)
+
+	# 左上角 GM 调试入口按钮（与右上角音效键左右对称）
+	_title_gm_btn = _make_small_icon_btn("GM", Color(0.22, 0.14, 0.30, 0.92), Color(0.76, 0.52, 0.98))
+	_title_gm_btn.position = Vector2(16, 16)
+	_title_gm_btn.size = Vector2(62, 40)
+	_title_gm_btn.add_theme_color_override("font_color", Color(0.92, 0.82, 1.0))
+	_title_gm_btn.pressed.connect(open_gm_modal)
+	_title_overlay.add_child(_title_gm_btn)
 
 	# 右上角音效切换快捷按钮
 	_title_mute_btn = _make_small_icon_btn(SfxManager.get_audio_mode_label(), Color(0.14, 0.13, 0.20, 0.90), Color(0.62, 0.50, 0.30))
@@ -1516,6 +1530,141 @@ func _build_result_modal() -> void:
 	)
 	vbox.add_child(_result_secondary_btn)
 
+func _build_gm_modal() -> void:
+	_gm_panel = PanelContainer.new()
+	_gm_panel.position = Vector2(36, 300)
+	_gm_panel.size = Vector2(468, 304)
+	_gm_panel.visible = false
+	var sb := _make_box_style(Color(0.10, 0.09, 0.16, 0.98), Color(0.78, 0.54, 1.0, 0.95), 16)
+	sb.content_margin_left = 18
+	sb.content_margin_right = 18
+	sb.content_margin_top = 16
+	sb.content_margin_bottom = 16
+	_gm_panel.add_theme_stylebox_override("panel", sb)
+	_modal_backdrop.add_child(_gm_panel)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 12)
+	_gm_panel.add_child(vbox)
+
+	var title := Label.new()
+	title.text = "★ GM 调试面板 ★"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 19)
+	title.add_theme_color_override("font_color", Color(0.88, 0.72, 1.0))
+	title.add_theme_color_override("font_outline_color", Color(0.05, 0.03, 0.08, 0.95))
+	title.add_theme_constant_override("outline_size", 3)
+	vbox.add_child(title)
+
+	var sub := Label.new()
+	sub.text = "快捷测试（仅主界面生效，便于反复体验开局流程）"
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub.add_theme_font_size_override("font_size", 12)
+	sub.add_theme_color_override("font_color", Color(0.76, 0.74, 0.86))
+	vbox.add_child(sub)
+
+	var cmd_list := VBoxContainer.new()
+	cmd_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	cmd_list.add_theme_constant_override("separation", 10)
+	vbox.add_child(cmd_list)
+
+	# 指令 1：初始化玩家数据（二次确认防误点）
+	var reset_card := PanelContainer.new()
+	var r_sb := _make_box_style(Color(0.14, 0.11, 0.20, 0.96), Color(0.68, 0.34, 0.38, 0.90), 12)
+	r_sb.content_margin_left = 12
+	r_sb.content_margin_right = 12
+	r_sb.content_margin_top = 10
+	r_sb.content_margin_bottom = 10
+	reset_card.add_theme_stylebox_override("panel", r_sb)
+	cmd_list.add_child(reset_card)
+
+	var rv := VBoxContainer.new()
+	rv.add_theme_constant_override("separation", 8)
+	reset_card.add_child(rv)
+
+	var r_desc := Label.new()
+	r_desc.text = "清空装备、金币、强化、勇气、天赋、铭文、传奇与层数，\n恢复为 M+1 · 平均装等 1 全身白装开局（保留音效/手型）。"
+	r_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	r_desc.add_theme_font_size_override("font_size", 12)
+	r_desc.add_theme_color_override("font_color", Color(0.88, 0.84, 0.90))
+	rv.add_child(r_desc)
+
+	_gm_reset_btn = Button.new()
+	_gm_reset_btn.custom_minimum_size = Vector2(0, 44)
+	_gm_reset_btn.focus_mode = Control.FOCUS_NONE
+	_gm_reset_btn.add_theme_font_size_override("font_size", 15)
+	_gm_reset_btn.pressed.connect(func():
+		if not _gm_reset_armed:
+			_gm_reset_armed = true
+			SfxManager.play("ui_click", 0.03, -1.0)
+			_refresh_gm_reset_btn()
+		else:
+			_execute_gm_reset_player_data()
+	)
+	rv.add_child(_gm_reset_btn)
+	_refresh_gm_reset_btn()
+
+	var close_btn := Button.new()
+	close_btn.custom_minimum_size = Vector2(0, 42)
+	close_btn.focus_mode = Control.FOCUS_NONE
+	close_btn.text = "关闭"
+	close_btn.add_theme_font_size_override("font_size", 14)
+	_apply_btn_style(close_btn, Color(0.20, 0.19, 0.28), Color(0.56, 0.52, 0.68), 10)
+	close_btn.pressed.connect(close_gm_modal)
+	vbox.add_child(close_btn)
+
+func _refresh_gm_reset_btn() -> void:
+	if _gm_reset_btn == null:
+		return
+	if _gm_reset_armed:
+		_gm_reset_btn.text = "确认初始化玩家数据？（再次点击立即清空）"
+		_gm_reset_btn.add_theme_color_override("font_color", Color(1.0, 0.94, 0.88))
+		_apply_btn_style(_gm_reset_btn, Color(0.76, 0.14, 0.18), Color(1.0, 0.54, 0.50), 10)
+	else:
+		_gm_reset_btn.text = "初始化玩家数据"
+		_gm_reset_btn.add_theme_color_override("font_color", Color(1.0, 0.88, 0.84))
+		_apply_btn_style(_gm_reset_btn, Color(0.42, 0.16, 0.20), Color(0.92, 0.44, 0.44), 10)
+
+func is_gm_modal_open() -> bool:
+	return _gm_panel != null and _gm_panel.visible
+
+func open_gm_modal() -> void:
+	if arena == null or arena.phase != CombatArena.RunPhase.TITLE or _gm_panel == null:
+		return
+	SfxManager.play("ui_click", 0.03, -2.0)
+	_gm_reset_armed = false
+	_refresh_gm_reset_btn()
+	if _armory_panel != null:
+		_armory_panel.visible = false
+	if _result_panel != null:
+		_result_panel.visible = false
+	if _anima_panel != null:
+		_anima_panel.visible = false
+	_modal_backdrop.visible = true
+	var vp_h := _get_vp_h()
+	_gm_panel.position = Vector2(36.0, maxf(80.0 + _safe_top_inset, (vp_h - _gm_panel.size.y) * 0.5))
+	_pop_modal(_gm_panel)
+
+func close_gm_modal() -> void:
+	_gm_reset_armed = false
+	_refresh_gm_reset_btn()
+	if _gm_panel != null:
+		_gm_panel.visible = false
+	if _modal_backdrop != null and not (_armory_panel != null and _armory_panel.visible) and not (_result_panel != null and _result_panel.visible) and not (_anima_panel != null and _anima_panel.visible):
+		_modal_backdrop.visible = false
+
+func _execute_gm_reset_player_data() -> void:
+	GameData.reset_all_player_data()
+	_selected_gear_slot = "weapon"
+	_gear_bag_show_all = false
+	_talent_paragon_mode = false
+	_last_armory_badge_mode = -1
+	close_gm_modal()
+	if arena != null:
+		arena.return_to_title()
+	SfxManager.play("anima", 0.04, 0.5)
+	show_banner("★ 玩家数据已初始化 ★", "已重置为 M+1 · 平均装等 1 全身白装开局", Color(0.78, 0.56, 1.0))
+
 func open_armory(from_result: bool = false, default_tab: String = "loadout") -> void:
 	if arena == null:
 		return
@@ -1540,6 +1689,9 @@ func open_armory(from_result: bool = false, default_tab: String = "loadout") -> 
 	_modal_backdrop.visible = true
 	_anima_panel.visible = false
 	_result_panel.visible = false
+	if _gm_panel != null:
+		_gm_panel.visible = false
+		_gm_reset_armed = false
 	_pop_modal(_armory_panel)
 	_refresh_armory_ui()
 
@@ -2856,12 +3008,14 @@ func _apply_viewport_layout() -> void:
 	if _title_hint_lbl != null:
 		_title_hint_lbl.position = Vector2(24.0, 872.0 + extra_h)
 
-	# 3. 战备库、心能 3 选 1 与结算弹窗按当前视口高度垂直居中
+	# 3. 战备库、心能 3 选 1、GM 面板与结算弹窗按当前视口高度垂直居中
 	if _armory_panel != null:
 		_armory_panel.position = Vector2(16.0, maxf(24.0 + top_in, (vp_h - _armory_panel.size.y) * 0.5))
 	_position_anima_panel()
 	if _result_panel != null:
 		_result_panel.position = Vector2(32.0, maxf(48.0 + top_in, (vp_h - _result_panel.size.y) * 0.5))
+	if _gm_panel != null:
+		_gm_panel.position = Vector2(36.0, maxf(80.0 + top_in, (vp_h - _gm_panel.size.y) * 0.5))
 
 func _layout_skill_arc() -> void:
 	var top_in := _safe_top_inset
@@ -2898,6 +3052,8 @@ func _layout_skill_arc() -> void:
 			_combo_panel.position.x = 12.0
 		if _title_mute_btn != null:
 			_title_mute_btn.position = Vector2(16.0, 16.0 + top_in)
+		if _title_gm_btn != null:
+			_title_gm_btn.position = Vector2(462.0, 16.0 + top_in)
 	else:
 		if _key_crest != null:
 			_key_crest.position = Vector2(12.0, 12.0 + top_in)
@@ -2915,6 +3071,8 @@ func _layout_skill_arc() -> void:
 			_combo_panel.position.x = 368.0
 		if _title_mute_btn != null:
 			_title_mute_btn.position = Vector2(458.0, 16.0 + top_in)
+		if _title_gm_btn != null:
+			_title_gm_btn.position = Vector2(16.0, 16.0 + top_in)
 
 func _toggle_hand_mode() -> void:
 	left_handed = not left_handed
@@ -3549,6 +3707,9 @@ func hide_modals() -> void:
 	dismiss_altar_pacts()
 	_armory_panel.visible = false
 	_result_panel.visible = false
+	if _gm_panel != null:
+		_gm_panel.visible = false
+	_gm_reset_armed = false
 	_reopen_result_after_armory = false
 	_opened_armory_from_title = false
 

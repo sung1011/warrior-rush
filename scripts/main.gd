@@ -96,6 +96,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		if _key_leap_held:
 			_cancel_key_leap(true)
 			return
+		if hud.is_gm_modal_open():
+			hud.close_gm_modal()
+			return
 		if arena.phase == CombatArena.RunPhase.ARMORY:
 			hud._close_armory()
 			return
@@ -108,6 +111,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 
 	if arena.phase == CombatArena.RunPhase.TITLE:
+		if hud.is_gm_modal_open():
+			return
 		if k.keycode == KEY_SPACE or k.keycode == KEY_ENTER:
 			arena.begin_run_from_title()
 		elif k.keycode == KEY_TAB:

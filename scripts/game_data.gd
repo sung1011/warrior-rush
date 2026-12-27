@@ -1719,6 +1719,42 @@ func save_progress() -> void:
 		f.store_string(JSON.stringify(payload, "\t"))
 		f.close()
 
+func reset_all_player_data() -> void:
+	unlocked_legendaries.clear()
+	unseen_legendaries.clear()
+	legendary_ilvl.clear()
+	legendary_stars.clear()
+	legendary_shards.clear()
+	selected_spec_id = "arms"
+	equipped_weapon_id = ""
+	equipped_trinket_id = ""
+	gold = 0
+	equipped_gear.clear()
+	gear_bag.clear()
+	slot_enhancements.clear()
+	auto_salvage_rank = 0
+	total_boss_kills = 0
+	next_gear_uid = 1
+	unseen_gear_uids.clear()
+	valor_points = 30
+	highest_key_cleared = 0
+	current_key_level = 1
+	max_key_unlocked = 1
+	best_times.clear()
+	talent_ranks.clear()
+	paragon_ranks.clear()
+	spec_boss_scores.clear()
+	spec_best_keys.clear()
+	career_stats.clear()
+	unlocked_glyphs.clear()
+	unseen_glyphs.clear()
+	equipped_glyphs.clear()
+	last_score_delta = 0
+	last_unlocked_glyphs.clear()
+	_ensure_equipped_gear_ready()
+	_sync_equipped_legendary_ids()
+	save_progress()
+
 func load_progress() -> void:
 	if not FileAccess.file_exists(SAVE_PATH):
 		return
