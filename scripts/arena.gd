@@ -99,6 +99,7 @@ var hitstop_timer: float = 0.0
 var screen_flash_alpha: float = 0.0
 var screen_flash_color: Color = Color.WHITE
 var execute_vignette: float = 0.0
+var _execute_slowmo_timer: float = 0.0
 var _parry_cue_cd: float = 0.0
 var _shield_block_sfx_cd: float = 0.0
 var _thorns_recoil_cd: float = 0.0
@@ -359,6 +360,8 @@ func start_new_run(p_key_level: int, start_in_title: bool = false) -> void:
 	leap_aim_canceled = false
 	leap_slowmo_remaining = 0.0
 	hitstop_timer = 0.0
+	execute_vignette = 0.0
+	_execute_slowmo_timer = 0.0
 	shake_intensity = 0.0
 	_frame_shake = Vector2.ZERO
 	cam_punch = Vector2.ZERO
@@ -850,10 +853,10 @@ func _process(delta: float) -> void:
 	var raw_dt := minf(delta, 0.05)
 
 	screen_flash_alpha = maxf(0.0, screen_flash_alpha - raw_dt * 3.8)
-	execute_vignette = maxf(0.0, execute_vignette - raw_dt * 2.5)
+	execute_vignette = maxf(0.0, execute_vignette - raw_dt * 1.45)
 	shake_intensity = maxf(0.0, shake_intensity - raw_dt * 38.0)
 	cam_punch = cam_punch.lerp(Vector2.ZERO, clampf(raw_dt * 15.0, 0.0, 1.0))
-	zoom_punch = lerpf(zoom_punch, 0.0, clampf(raw_dt * 12.0, 0.0, 1.0))
+	zoom_punch = lerpf(zoom_punch, 0.0, clampf(raw_dt * 10.5, 0.0, 1.0))
 	_frame_shake = Vector2(randf_range(-shake_intensity, shake_intensity), randf_range(-shake_intensity, shake_intensity)) if shake_intensity > 0.25 else Vector2.ZERO
 
 	if paused_by_menu or phase == RunPhase.TITLE or phase == RunPhase.ANIMA_SELECT or phase == RunPhase.ARMORY or phase == RunPhase.VICTORY or phase == RunPhase.DEFEAT:
@@ -874,9 +877,15 @@ func _process(delta: float) -> void:
 		return
 
 	var time_scale := 1.0
+	if _execute_slowmo_timer > 0.0:
+		_execute_slowmo_timer = maxf(0.0, _execute_slowmo_timer - raw_dt)
+		if _execute_slowmo_timer < 0.08:
+			time_scale = minf(time_scale, lerpf(0.26, 1.0, clampf(1.0 - _execute_slowmo_timer / 0.08, 0.0, 1.0)))
+		else:
+			time_scale = minf(time_scale, 0.26)
 	if is_aiming_leap and leap_slowmo_remaining > 0.0:
 		leap_slowmo_remaining = maxf(0.0, leap_slowmo_remaining - raw_dt)
-		time_scale = GameData.LEAP_SLOWMO_SCALE
+		time_scale = minf(time_scale, GameData.LEAP_SLOWMO_SCALE)
 
 	var sim_dt := raw_dt * time_scale
 	# 在分岔选门和祭坛血契思考时不扣冲层计时，消除决策焦虑
@@ -1129,8 +1138,9 @@ func _update_post_process(dt: float) -> void:
 
 	if _vignette_mat != null:
 		var low_hp := clampf((0.32 - warrior.hp / maxf(1.0, warrior.max_hp)) / 0.32, 0.0, 1.0) if fighting else 0.0
-		var crimson := maxf(execute_vignette, low_hp * (0.45 + 0.35 * sin(_torch_phase * 1.4)))
+		var crimson := maxf(execute_vignette * 0.72, low_hp * (0.45 + 0.35 * sin(_torch_phase * 1.4)))
 		_vignette_mat.set_shader_parameter("crimson_pulse", crimson)
+		_vignette_mat.set_shader_parameter("execute_focus", clampf(execute_vignette, 0.0, 1.0))
 		_vignette_mat.set_shader_parameter("avatar_glow", _aura_avatar * (0.75 + 0.25 * sin(_torch_phase * 1.8)))
 		_vignette_mat.set_shader_parameter("slowmo_tint", 1.0 if (is_aiming_leap and leap_slowmo_remaining > 0.0) else 0.0)
 		_vignette_mat.set_shader_parameter("impact_flash", screen_flash_alpha)
@@ -2112,14 +2122,16 @@ func _do_bladestorm_tick() -> void:
 	var r := warrior.get_bladestorm_radius()
 	SfxManager.play_combo("whirlwind", combo_count, -1.5)
 	_break_destructibles_in_radius(warrior.pos, r)
-	# 旋风边缘火星与尘浪
-	var spark_col := Color(1.0, 0.56, 0.16) if warrior.bladestorm_overloaded else Color(1.0, 0.86, 0.48)
-	for i in range(6 if warrior.bladestorm_overloaded else 4):
-		var a := warrior.spin_angle + float(i) * (TAU / 4.0) + randf_range(-0.3, 0.3)
-		var rim := warrior.pos + Vector2(cos(a), sin(a)) * (r * 0.82)
-		var tang := Vector2(-sin(a), cos(a)) * 185.0 + Vector2(cos(a), sin(a)) * 60.0
-		vfx_items.append(VfxItem.make_spark(rim, tang, spark_col, randf_range(3.0, 5.2), 0.28))
-	vfx_items.append(VfxItem.make_smoke(warrior.pos + Vector2(randf_range(-20, 20), randf_range(-20, 20)), Vector2(randf_range(-40, 40), randf_range(-40, 40)), 14.0, 34.0, Color(0.45, 0.38, 0.34, 0.24), 0.36))
+	# M3 剑刃风暴离心金属钢屑与烈焰火星（普通寒钢银、过载熔金橙、嗜血猩红）
+	var is_blood := GameData.has_glyph("bs_bloodspin")
+	var spark_col := Color(1.0, 0.54, 0.14) if warrior.bladestorm_overloaded else (Color(1.0, 0.26, 0.34) if is_blood else Color(0.84, 0.93, 1.0))
+	var spark_cnt := 8 if warrior.bladestorm_overloaded else 6
+	for i in range(spark_cnt):
+		var a := warrior.spin_angle + float(i) * (TAU / float(spark_cnt)) + randf_range(-0.22, 0.22)
+		var rim := warrior.pos + Vector2(cos(a), sin(a)) * (r * randf_range(0.76, 0.96))
+		var tang := Vector2(-sin(a), cos(a)) * randf_range(210.0, 275.0) + Vector2(cos(a), sin(a)) * 75.0
+		vfx_items.append(VfxItem.make_spark(rim, tang, spark_col, randf_range(3.2, 5.4), 0.30))
+	vfx_items.append(VfxItem.make_smoke(warrior.pos + Vector2(randf_range(-20, 20), randf_range(-20, 20)), Vector2(randf_range(-45, 45), randf_range(-45, 45)), 16.0, 38.0, Color(0.46, 0.42, 0.40, 0.24), 0.36))
 
 	var lightning_procced := false
 	var bs_sunder := GameData.has_glyph("bs_sunder")
@@ -2342,23 +2354,27 @@ func _on_leap_land() -> void:
 	var dmg := warrior.atk * GameData.LEAP_DMG_MULT * (1.0 + float(li_rank) * 0.10) * (1.0 + dist_bonus)
 
 	SfxManager.play("leap_land", 0.05, 2.5)
-	_trigger_hitstop(0.050)
-	_add_shake(14.5)
-	_add_cam_punch(Vector2(0.0, 14.0), 0.042)
-	_add_decal(VfxItem.make_crater(warrior.pos, leap_r * 1.1))
-	vfx_items.append(VfxItem.make_shockwave(warrior.pos, 22.0, leap_r * 1.22, Color(1.0, 0.56, 0.20), 0.38, 10.0))
-	vfx_items.append(VfxItem.make_shockwave(warrior.pos, 10.0, leap_r * 0.78, Color(1.0, 0.90, 0.45), 0.26, 6.0))
-	vfx_items.append(VfxItem.make_light_burst(warrior.pos, leap_r * 1.25, Color(1.0, 0.66, 0.22), 0.26))
-	vfx_items.append(VfxItem.make_hit_star(warrior.pos, 86.0, Color(1.0, 0.88, 0.45), 0.22))
-	_spawn_sparks(warrior.pos, 20, Color(1.0, 0.65, 0.25))
-	# 飞溅碎石块 + 环状尘浪
-	for i in range(10):
-		var ang := float(i) * (TAU / 10.0) + randf_range(-0.2, 0.2)
-		var spd := randf_range(95.0, 210.0)
-		vfx_items.append(VfxItem.make_debris(warrior.pos, Vector2(cos(ang), sin(ang)) * spd, Color(0.46, 0.42, 0.44), randf_range(4.0, 7.0), randf_range(0.42, 0.62)))
+	_trigger_hitstop(0.054)
+	_add_shake(15.5)
+	_add_cam_punch(Vector2(0.0, 16.0), 0.052)
+	_flash_screen(Color(1.0, 0.46, 0.14), 0.16)
+	_add_decal(VfxItem.make_crater(warrior.pos, leap_r * 1.12))
+	# M3 大跳裂地熔岩：6 道放射状炽热岩浆裂隙 + 双地震冲击波 + 炽红飞石与熔岩火星
+	vfx_items.append(VfxItem.make_lava_crack(warrior.pos, leap_r * 1.06, 2.8))
+	vfx_items.append(VfxItem.make_shockwave(warrior.pos, 22.0, leap_r * 1.28, Color(1.0, 0.48, 0.14), 0.40, 11.5))
+	vfx_items.append(VfxItem.make_shockwave(warrior.pos, 10.0, leap_r * 0.84, Color(1.0, 0.90, 0.42), 0.28, 6.5))
+	vfx_items.append(VfxItem.make_light_burst(warrior.pos, leap_r * 1.38, Color(1.0, 0.56, 0.16), 0.30))
+	vfx_items.append(VfxItem.make_hit_star(warrior.pos, 96.0, Color(1.0, 0.88, 0.42), 0.24))
+	_spawn_sparks(warrior.pos, 24, Color(1.0, 0.58, 0.18))
+	# 飞溅滚烫碎石块 + 炽热尘浪
+	for i in range(12):
+		var ang := float(i) * (TAU / 12.0) + randf_range(-0.18, 0.18)
+		var spd := randf_range(105.0, 225.0)
+		var rock_col := Color(0.95, 0.44, 0.14) if (i % 3 == 0) else Color(0.46, 0.40, 0.42)
+		vfx_items.append(VfxItem.make_debris(warrior.pos, Vector2(cos(ang), sin(ang)) * spd, rock_col, randf_range(4.5, 7.5), randf_range(0.45, 0.65)))
 	for i in range(8):
 		var ang := float(i) * (TAU / 8.0)
-		vfx_items.append(VfxItem.make_smoke(warrior.pos + Vector2(cos(ang), sin(ang)) * 18.0, Vector2(cos(ang), sin(ang)) * 120.0, 16.0, 42.0, Color(0.60, 0.50, 0.42, 0.36), 0.42))
+		vfx_items.append(VfxItem.make_smoke(warrior.pos + Vector2(cos(ang), sin(ang)) * 18.0, Vector2(cos(ang), sin(ang)) * 130.0, 18.0, 46.0, Color(0.72, 0.42, 0.28, 0.36), 0.44))
 	_break_destructibles_in_radius(warrior.pos, leap_r * 1.1)
 
 	var hits := 0
@@ -2471,15 +2487,18 @@ func _trigger_perfect_reflect_bonus(is_high_threat: bool = false) -> void:
 	warrior.recent_perfect_reflect_flash = 0.85
 	warrior.apply_squash(1.22, 0.84)
 	SfxManager.play("reflect_perfect", 0.03, 3.0)
-	_trigger_hitstop(0.058)
-	_add_shake(12.0)
-	_add_cam_punch(Vector2.ZERO, 0.045)
-	_flash_screen(Color(0.42, 0.92, 1.0), 0.28)
-	vfx_items.append(VfxItem.make_shockwave(warrior.pos, 18.0, 145.0, Color(0.45, 0.96, 1.0), 0.36, 9.0))
-	vfx_items.append(VfxItem.make_shockwave(warrior.pos, 10.0, 92.0, Color(1.0, 0.92, 0.55), 0.24, 5.5))
-	vfx_items.append(VfxItem.make_light_burst(warrior.pos, 128.0, Color(0.48, 0.96, 1.0), 0.26))
-	vfx_items.append(VfxItem.make_hit_star(warrior.pos, 78.0, Color(0.75, 0.98, 1.0), 0.22))
-	_spawn_sparks(warrior.pos, 16, Color(0.50, 0.95, 1.0))
+	_trigger_hitstop(0.062)
+	_add_shake(13.5)
+	_add_cam_punch(Vector2.ZERO, 0.056)
+	_flash_screen(Color(0.42, 0.92, 1.0), 0.30)
+	# M3 完美盾反冲击波：湛蓝鎏金棱镜穹顶爆发 + 双谐波冲击环 + 炽亮星芒与飞溅金蓝火星
+	vfx_items.append(VfxItem.make_reflect_burst(warrior.pos, 182.0, 0.48))
+	vfx_items.append(VfxItem.make_shockwave(warrior.pos, 18.0, 155.0, Color(0.45, 0.96, 1.0), 0.38, 9.5))
+	vfx_items.append(VfxItem.make_shockwave(warrior.pos, 10.0, 98.0, Color(1.0, 0.92, 0.55), 0.26, 5.8))
+	vfx_items.append(VfxItem.make_light_burst(warrior.pos, 146.0, Color(0.48, 0.96, 1.0), 0.28))
+	vfx_items.append(VfxItem.make_hit_star(warrior.pos, 92.0, Color(0.82, 0.99, 1.0), 0.24))
+	_spawn_sparks(warrior.pos, 18, Color(0.50, 0.95, 1.0))
+	_spawn_sparks(warrior.pos, 10, Color(1.0, 0.90, 0.45))
 	_spawn_floating_text(warrior.pos + Vector2(0, -56), "弹反!", Color(0.45, 0.94, 1.0), 24, 1.05, 1.60, true)
 	var sm_rank := GameData.get_talent_rank("spell_mastery")
 	if sm_rank > 0:
@@ -2631,26 +2650,31 @@ func try_execute(allow_buffer: bool = true) -> bool:
 
 	stat_executes += 1
 	SfxManager.play("execute", 0.04, 3.5)
-	_trigger_hitstop(0.072)
-	_crit_hitstop_cd = 0.22
-	_add_shake(16.5)
-	_add_cam_punch(dir * 18.0, 0.072)
+	_trigger_hitstop(0.068)
+	_execute_slowmo_timer = 0.24
+	_crit_hitstop_cd = 0.24
+	_add_shake(18.0)
+	_add_cam_punch(dir * 20.0, 0.095)
 	execute_vignette = 1.0
-	_flash_screen(Color(1.0, 0.14, 0.24), 0.28)
-	vfx_items.append(VfxItem.make_afterimage(origin, warrior.get_current_radius(), Color(1.0, 0.18, 0.28), 0.34, dir.angle()))
+	_flash_screen(Color(1.0, 0.14, 0.24), 0.30)
+	vfx_items.append(VfxItem.make_afterimage(origin, warrior.get_current_radius(), Color(1.0, 0.18, 0.28), 0.38, dir.angle()))
 	vfx_items.append(VfxItem.make_execute_slash(origin, target.pos))
-	# 处决目标身上交叉「×」字猩红绝命斩光 + 双侧斩杀弧刃
-	var x_span := 52.0
+	# M3 处决目标交叉「×」字菱形猩红绝命斩光 + 血雾爆裂 + 双侧斩杀弧刃
+	var x_span := 64.0
 	vfx_items.append(VfxItem.make_execute_slash(target.pos + Vector2(-x_span, -x_span), target.pos + Vector2(x_span, x_span), Color(1.0, 0.16, 0.26)))
-	vfx_items.append(VfxItem.make_execute_slash(target.pos + Vector2(x_span, -x_span), target.pos + Vector2(-x_span, x_span), Color(1.0, 0.78, 0.28)))
-	vfx_items.append(VfxItem.make_slash(warrior.pos, dir.angle(), 108.0, 2.6, Color(1.0, 0.18, 0.28), 0.26, 15.0, false))
-	vfx_items.append(VfxItem.make_slash(warrior.pos, dir.angle(), 88.0, 2.2, Color(1.0, 0.84, 0.36), 0.22, 10.0, true))
-	vfx_items.append(VfxItem.make_light_burst(target.pos, 146.0, Color(1.0, 0.20, 0.30), 0.30))
-	vfx_items.append(VfxItem.make_hit_star(target.pos, 104.0, Color(1.0, 0.88, 0.68), 0.26))
-	vfx_items.append(VfxItem.make_shockwave(target.pos, 14.0, 140.0, Color(1.0, 0.18, 0.28), 0.36, 9.0))
-	_add_decal(VfxItem.make_blood_decal(target.pos, 42.0))
-	_spawn_sparks(target.pos, 24, Color(1.0, 0.24, 0.32))
-	_spawn_directional_sparks(target.pos, dir, 14, Color(1.0, 0.86, 0.34))
+	vfx_items.append(VfxItem.make_execute_slash(target.pos + Vector2(x_span, -x_span), target.pos + Vector2(-x_span, x_span), Color(1.0, 0.80, 0.28)))
+	vfx_items.append(VfxItem.make_slash(warrior.pos, dir.angle(), 114.0, 2.7, Color(1.0, 0.18, 0.28), 0.30, 16.0, false))
+	vfx_items.append(VfxItem.make_slash(warrior.pos, dir.angle(), 92.0, 2.3, Color(1.0, 0.86, 0.36), 0.25, 11.0, true))
+	vfx_items.append(VfxItem.make_light_burst(target.pos, 162.0, Color(1.0, 0.18, 0.28), 0.34))
+	vfx_items.append(VfxItem.make_hit_star(target.pos, 116.0, Color(1.0, 0.90, 0.72), 0.30))
+	vfx_items.append(VfxItem.make_shockwave(target.pos, 16.0, 158.0, Color(1.0, 0.18, 0.28), 0.40, 10.5))
+	vfx_items.append(VfxItem.make_shockwave(target.pos, 10.0, 104.0, Color(1.0, 0.84, 0.34), 0.28, 6.0))
+	for bi in range(6):
+		var ba := float(bi) * (TAU / 6.0) + randf_range(-0.2, 0.2)
+		vfx_items.append(VfxItem.make_smoke(target.pos + Vector2(cos(ba), sin(ba)) * 12.0, Vector2(cos(ba), sin(ba)) * 115.0, 14.0, 40.0, Color(0.76, 0.08, 0.16, 0.44), 0.42))
+	_add_decal(VfxItem.make_blood_decal(target.pos, 46.0))
+	_spawn_sparks(target.pos, 26, Color(1.0, 0.22, 0.32))
+	_spawn_directional_sparks(target.pos, dir, 16, Color(1.0, 0.86, 0.34))
 
 	var res := _deal_warrior_damage(target, dmg, true, true, true, false, false, true, "execute")
 	_gain_rage(GameData.EXECUTE_RAGE_GAIN)
@@ -2722,8 +2746,10 @@ func _deal_warrior_damage(target: EnemyEntity, base_dmg: float, force_crit: bool
 	vfx_items.append(VfxItem.make_hit_star(target.pos + Vector2(randf_range(-6, 6), randf_range(-6, 6)), star_sz, hit_col, 0.18 if is_crit else 0.13))
 	_spawn_directional_sparks(target.pos, (target.pos - warrior.pos).normalized(), 10 if is_crit else 4, hit_col)
 	if is_crit and not is_rapid_tick and not is_execute:
-		vfx_items.append(VfxItem.make_shockwave(target.pos, 8.0, 44.0, Color(1.0, 0.88, 0.32), 0.19, 4.5))
-		vfx_items.append(VfxItem.make_light_burst(target.pos, 52.0, Color(1.0, 0.84, 0.28), 0.16))
+		vfx_items.append(VfxItem.make_shockwave(target.pos, 8.0, 48.0, Color(1.0, 0.88, 0.32), 0.20, 5.0))
+		vfx_items.append(VfxItem.make_light_burst(target.pos, 58.0, Color(1.0, 0.84, 0.28), 0.17))
+	elif blocked and not is_rapid_tick:
+		vfx_items.append(VfxItem.make_shockwave(target.pos, 6.0, 32.0, Color(0.56, 0.90, 1.0), 0.17, 4.2))
 
 	var txt := str(int(round(final_dmg)))
 	if blocked:

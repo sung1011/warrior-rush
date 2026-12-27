@@ -1350,25 +1350,61 @@ static func draw_vfx_additive_layer(arena: CombatArena, c: CanvasItem) -> void:
 			if rune_tex != null:
 				_draw_tex_centered(c, rune_tex, wsp, wr * 3.6 * pulse, arena._torch_phase * 0.35, Color(1.0, 0.88, 0.32, 0.62))
 
-		if w.state == WarriorEntity.State.BLADESTORM:
-			var bs_r := w.get_bladestorm_radius() * z
-			var bs_col := Color(1.0, 0.48, 0.12) if w.bladestorm_overloaded else Color(1.0, 0.84, 0.46)
-			# 外亮内透降噪：大幅降低中心旋涡不透明度，确保怪堆与大风车期间仍能清晰看清战士、红圈与弹反闪星
+		if w.state == WarriorEntity.State.LEAPING and w.leap_height > 10.0:
+			# M3 大跳高空俯冲气流拖尾 + 落点熔岩冲击预警环
+			var g_sp := arena._world_to_screen(w.pos)
+			var dest_sp := arena._world_to_screen(w.leap_dest)
+			var h_ratio := clampf(w.leap_height / 118.0, 0.0, 1.0)
+			for si in range(5):
+				var sx := (float(si) - 2.0) * 10.5 * z
+				var s_top := wsp + Vector2(sx, -18.0 * z - absf(sx) * 0.4)
+				var s_bot := s_top + Vector2(0.0, (36.0 + h_ratio * 34.0) * z)
+				c.draw_line(s_top, s_bot, Color(1.0, 0.78, 0.34, 0.36 * h_ratio), 3.6 * z)
+				c.draw_line(s_top, s_bot, Color(1.0, 0.96, 0.82, 0.62 * h_ratio), 1.4 * z)
 			if glow_tex != null:
-				_draw_tex_centered(c, glow_tex, wsp, bs_r * 2.25, 0.0, Color(bs_col.r, bs_col.g, bs_col.b, 0.15))
+				_draw_tex_centered(c, glow_tex, dest_sp, (72.0 + (1.0 - h_ratio) * 68.0) * z, 0.0, Color(1.0, 0.44, 0.12, 0.24))
+			c.draw_arc(dest_sp, lerpf(GameData.LEAP_RADIUS * 0.95, 22.0, 1.0 - h_ratio) * z, 0.0, TAU, 28, Color(1.0, 0.56, 0.16, 0.62), 2.8 * z)
+			var _g_unused := g_sp
+
+		if w.state == WarriorEntity.State.BLADESTORM:
+			# M3 剑刃风暴多层金属旋风拖尾（外亮内透，3 层逆旋钢刃弧带 + 离心火花 + 地面风涡环）
+			var bs_r := w.get_bladestorm_radius() * z
+			var is_blood := GameData.has_glyph("bs_bloodspin")
+			var bs_col := Color(1.0, 0.48, 0.12) if w.bladestorm_overloaded else (Color(1.0, 0.24, 0.32) if is_blood else Color(0.76, 0.88, 1.0))
+			var edge_hi := Color(1.0, 0.92, 0.52) if w.bladestorm_overloaded else (Color(1.0, 0.76, 0.78) if is_blood else Color(0.96, 0.99, 1.0))
+			if glow_tex != null:
+				_draw_tex_centered(c, glow_tex, wsp, bs_r * 2.28, 0.0, Color(bs_col.r, bs_col.g, bs_col.b, 0.14))
 			if vortex_tex != null:
-				_draw_tex_centered(c, vortex_tex, wsp, bs_r * 2.22, w.spin_angle * 0.9, Color(bs_col.r, bs_col.g, bs_col.b, 0.30))
-				_draw_tex_centered(c, vortex_tex, wsp, bs_r * 1.65, -w.spin_angle * 0.55, Color(1.0, 0.94, 0.70, 0.18))
+				_draw_tex_centered(c, vortex_tex, wsp, bs_r * 2.22, w.spin_angle * 0.92, Color(bs_col.r, bs_col.g, bs_col.b, 0.26))
+				_draw_tex_centered(c, vortex_tex, wsp, bs_r * 1.62, -w.spin_angle * 0.58, Color(edge_hi.r, edge_hi.g, edge_hi.b, 0.16))
 			if slash_tex != null:
 				for i in range(3):
 					var a0 := w.spin_angle + float(i) * (TAU / 3.0)
-					_draw_tex_centered(c, slash_tex, wsp, bs_r * 2.06, a0, Color(1.0, 0.96, 0.82, 0.42))
-			# 外缘锋利旋风切刃弧线，保留强打击轮廓但不遮挡中心
-			for i in range(3):
-				var a0 := w.spin_angle * 1.15 + float(i) * (TAU / 3.0)
-				c.draw_arc(wsp, bs_r * 0.96, a0, a0 + 1.15, 14, Color(bs_col.r, bs_col.g, bs_col.b, 0.82), (4.6 if w.bladestorm_overloaded else 3.4) * z)
+					_draw_tex_centered(c, slash_tex, wsp, bs_r * 2.08, a0, Color(edge_hi.r, edge_hi.g, edge_hi.b, 0.40))
+			# 3 层渐窄金属旋风刃带（外层寒钢主切刃 + 中层逆旋旋流 + 离心钢屑流光）
+			for tier in range(3):
+				var t_rad := bs_r * (1.02 - float(tier) * 0.15)
+				var t_dir := 1.0 if (tier != 1) else -0.78
+				var t_w := (6.4 - float(tier) * 1.4) * z * (1.18 if w.bladestorm_overloaded else 1.0)
+				for i in range(3):
+					var base_a := w.spin_angle * (1.18 * t_dir) + float(i) * (TAU / 3.0) + float(tier) * 0.72
+					var span := 1.45 - float(tier) * 0.18
+					# 3 段渐细拖尾弧，营造真实高速旋转剑气感
+					c.draw_arc(wsp, t_rad, base_a, base_a + span * 0.42, 8, Color(bs_col.r, bs_col.g, bs_col.b, 0.26), t_w * 0.50)
+					c.draw_arc(wsp, t_rad, base_a + span * 0.38, base_a + span * 0.80, 10, Color(bs_col.r, bs_col.g, bs_col.b, 0.68), t_w * 0.82)
+					c.draw_arc(wsp, t_rad, base_a + span * 0.76, base_a + span, 8, Color(edge_hi.r, edge_hi.g, edge_hi.b, 0.94), t_w)
+					# 刃尖金属炽白高光闪点
+					var tip_a := base_a + span
+					var tip_p := wsp + Vector2(cos(tip_a), sin(tip_a)) * t_rad
+					c.draw_circle(tip_p, (3.6 - float(tier) * 0.7) * z, Color(1.0, 0.99, 0.94, 0.92))
+					if tier == 0:
+						var tang := Vector2(-sin(tip_a), cos(tip_a)) * t_dir
+						c.draw_line(tip_p, tip_p - tang * (24.0 * z), Color(1.0, 0.98, 0.90, 0.82), 2.0 * z)
+			# 贴地气旋压缩波环（外围细环，绝不遮挡中心红圈）
+			var gust_p := fmod(arena._torch_phase * 0.65, 1.0)
+			c.draw_arc(wsp, bs_r * (0.78 + gust_p * 0.34), 0.0, TAU, 32, Color(bs_col.r, bs_col.g, bs_col.b, (1.0 - gust_p) * 0.44), 2.2 * z)
 			if w.bladestorm_overloaded and rune_tex != null:
-				_draw_tex_centered(c, rune_tex, wsp, bs_r * 2.08, -w.spin_angle * 0.25, Color(1.0, 0.48, 0.12, 0.26))
+				_draw_tex_centered(c, rune_tex, wsp, bs_r * 2.12, -w.spin_angle * 0.25, Color(1.0, 0.48, 0.12, 0.30))
 
 		if w.is_reflecting():
 			var perfect := w.is_perfect_reflect()
@@ -1402,11 +1438,73 @@ static func draw_vfx_additive_layer(arena: CombatArena, c: CanvasItem) -> void:
 			c.draw_line(psp, p_end, Color(0.55, 0.96, 1.0, 0.36), 2.4 * z)
 			c.draw_arc(psp, p.radius * 1.48 * z, 0.0, TAU, 16, Color(0.75, 0.98, 1.0, 0.72), 2.0 * z)
 
-	# 7. 全部前景战斗特效（三层锋利刀光月牙、冲击波、处决十字、分叉闪电、打击星芒、瞬闪光爆、拉伸火花）
+	# 7. 全部前景战斗特效（三层锋利刀光月牙、熔岩地裂、完美盾反棱镜穹顶冲击波、菱形绝命处决斩、分叉闪电、打击星芒）
 	for v in arena.vfx_items:
 		var prog := v.progress()
 		var a := 1.0 - prog
 		match v.kind:
+			VfxItem.Kind.LAVA_CRACK:
+				# M3 大跳裂地熔岩：6 道放射状炽热岩浆裂隙 + 中心岩浆核心 + 冷却脉动余烬
+				var sp := arena._world_to_screen(v.pos)
+				var cool := clampf(a / 0.72, 0.0, 1.0)
+				var pulse_l := 0.84 + 0.16 * sin(arena._torch_phase * 3.4 + float(v.seed_val))
+				var burst_open := clampf(prog * 8.5, 0.0, 1.0)
+				if glow_tex != null:
+					_draw_tex_centered(c, glow_tex, sp, v.radius * 2.15 * z * (0.85 + 0.15 * burst_open), 0.0, Color(1.0, 0.36, 0.06, 0.38 * cool * pulse_l))
+					_draw_tex_centered(c, glow_tex, sp, v.radius * 0.95 * z, 0.0, Color(1.0, 0.84, 0.28, 0.44 * cool * pulse_l))
+				for ri in range(6):
+					var ra := v.angle + float(ri) * (TAU / 6.0) + sin(float(v.seed_val + ri * 17)) * 0.24
+					var rlen := v.radius * (0.76 + 0.28 * fmod(float(ri * 3 + v.seed_val), 3.0) * 0.5) * burst_open
+					var pts := PackedVector2Array([sp])
+					var cur := sp
+					var cur_a := ra
+					var seg_l := (rlen / 4.0) * z
+					for si in range(1, 5):
+						cur_a += sin(float(v.seed_val * 7 + ri * 31 + si * 53)) * 0.36
+						cur += Vector2(cos(cur_a), sin(cur_a)) * seg_l
+						pts.append(cur)
+					c.draw_polyline(pts, Color(1.0, 0.26, 0.04, 0.62 * cool), 9.5 * z * (0.65 + 0.35 * cool))
+					c.draw_polyline(pts, Color(1.0, 0.56, 0.12, 0.90 * cool * pulse_l), 4.6 * z * (0.70 + 0.30 * cool))
+					c.draw_polyline(pts, Color(1.0, 0.94, 0.58, 0.92 * cool * pulse_l), 1.8 * z)
+					if pts.size() >= 3:
+						var f_dir := cur_a + (0.68 if (ri % 2 == 0) else -0.68)
+						var fp := pts[2] + Vector2(cos(f_dir), sin(f_dir)) * (seg_l * 1.45)
+						c.draw_line(pts[2], fp, Color(1.0, 0.42, 0.08, 0.72 * cool), 3.2 * z)
+						c.draw_line(pts[2], fp, Color(1.0, 0.90, 0.44, 0.82 * cool), 1.2 * z)
+				# 裂隙上飘升的炽热岩浆火星
+				for ei in range(4):
+					var ft := fmod(prog * 2.6 + float(ei) * 0.25, 1.0)
+					var ea := v.angle + float(ei) * 1.57 + 0.4
+					var ep := sp + Vector2(cos(ea), sin(ea)) * (v.radius * 0.45 * z) + Vector2(sin(arena._torch_phase * 2.0 + float(ei)) * 6.0 * z, -ft * 38.0 * z)
+					c.draw_circle(ep, (2.8 - ft * 1.4) * z, Color(1.0, 0.78, 0.24, (1.0 - ft) * cool))
+			VfxItem.Kind.REFLECT_BURST:
+				# M3 完美盾反冲击波：湛蓝鎏金棱镜穹顶爆发 + 8 道折射光枪 + 碎裂六角晶环 + 双谐波金钟涟漪
+				var sp := arena._world_to_screen(v.pos)
+				var ease_p := 1.0 - pow(1.0 - prog, 2.4)
+				var rr := lerpf(v.radius, v.max_radius, ease_p) * z
+				if glow_tex != null:
+					_draw_tex_centered(c, glow_tex, sp, rr * 2.35, 0.0, Color(0.28, 0.90, 1.0, a * 0.42))
+					_draw_tex_centered(c, glow_tex, sp, rr * 1.25, 0.0, Color(1.0, 0.94, 0.62, a * 0.36))
+				# 8 道放射状湛蓝-炽金折射星芒光枪
+				for ray_i in range(8):
+					var ra := v.angle + float(ray_i) * (TAU / 8.0) + ease_p * 0.22
+					var dir := Vector2(cos(ra), sin(ra))
+					var perp := Vector2(-dir.y, dir.x)
+					var r0 := sp + dir * (rr * 0.24)
+					var r1 := sp + dir * (rr * (1.28 if ray_i % 2 == 0 else 0.94))
+					var w_mid := (7.5 if ray_i % 2 == 0 else 4.5) * a * z
+					var lance := PackedVector2Array([r0, r0.lerp(r1, 0.35) + perp * w_mid, r1, r0.lerp(r1, 0.35) - perp * w_mid])
+					c.draw_colored_polygon(lance, Color(0.45, 0.96, 1.0, a * 0.72) if ray_i % 2 == 0 else Color(1.0, 0.90, 0.46, a * 0.68))
+				# 扩张碎裂六角棱镜护盾外框 + 内金钟涟漪
+				var hex_pts := PackedVector2Array()
+				var rot := v.angle + ease_p * 0.55
+				for hi in range(7):
+					var ha := rot + float(hi) * (TAU / 6.0)
+					hex_pts.append(sp + Vector2(cos(ha), sin(ha)) * (rr * 0.92))
+				c.draw_polyline(hex_pts, Color(0.42, 0.96, 1.0, a * 0.96), maxf(2.0, 7.5 * a * z))
+				c.draw_polyline(hex_pts, Color(1.0, 0.98, 0.90, a * 0.92), maxf(1.2, 2.8 * a * z))
+				c.draw_arc(sp, rr * 1.08, 0.0, TAU, 36, Color(0.40, 0.92, 1.0, a * 0.85), maxf(1.8, 9.0 * a * z))
+				c.draw_arc(sp, rr * 0.66, 0.0, TAU, 28, Color(1.0, 0.90, 0.42, a * 0.82), maxf(1.4, 5.0 * a * z))
 			VfxItem.Kind.SLASH_ARC:
 				var sp := arena._world_to_screen(v.pos)
 				var ease_p := 1.0 - pow(1.0 - prog, 2.0)
@@ -1433,11 +1531,23 @@ static func draw_vfx_additive_layer(arena: CombatArena, c: CanvasItem) -> void:
 				c.draw_arc(sp, rr, 0.0, TAU, 36, Color(v.color.r, v.color.g, v.color.b, a * 0.92), maxf(1.8, v.line_width * a * z))
 				c.draw_arc(sp, rr * 0.86, 0.0, TAU, 28, Color(1.0, 0.96, 0.88, a * 0.45), maxf(1.2, v.line_width * 0.45 * a * z))
 			VfxItem.Kind.EXECUTE_SLASH:
+				# M3 锋锐菱形绝命处决斩光（中宽端尖、猩红光晕+炽白刃心）
 				var p1 := arena._world_to_screen(v.pos)
 				var p2 := arena._world_to_screen(v.end_pos)
-				c.draw_line(p1, p2, Color(v.color.r, v.color.g, v.color.b, a * 0.65), v.line_width * 2.2 * a * z)
-				c.draw_line(p1, p2, Color(v.color.r, v.color.g, v.color.b, a), v.line_width * a * z)
-				c.draw_line(p1, p2, Color(1.0, 0.96, 0.92, a * 0.95), v.line_width * 0.36 * a * z)
+				var mid := p1.lerp(p2, 0.5)
+				var dv := p2 - p1
+				var dlen := dv.length()
+				if dlen > 2.0:
+					var dir := dv / dlen
+					var perp := Vector2(-dir.y, dir.x)
+					var stretch := 1.0 + prog * 0.24
+					var q1 := mid - dir * (dlen * 0.5 * stretch)
+					var q2 := mid + dir * (dlen * 0.5 * stretch)
+					var w_out := v.line_width * 1.45 * a * z
+					var w_in := v.line_width * 0.62 * a * z
+					c.draw_colored_polygon(PackedVector2Array([q1, mid + perp * w_out, q2, mid - perp * w_out]), Color(v.color.r, v.color.g, v.color.b, a * 0.52))
+					c.draw_colored_polygon(PackedVector2Array([q1, mid + perp * w_in, q2, mid - perp * w_in]), Color(v.color.r, v.color.g, v.color.b, a * 0.96))
+					c.draw_line(q1, q2, Color(1.0, 0.97, 0.92, a * 0.98), maxf(1.6, v.line_width * 0.26 * a * z))
 			VfxItem.Kind.LIGHTNING_ARC:
 				var p1 := arena._world_to_screen(v.pos)
 				var p2 := arena._world_to_screen(v.end_pos)

@@ -6,6 +6,7 @@ uniform float vignette_softness : hint_range(0.1, 1.0) = 0.55;
 uniform vec4 vignette_color : source_color = vec4(0.03, 0.02, 0.05, 1.0);
 
 uniform float crimson_pulse : hint_range(0.0, 1.0) = 0.0;
+uniform float execute_focus : hint_range(0.0, 1.0) = 0.0;
 uniform float avatar_glow : hint_range(0.0, 1.0) = 0.0;
 uniform float slowmo_tint : hint_range(0.0, 1.0) = 0.0;
 uniform float impact_flash : hint_range(0.0, 1.0) = 0.0;
@@ -26,6 +27,15 @@ void fragment() {
 		float edge = smoothstep(0.55, 1.18, dist) * crimson_pulse;
 		col = mix(col, vec3(0.95, 0.10, 0.18), clamp(edge * 1.1, 0.0, 1.0));
 		alpha = max(alpha, edge * 0.62);
+	}
+
+	// M3 斩杀处决电影级猩红深黑聚光暗角（中央通透聚焦处决十字，外环压暗染血）
+	if (execute_focus > 0.001) {
+		float tunnel = smoothstep(0.42, 1.12, dist) * execute_focus;
+		float blood_rim = smoothstep(0.50, 0.92, dist) * (1.0 - smoothstep(0.92, 1.28, dist)) * execute_focus;
+		vec3 exec_col = mix(vec3(0.14, 0.015, 0.035), vec3(0.92, 0.12, 0.20), clamp(blood_rim * 1.45, 0.0, 1.0));
+		col = mix(col, exec_col, clamp(tunnel * 1.25, 0.0, 1.0));
+		alpha = max(alpha, tunnel * 0.84);
 	}
 
 	// 天神下凡金焰边缘光晕

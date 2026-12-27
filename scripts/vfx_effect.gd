@@ -17,6 +17,8 @@ enum Kind {
 	LIGHT_BURST,
 	BLOOD_DECAL,
 	SCORCH_DECAL,
+	LAVA_CRACK,
+	REFLECT_BURST,
 }
 
 var kind: Kind
@@ -89,9 +91,9 @@ static func make_execute_slash(p_from: Vector2, p_to: Vector2, p_color: Color = 
 	v.pos = p_from
 	v.end_pos = p_to
 	v.color = p_color
-	v.life = 0.32
-	v.max_life = 0.32
-	v.line_width = 12.0
+	v.life = 0.38
+	v.max_life = 0.38
+	v.line_width = 14.0
 	return v
 
 static func make_lightning(p_from: Vector2, p_to: Vector2, p_color: Color = Color(0.42, 0.92, 1.0)) -> VfxItem:
@@ -164,6 +166,30 @@ static func make_light_burst(p_pos: Vector2, p_radius: float, p_color: Color, p_
 	v.color = p_color
 	v.life = p_life
 	v.max_life = p_life
+	return v
+
+static func make_lava_crack(p_pos: Vector2, p_radius: float, p_life: float = 2.8) -> VfxItem:
+	var v := VfxItem.new()
+	v.kind = Kind.LAVA_CRACK
+	v.pos = p_pos
+	v.radius = p_radius
+	v.color = Color(1.0, 0.46, 0.12)
+	v.life = p_life
+	v.max_life = p_life
+	v.angle = randf() * TAU
+	v.seed_val = randi() & 0x7fff
+	return v
+
+static func make_reflect_burst(p_pos: Vector2, p_radius: float = 178.0, p_life: float = 0.46) -> VfxItem:
+	var v := VfxItem.new()
+	v.kind = Kind.REFLECT_BURST
+	v.pos = p_pos
+	v.radius = 22.0
+	v.max_radius = p_radius
+	v.color = Color(0.45, 0.96, 1.0)
+	v.life = p_life
+	v.max_life = p_life
+	v.angle = randf() * TAU
 	return v
 
 static func make_crater(p_pos: Vector2, p_radius: float, p_life: float = 5.5) -> VfxItem:
