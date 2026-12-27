@@ -1057,7 +1057,7 @@ var auto_salvage_rank: int = 0 # 0=关, 1=自动拆白装, 2=自动拆白/绿, 3
 var total_boss_kills: int = 0
 var next_gear_uid: int = 1
 var unseen_gear_uids: Array[String] = []
-var valor_points: int = 45 # 开局赠送 45 勇气点，立刻可点满 T1 前置并解锁首个核心技能特效（如冲锋打断）！
+var valor_points: int = 45 # 开局赠送 45 天赋点，立刻可点满 T1 前置并解锁首个核心技能特效（如冲锋打断）！
 var highest_key_cleared: int = 0
 var current_key_level: int = 1
 var max_key_unlocked: int = 1
@@ -2299,7 +2299,7 @@ func load_progress() -> void:
 	var saved_t_ver := int(data.get("talent_schema_version", 1))
 	if data.has("talent_ranks") and data["talent_ranks"] is Dictionary:
 		if saved_t_ver < TALENT_SCHEMA_VERSION:
-			# 旧版 12 节点天赋树无损迁移：100% 返还已投入勇气，供玩家自由体验全新 39 节点魔兽天赋树
+			# 旧版 12 节点天赋树无损迁移：100% 返还已投入天赋点，供玩家自由体验全新 39 节点魔兽天赋树
 			var legacy_refund := 0
 			var old_ranks: Dictionary = data["talent_ranks"]
 			for old_id in old_ranks.keys():
@@ -2537,7 +2537,7 @@ const ROOM_ARCHETYPES := {
 		"short_name": "地精",
 		"icon_glyph": "宝",
 		"tag": "14秒追杀",
-		"reward_hint": "狂爆金币雨 · 截杀必掉高品装备+15勇气",
+		"reward_hint": "狂爆金币雨 · 截杀必掉高品装备+15天赋点",
 		"color": Color(1.0, 0.84, 0.24),
 		"floor_tint": Color(1.06, 0.98, 0.84),
 		"torch_color": Color(1.0, 0.82, 0.26),
@@ -2550,7 +2550,7 @@ const ROOM_ARCHETYPES := {
 		"short_name": "水晶",
 		"icon_glyph": "晶",
 		"tag": "切柱破盾",
-		"reward_hint": "大跳/冲锋拆双柱破防 · 必掉装备+18勇气",
+		"reward_hint": "大跳/冲锋拆双柱破防 · 必掉装备+18天赋点",
 		"color": Color(0.32, 0.96, 0.56),
 		"floor_tint": Color(0.84, 1.04, 0.90),
 		"torch_color": Color(0.34, 0.96, 0.52),
@@ -2589,7 +2589,7 @@ const ROOM_ARCHETYPES := {
 		"short_name": "精英",
 		"icon_glyph": "英",
 		"tag": "双精英战",
-		"reward_hint": "硬核双精英对决 · 必掉高品装备+24勇气",
+		"reward_hint": "硬核双精英对决 · 必掉高品装备+24天赋点",
 		"color": Color(1.0, 0.58, 0.18),
 		"floor_tint": Color(1.05, 0.92, 0.84),
 		"torch_color": Color(1.0, 0.54, 0.18),

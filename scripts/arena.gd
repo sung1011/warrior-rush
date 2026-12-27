@@ -568,7 +568,7 @@ func get_room_event_status() -> Dictionary:
 			return {
 				"title": "★ 角斗精英厅 · 剩余重甲精英 %d / 2 ★" % alive_elites,
 				"ratio": float(alive_elites) / 2.0,
-				"bar_text": "击破双精英必掉高品装备 + 24 勇气 + 回血球",
+				"bar_text": "击破双精英必掉高品装备 + 24 天赋点 + 回血球",
 				"color": Color(1.0, 0.58, 0.18),
 				"urgent": alive_elites > 0,
 			}
@@ -808,7 +808,7 @@ func _spawn_room_wave(room_idx: int, wave_idx: int) -> void:
 			# 暗影血契坛：零敌休整房，踏入中央后触发三选一血祭/休整契约
 			pass
 		"elite":
-			# 角斗精英厅：单波硬核双精英 + 铁盾 + 祭司/秘术师，胜利必掉高品装备与双倍勇气
+			# 角斗精英厅：单波硬核双精英 + 铁盾 + 祭司/秘术师，胜利必掉高品装备与双倍天赋点
 			enemies.append(EnemyEntity.create(EnemyEntity.Archetype.ELITE, Vector2(cx - 72.0, cy - 68.0), key_level))
 			enemies.append(EnemyEntity.create(EnemyEntity.Archetype.ELITE, Vector2(cx + 72.0, cy - 68.0), key_level))
 			enemies.append(EnemyEntity.create(EnemyEntity.Archetype.SHIELD_BEARER, Vector2(cx, cy + 8.0), key_level))
@@ -1184,7 +1184,7 @@ func _resolve_horde_event() -> void:
 	var got_gear := room_event_kills >= 15
 	if got_gear:
 		_spawn_special_room_gear_drop(warrior.pos + Vector2(0, -32), "elite")
-	var sub := "共斩杀 %d 只狂骨 · +%d金 +%d勇气%s" % [room_event_kills, bonus_gold, bonus_valor, " · 必掉装备!" if got_gear else ""]
+	var sub := "共斩杀 %d 只狂骨 · +%d金 +%d天赋点%s" % [room_event_kills, bonus_gold, bonus_valor, " · 必掉装备!" if got_gear else ""]
 	_spawn_floating_text(warrior.pos + Vector2(0, -64), "★ 骷髅潮清场! 斩杀 %d ★" % room_event_kills, Color(1.0, 0.78, 0.24), 23, 1.5, 1.5, true)
 	banner_requested.emit("★ 嗜血狂欢 · 斩杀 %d ★" % room_event_kills, sub, Color(1.0, 0.42, 0.26))
 
@@ -2685,7 +2685,7 @@ func _on_enemy_killed(e: EnemyEntity, suppress_shadowmourne: bool = false) -> vo
 		_spawn_special_room_gear_drop(e.pos, "elite")
 		_flash_screen(Color(1.0, 0.86, 0.24), 0.24)
 		_spawn_floating_text(e.pos + Vector2(0, -56), "★ 截杀财宝地精! 狂爆金币+装备! ★", Color(1.0, 0.90, 0.28), 23, 1.55, 1.52, true)
-		banner_requested.emit("★ 财宝地精伏诛! ★", "狂爆 10 堆金币 · 必掉高品装备 · +%d 勇气" % bonus_valor, Color(1.0, 0.84, 0.24))
+		banner_requested.emit("★ 财宝地精伏诛! ★", "狂爆 10 堆金币 · 必掉高品装备 · +%d 天赋点" % bonus_valor, Color(1.0, 0.84, 0.24))
 		# 顺手震退并溃散剩余金库护卫，直接享受吸金狂欢
 		for other in _get_alive_enemies():
 			if other.id != e.id:
@@ -3545,9 +3545,9 @@ func _check_room_completion(dt: float) -> void:
 		if current_room_type == "elite":
 			loot_orbs.append(LootOrb.new(LootOrb.Kind.HEAL, warrior.pos + Vector2(-42.0, -18.0), warrior.max_hp * 0.16))
 			loot_orbs.append(LootOrb.new(LootOrb.Kind.HEAL, warrior.pos + Vector2(42.0, -18.0), warrior.max_hp * 0.16))
-			_spawn_floating_text(warrior.pos + Vector2(0, -64), "★ 精英厅通关! 必掉高品装备 +%d勇气 ★" % bonus_valor, Color(1.0, 0.72, 0.26), 21, 1.55, 1.48, true)
+			_spawn_floating_text(warrior.pos + Vector2(0, -64), "★ 精英厅通关! 必掉高品装备 +%d天赋点 ★" % bonus_valor, Color(1.0, 0.72, 0.26), 21, 1.55, 1.48, true)
 		else:
-			_spawn_floating_text(warrior.pos + Vector2(0, -64), "★ 水晶阵破除! 必掉装备 +%d勇气 ★" % bonus_valor, Color(0.36, 1.0, 0.62), 21, 1.55, 1.48, true)
+			_spawn_floating_text(warrior.pos + Vector2(0, -64), "★ 水晶阵破除! 必掉装备 +%d天赋点 ★" % bonus_valor, Color(0.36, 1.0, 0.62), 21, 1.55, 1.48, true)
 
 	# 2. 本房全部波次清空：留 0.65s 战利品磁吸与收尾喘息，再开启分岔双门或首领王座
 	if _room_clear_delay <= 0.0:

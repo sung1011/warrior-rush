@@ -377,7 +377,7 @@ func _build_ui() -> void:
 	)
 	drawer_v.add_child(_btn_return_title)
 
-	# 专精/装备/勇气精简状态行
+	# 专精/装备/天赋点精简状态行
 	_lbl_loadout = Label.new()
 	_lbl_loadout.position = Vector2(16, 68)
 	_lbl_loadout.size = Vector2(356, 20)
@@ -822,7 +822,7 @@ func _build_title_overlay(root: Control) -> void:
 	sum_v.add_child(_title_loadout_lbl)
 
 	_title_record_lbl = Label.new()
-	_title_record_lbl.text = "最高：未通关  |  勇气 0  |  传奇 2/6"
+	_title_record_lbl.text = "最高：未通关  |  天赋点 0  |  传奇 2/6"
 	_title_record_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_title_record_lbl.add_theme_font_size_override("font_size", 12)
 	_title_record_lbl.add_theme_color_override("font_color", Color(0.80, 0.78, 0.86))
@@ -1311,7 +1311,7 @@ func _build_armory_modal() -> void:
 		if refunded > 0:
 			SfxManager.play("anima", 0.06, -1.0)
 			_refresh_armory_ui()
-			_talent_header_lbl.text = "★ 已返还 %d 勇气  |  勇气 %d" % [refunded, GameData.valor_points]
+			_talent_header_lbl.text = "★ 已返还 %d 天赋点  |  天赋点 %d" % [refunded, GameData.valor_points]
 	)
 	talent_top.add_child(_talent_refund_btn)
 
@@ -1475,7 +1475,7 @@ func _build_armory_modal() -> void:
 	)
 	detail_v.add_child(_talent_upgrade_btn)
 
-	# 子视图 B：无限巅峰等级面板（21/21 满天赋后无限注入勇气，满级前可预览）
+	# 子视图 B：无限巅峰等级面板（累计 40 点天赋后无限注入天赋点，满级前可预览）
 	_paragon_view = VBoxContainer.new()
 	_paragon_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_paragon_view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1626,7 +1626,7 @@ func _build_gm_modal() -> void:
 	reset_card.add_child(rv)
 
 	var r_desc := Label.new()
-	r_desc.text = "清空装备、金币、强化、勇气、天赋、铭文、传奇与层数，\n恢复为 M+1 · 平均装等 1 全身白装开局（保留音效/手型）。"
+	r_desc.text = "清空装备、金币、强化、天赋点、天赋、铭文、传奇与层数，\n恢复为 M+1 · 平均装等 1 全身白装开局（保留音效/手型）。"
 	r_desc.custom_minimum_size = Vector2(400, 0)
 	r_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	r_desc.add_theme_font_size_override("font_size", 12)
@@ -1776,7 +1776,7 @@ func _refresh_armory_ui() -> void:
 	var p_total := GameData.get_paragon_total_level()
 	_btn_tab_loadout.text = "装备 & 专精%s" % gear_dot
 	_btn_tab_glyphs.text = "铭文 & 评分%s" % gly_dot
-	_btn_tab_talents.text = ("巅峰 Lv.%d" % p_total) if (GameData.are_all_talents_maxed() and p_total > 0) else ("天赋(勇%d)" % GameData.valor_points)
+	_btn_tab_talents.text = ("巅峰 Lv.%d" % p_total) if (GameData.are_all_talents_maxed() and p_total > 0) else ("天赋(%d点)" % GameData.valor_points)
 	_apply_btn_style(_btn_tab_loadout, Color(0.45, 0.28, 0.14) if is_loadout else Color(0.16, 0.15, 0.22), Color(1.0, 0.80, 0.30) if is_loadout else Color(0.35, 0.34, 0.44), 10)
 	_apply_btn_style(_btn_tab_glyphs, Color(0.45, 0.28, 0.14) if is_glyphs else Color(0.16, 0.15, 0.22), Color(1.0, 0.80, 0.30) if is_glyphs else Color(0.35, 0.34, 0.44), 10)
 	_apply_btn_style(_btn_tab_talents, Color(0.45, 0.28, 0.14) if is_talents else Color(0.16, 0.15, 0.22), Color(1.0, 0.80, 0.30) if is_talents else Color(0.35, 0.34, 0.44), 10)
@@ -2141,9 +2141,9 @@ func _rebuild_talent_tree_ui() -> void:
 		_paragon_view.visible = _talent_paragon_mode
 
 	if _talent_paragon_mode:
-		_talent_header_lbl.text = "★ 勇气: %d  |  巅峰 Lv.%d" % [GameData.valor_points, p_total]
+		_talent_header_lbl.text = "★ 天赋点: %d  |  巅峰 Lv.%d" % [GameData.valor_points, p_total]
 	else:
-		_talent_header_lbl.text = "★ 勇气: %d  |  总天赋 %d/%d" % [GameData.valor_points, total_pts, total_max]
+		_talent_header_lbl.text = "★ 天赋点: %d  |  总天赋 %d/%d" % [GameData.valor_points, total_pts, total_max]
 
 	if _talent_mode_btn != null:
 		if _talent_paragon_mode:
@@ -2203,10 +2203,10 @@ func _rebuild_paragon_ui() -> void:
 	var total_lv := GameData.get_paragon_total_level()
 	var next_cost := GameData.get_paragon_next_cost()
 	if unlocked:
-		_paragon_banner_lbl.text = "★ 无限巅峰已开启 · 总巅峰 Lv.%d · 下一级消耗 %d 勇气（随时免费洗点重配）" % [total_lv, next_cost]
+		_paragon_banner_lbl.text = "★ 无限巅峰已开启 · 总巅峰 Lv.%d · 下一级消耗 %d 天赋点（随时免费洗点重配）" % [total_lv, next_cost]
 		_paragon_banner_lbl.add_theme_color_override("font_color", Color(1.0, 0.90, 0.52))
 	else:
-		_paragon_banner_lbl.text = "◆ 累计投入 %d 点天赋（当前 %d/%d）解锁无限巅峰！多余勇气可无限强化以下 4 项战力：" % [GameData.PARAGON_UNLOCK_POINTS, GameData.get_spent_talent_points(), GameData.PARAGON_UNLOCK_POINTS]
+		_paragon_banner_lbl.text = "◆ 累计投入 %d 点天赋（当前 %d/%d）解锁无限巅峰！多余天赋点可无限强化以下 4 项战力：" % [GameData.PARAGON_UNLOCK_POINTS, GameData.get_spent_talent_points(), GameData.PARAGON_UNLOCK_POINTS]
 		_paragon_banner_lbl.add_theme_color_override("font_color", Color(0.86, 0.80, 1.0))
 
 	for c in _paragon_cards_box.get_children():
@@ -2286,11 +2286,11 @@ func _rebuild_paragon_ui() -> void:
 			up_btn.text = "满%d天赋解锁" % GameData.PARAGON_UNLOCK_POINTS
 			_apply_btn_style(up_btn, Color(0.13, 0.12, 0.18), Color(0.32, 0.30, 0.40), 9)
 		elif can_buy:
-			up_btn.text = "+1 级\n消耗 %d 勇" % next_cost
+			up_btn.text = "+1 级\n消耗 %d 点" % next_cost
 			_apply_btn_style(up_btn, Color(0.72, 0.34, 0.10), Color(1.0, 0.82, 0.30), 9)
 		else:
 			up_btn.disabled = true
-			up_btn.text = "需 %d 勇气" % next_cost
+			up_btn.text = "需 %d 天赋点" % next_cost
 			_apply_btn_style(up_btn, Color(0.14, 0.13, 0.19), Color(0.34, 0.32, 0.42), 9)
 		var sid_cap: String = sid
 		up_btn.pressed.connect(func():
@@ -2363,11 +2363,11 @@ func _refresh_talent_inspector() -> void:
 		_apply_btn_style(_talent_upgrade_btn, Color(0.16, 0.13, 0.19), Color(0.56, 0.40, 0.28), 10)
 	elif can_buy:
 		var verb := "开启技能特效" if (rank == 0 and is_unl) else ("升级天赋 (%d→%d)" % [rank, rank + 1])
-		_talent_upgrade_btn.text = "★ %s · 消耗 %d 勇气" % [verb, cost]
+		_talent_upgrade_btn.text = "★ %s · 消耗 %d 天赋点" % [verb, cost]
 		_talent_upgrade_btn.add_theme_color_override("font_color", Color(1.0, 0.98, 0.92))
 		_apply_btn_style(_talent_upgrade_btn, Color(0.76, 0.36, 0.12), Color(1.0, 0.82, 0.30), 10)
 	else:
-		_talent_upgrade_btn.text = "勇气不足 · 升级需 %d 勇气（当前 %d）" % [cost, GameData.valor_points]
+		_talent_upgrade_btn.text = "天赋点不足 · 升级需 %d 天赋点（当前 %d）" % [cost, GameData.valor_points]
 		_talent_upgrade_btn.add_theme_color_override("font_color", Color(0.64, 0.64, 0.72))
 		_apply_btn_style(_talent_upgrade_btn, Color(0.14, 0.13, 0.19), Color(0.32, 0.30, 0.40), 10)
 
@@ -2864,7 +2864,7 @@ func _rebuild_gear_paperdoll_ui() -> void:
 			star_btn.focus_mode = Control.FOCUS_NONE
 			star_btn.disabled = not can_up
 			star_btn.add_theme_font_size_override("font_size", 11)
-			star_btn.text = "升%d★ 碎%d/%d 勇%d" % [l_stars + 1, l_shards, int(req["shards"]), int(req["valor"])]
+			star_btn.text = "升%d★ 碎%d/%d %d点" % [l_stars + 1, l_shards, int(req["shards"]), int(req["valor"])]
 			_apply_btn_style(star_btn, Color(0.56, 0.24, 0.62) if can_up else Color(0.15, 0.14, 0.20), Color(1.0, 0.72, 0.96) if can_up else Color(0.36, 0.34, 0.44), 8)
 			var lid_cap: String = lid
 			star_btn.pressed.connect(func():
@@ -3749,7 +3749,7 @@ func show_victory(summary: Dictionary) -> void:
 		"击败首领：%s  |  耗时：%s\n" +
 		"大秘境评分：%d%s · %s\n" +
 		"最高评价：%s (%d连击)  |  平均装等：%d\n" +
-		"获得金币：+%d（当前 %d）  |  勇气：+%d（%d）\n" +
+		"获得金币：+%d（当前 %d）  |  天赋点：+%d（%d）\n" +
 		"下层预告：M+%d · %s%s（%s）" +
 		"%s%s\n\n" +
 		"击杀：%d  |  打断：%d  |  盾反：%d  |  斩杀：%d"
@@ -3813,7 +3813,7 @@ func show_defeat(summary: Dictionary) -> void:
 	_result_title.add_theme_color_override("font_color", Color(1.0, 0.32, 0.34))
 	_result_stats.text = (
 		"坚持时间：%s  |  最高评价：%s（%d 连击）\n" +
-		"获得金币：+%d（当前 %d）  |  勇气：+%d（%d）" +
+		"获得金币：+%d（当前 %d）  |  天赋点：+%d（%d）" +
 		"%s%s\n\n" +
 		"击杀：%d  |  打断：%d  |  盾反：%d  |  斩杀：%d\n\n" +
 		"提示：可用金币在【战备库】强化装备槽位（换装无损继承），稳步突破瓶颈！"
@@ -3890,7 +3890,7 @@ func _process(delta: float) -> void:
 		var p_lv := GameData.get_paragon_total_level()
 		var p_str := (" · 巅峰%d" % p_lv) if p_lv > 0 else ""
 		_title_loadout_lbl.text = "%s · 平均装等 %d · %s%s%s" % [spec_name, avg_ilvl, wp_name, best_set_tag, p_str]
-		_title_record_lbl.text = "%s(%d分) | 金币 %d | 勇气 %d | 铭文 %d/8" % [str(rank_info["title"]), int(rank_info["score"]), GameData.gold, GameData.valor_points, GameData.unlocked_glyphs.size()]
+		_title_record_lbl.text = "%s(%d分) | 金币 %d | 天赋点 %d | 铭文 %d/8" % [str(rank_info["title"]), int(rank_info["score"]), GameData.gold, GameData.valor_points, GameData.unlocked_glyphs.size()]
 		if _title_key_lbl != null:
 			_title_key_lbl.text = "M+%d · %s · %s" % [arena.key_level, affix_name, str(boss_info["name"])]
 			_title_key_lbl.add_theme_color_override("font_color", arena.current_affix.get("color", Color(1.0, 0.88, 0.48)))
@@ -3981,7 +3981,7 @@ func _process(delta: float) -> void:
 	var extra_stack := (" | 灵魂 %d/%d" % [w.shadowmourne_stacks, sm_cap]) if w.weapon_id == "shadowmourne" else ""
 	var bless_tag := (" | 赐福+%d%%" % (w.battle_blessing_stacks * 12)) if w.battle_blessing_stacks > 0 else ""
 	var pact_tag := (" | %s" % "/".join(w.pact_names)) if not w.pact_names.is_empty() else ""
-	_lbl_loadout.text = "%s · 装等%d | 金币 %d | 勇气 %d%s%s%s%s" % [spec_name, avg_ilvl, GameData.gold, GameData.valor_points, best_set_tag, extra_stack, bless_tag, pact_tag]
+	_lbl_loadout.text = "%s · 装等%d | 金币 %d | 天赋点 %d%s%s%s%s" % [spec_name, avg_ilvl, GameData.gold, GameData.valor_points, best_set_tag, extra_stack, bless_tag, pact_tag]
 
 	_lbl_timer.text = _format_time(arena.run_elapsed)
 	if arena.run_elapsed <= 150.0:
