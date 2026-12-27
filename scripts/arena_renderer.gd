@@ -99,60 +99,160 @@ static func draw_floor_layer(arena: CombatArena, c: CanvasItem) -> void:
 			c.draw_rect(Rect2(rect.position.x, rect.position.y, strip, rect.size.y), Color(0.02, 0.015, 0.035, a))
 			c.draw_rect(Rect2(rect.end.x - strip, rect.position.y, strip, rect.size.y), Color(0.02, 0.015, 0.035, a))
 
-		# 3. 机制房专属地标地纹 / 法阵（一眼辨认当前房型，彻底告别千篇一律直筒）
+		# 3. 机制房与 3 位 Boss 专属地标地纹 / 法阵（P1 差异化地面故事与光影氛围）
 		var center_s := arena._world_to_screen(Vector2(cx, cy))
+		var pulse_slow := 0.85 + 0.15 * sin(arena._torch_phase * 1.9)
 		match r_type:
 			"goblin":
+				# 哥布林宝库：鎏金地砖框 + 中央金库徽纹 + 四角堆金与闪钻高光
+				c.draw_rect(rect.grow(-8.0 * z), Color(1.0, 0.82, 0.28, 0.24), false, 2.5 * z)
 				if ArtAssets.tex_rune_ring != null:
-					_draw_tex_centered(c, ArtAssets.tex_rune_ring, center_s, 210.0 * z, arena._torch_phase * 0.08, Color(1.0, 0.84, 0.24, 0.26))
-				c.draw_arc(center_s, 118.0 * z, 0.0, TAU, 36, Color(1.0, 0.82, 0.26, 0.24), 3.0 * z)
-				c.draw_arc(center_s, 84.0 * z, 0.0, TAU, 28, Color(1.0, 0.90, 0.42, 0.18), 2.0 * z)
+					_draw_tex_centered(c, ArtAssets.tex_rune_ring, center_s, 224.0 * z, arena._torch_phase * 0.08, Color(1.0, 0.84, 0.24, 0.34))
+				c.draw_circle(center_s, 112.0 * z, Color(1.0, 0.78, 0.18, 0.07))
+				c.draw_arc(center_s, 118.0 * z, 0.0, TAU, 36, Color(1.0, 0.84, 0.26, 0.34), 3.2 * z)
+				c.draw_arc(center_s, 84.0 * z, 0.0, TAU, 28, Color(1.0, 0.92, 0.46, 0.24), 2.0 * z)
+				for gx: float in [-r_hw + 46.0, r_hw - 46.0]:
+					for gy: float in [-170.0, 170.0]:
+						var gp := arena._world_to_screen(Vector2(cx + gx, cy + gy))
+						_draw_ground_shadow(c, gp + Vector2(0.0, 5.0 * z), 24.0 * z, 13.0 * z)
+						c.draw_circle(gp, 16.0 * z, Color(0.58, 0.40, 0.10, 0.82))
+						c.draw_circle(gp + Vector2(-5.0 * z, -2.0 * z), 8.5 * z, Color(0.95, 0.74, 0.18, 0.88))
+						c.draw_circle(gp + Vector2(6.0 * z, 1.0 * z), 7.5 * z, Color(1.0, 0.84, 0.26, 0.90))
+						c.draw_circle(gp + Vector2(0.0, -5.0 * z), 6.0 * z, Color(1.0, 0.94, 0.56, 0.94))
 			"crystal":
+				# 邪能水晶房：双向邪能地脉裂隙汇聚双水晶基座
 				if ArtAssets.tex_rune_ring != null:
-					_draw_tex_centered(c, ArtAssets.tex_rune_ring, center_s, 224.0 * z, -arena._torch_phase * 0.10, Color(0.26, 0.96, 0.54, 0.26))
+					_draw_tex_centered(c, ArtAssets.tex_rune_ring, center_s, 232.0 * z, -arena._torch_phase * 0.11, Color(0.26, 0.96, 0.54, 0.32))
+				c.draw_circle(center_s, 114.0 * z, Color(0.14, 0.72, 0.38, 0.08))
 				for c_side: float in [-128.0, 128.0]:
 					var csp := arena._world_to_screen(Vector2(cx + c_side, cy - 158.0))
-					c.draw_arc(csp, 46.0 * z, 0.0, TAU, 24, Color(0.28, 0.98, 0.54, 0.34), 2.6 * z)
+					c.draw_line(center_s, csp, Color(0.18, 0.92, 0.50, 0.24 * pulse_slow), 9.0 * z)
+					c.draw_line(center_s, csp, Color(0.54, 1.0, 0.74, 0.48 * pulse_slow), 2.8 * z)
+					c.draw_circle(csp, 46.0 * z, Color(0.16, 0.76, 0.42, 0.12))
+					c.draw_arc(csp, 46.0 * z, 0.0, TAU, 24, Color(0.28, 0.98, 0.54, 0.44), 2.8 * z)
 			"horde":
+				# 嗜血骷髅潮：猩红血祭五芒星地阵 + 战血暗环
+				c.draw_circle(center_s, 138.0 * z, Color(0.68, 0.08, 0.10, 0.11))
 				if ArtAssets.tex_rune_ring != null:
-					_draw_tex_centered(c, ArtAssets.tex_rune_ring, center_s, 232.0 * z, arena._torch_phase * 0.14, Color(1.0, 0.26, 0.22, 0.30))
-				c.draw_arc(center_s, 134.0 * z, 0.0, TAU, 36, Color(0.95, 0.22, 0.20, 0.28), 3.5 * z)
+					_draw_tex_centered(c, ArtAssets.tex_rune_ring, center_s, 240.0 * z, arena._torch_phase * 0.15, Color(1.0, 0.24, 0.20, 0.36))
+				c.draw_arc(center_s, 134.0 * z, 0.0, TAU, 36, Color(0.95, 0.22, 0.20, 0.34), 3.6 * z)
+				for si in range(5):
+					var a1 := -PI * 0.5 + float(si) * (TAU / 5.0)
+					var a2 := -PI * 0.5 + float((si + 2) % 5) * (TAU / 5.0)
+					c.draw_line(center_s + Vector2(cos(a1), sin(a1)) * (126.0 * z), center_s + Vector2(cos(a2), sin(a2)) * (126.0 * z), Color(0.88, 0.16, 0.18, 0.22), 2.4 * z)
 			"altar":
+				# 暗影血契坛：紫黑暗影地脉 + 四角秘法符文火盆 + 悬浮暗影核心
 				var altar_sp := arena._world_to_screen(Vector2(cx, cy - 24.0))
 				var used := bool(rm.get("altar_used", false))
+				var a_inten := 0.22 if used else 0.52
+				c.draw_circle(altar_sp, 142.0 * z, Color(0.32, 0.12, 0.58, 0.14 if not used else 0.06))
 				if ArtAssets.tex_rune_ring != null:
-					_draw_tex_centered(c, ArtAssets.tex_rune_ring, altar_sp, 220.0 * z, arena._torch_phase * (0.04 if used else 0.18), Color(0.76, 0.42, 1.0, 0.16 if used else 0.44))
+					_draw_tex_centered(c, ArtAssets.tex_rune_ring, altar_sp, 236.0 * z, arena._torch_phase * (0.04 if used else 0.18), Color(0.76, 0.42, 1.0, a_inten))
+				# 四角暗影符文火座与地脉连线
+				for ax_off: float in [-116.0, 116.0]:
+					for ay_off: float in [-116.0, 116.0]:
+						var rp := arena._world_to_screen(Vector2(cx + ax_off, cy - 24.0 + ay_off))
+						c.draw_line(rp, altar_sp, Color(0.68, 0.32, 1.0, (0.34 * pulse_slow) if not used else 0.10), 6.0 * z)
+						c.draw_line(rp, altar_sp, Color(0.92, 0.72, 1.0, (0.42 * pulse_slow) if not used else 0.08), 1.8 * z)
+						c.draw_circle(rp, 16.0 * z, Color(0.11, 0.08, 0.18, 0.92))
+						c.draw_arc(rp, 16.0 * z, 0.0, TAU, 16, Color(0.76, 0.44, 1.0, 0.30 if used else 0.82), 2.2 * z)
+						if not used:
+							c.draw_circle(rp, 6.2 * z * pulse_slow, Color(0.84, 0.48, 1.0, 0.88))
 				# 暗影血契祭坛石台（立体八角基座 + 悬浮秘法核心）
-				_draw_ground_shadow(c, altar_sp + Vector2(0.0, 14.0 * z), 46.0 * z, 28.0 * z)
-				c.draw_circle(altar_sp, 36.0 * z, Color(0.14, 0.11, 0.20))
-				c.draw_arc(altar_sp, 36.0 * z, 0.0, TAU, 24, Color(0.68, 0.44, 0.96, 0.45 if used else 0.92), 3.2 * z)
-				c.draw_circle(altar_sp, 24.0 * z, Color(0.20, 0.14, 0.30))
+				_draw_ground_shadow(c, altar_sp + Vector2(0.0, 14.0 * z), 48.0 * z, 29.0 * z)
+				c.draw_circle(altar_sp, 38.0 * z, Color(0.14, 0.11, 0.20))
+				c.draw_arc(altar_sp, 38.0 * z, 0.0, TAU, 24, Color(0.68, 0.44, 0.96, 0.45 if used else 0.95), 3.4 * z)
+				c.draw_circle(altar_sp, 25.0 * z, Color(0.20, 0.14, 0.30))
 				if not used:
 					var apulse := 0.85 + 0.18 * sin(arena._torch_phase * 2.6)
 					var gem_pts := PackedVector2Array([
-						altar_sp + Vector2(0.0, -20.0 * z * apulse),
-						altar_sp + Vector2(13.0 * z * apulse, 0.0),
-						altar_sp + Vector2(0.0, 18.0 * z * apulse),
-						altar_sp + Vector2(-13.0 * z * apulse, 0.0),
+						altar_sp + Vector2(0.0, -21.0 * z * apulse),
+						altar_sp + Vector2(14.0 * z * apulse, 0.0),
+						altar_sp + Vector2(0.0, 19.0 * z * apulse),
+						altar_sp + Vector2(-14.0 * z * apulse, 0.0),
 					])
-					c.draw_colored_polygon(gem_pts, Color(0.76, 0.38, 1.0, 0.94))
-					c.draw_circle(altar_sp + Vector2(0.0, -3.0 * z), 5.5 * z, Color(1.0, 0.90, 1.0, 0.96))
+					c.draw_colored_polygon(gem_pts, Color(0.76, 0.38, 1.0, 0.96))
+					c.draw_circle(altar_sp + Vector2(0.0, -3.0 * z), 5.8 * z, Color(1.0, 0.90, 1.0, 0.98))
 			"elite":
+				# 精英试炼场：炽热焦土角斗双环 + 中央交叉战刃徽刻 + 四角战炉铁座
+				c.draw_circle(center_s, 146.0 * z, Color(0.86, 0.36, 0.10, 0.10))
 				if ArtAssets.tex_rune_ring != null:
-					_draw_tex_centered(c, ArtAssets.tex_rune_ring, center_s, 224.0 * z, arena._torch_phase * 0.09, Color(1.0, 0.56, 0.18, 0.28))
-				c.draw_arc(center_s, 142.0 * z, 0.0, TAU, 36, Color(1.0, 0.56, 0.18, 0.26), 3.4 * z)
+					_draw_tex_centered(c, ArtAssets.tex_rune_ring, center_s, 236.0 * z, arena._torch_phase * 0.10, Color(1.0, 0.56, 0.18, 0.36))
+				c.draw_arc(center_s, 144.0 * z, 0.0, TAU, 36, Color(1.0, 0.56, 0.18, 0.36), 3.6 * z)
+				c.draw_arc(center_s, 102.0 * z, 0.0, TAU, 28, Color(1.0, 0.72, 0.28, 0.22), 2.0 * z)
+				# 地面暗刻交叉双剑徽记
+				c.draw_line(center_s + Vector2(-52.0, -52.0) * z, center_s + Vector2(52.0, 52.0) * z, Color(1.0, 0.62, 0.22, 0.24), 5.0 * z)
+				c.draw_line(center_s + Vector2(52.0, -52.0) * z, center_s + Vector2(-52.0, 52.0) * z, Color(1.0, 0.62, 0.22, 0.24), 5.0 * z)
+				for ex: float in [-r_hw + 44.0, r_hw - 44.0]:
+					for ey: float in [-165.0, 165.0]:
+						var ep := arena._world_to_screen(Vector2(cx + ex, cy + ey))
+						c.draw_circle(ep, 14.0 * z, Color(0.18, 0.12, 0.10, 0.90))
+						c.draw_arc(ep, 14.0 * z, 0.0, TAU, 16, Color(1.0, 0.52, 0.16, 0.72), 2.2 * z)
+						c.draw_circle(ep, 5.5 * z * pulse_slow, Color(1.0, 0.64, 0.20, 0.85))
 			"boss":
+				# 3 位守关 Boss 专属主题殿堂（铁棘黑石熔炉 / 烈焰奥术熔岩殿 / 帕奇维克瘟疫屠宰场）
+				var boss_id := str(GameData.get_boss_variant_for_key(arena.key_level).get("id", "iron_lord"))
+				var active_boss := arena.get_active_boss()
+				var is_p2 := (active_boss != null and active_boss.boss_phase2)
 				var c_tl := arena._world_to_screen(Vector2(cx - 64.0, y_top + 52.0))
 				var c_br := arena._world_to_screen(Vector2(cx + 64.0, y_bot - 36.0))
 				var c_rect := Rect2(c_tl, c_br - c_tl)
-				c.draw_rect(Rect2(c_rect.position + Vector2(-5.0, 4.0), c_rect.size + Vector2(10.0, 4.0)), Color(0.02, 0.01, 0.02, 0.60))
+				c.draw_rect(Rect2(c_rect.position + Vector2(-5.0, 4.0), c_rect.size + Vector2(10.0, 4.0)), Color(0.02, 0.01, 0.02, 0.62))
+				var carpet_mod := Color(0.95, 0.90, 0.92, 0.95)
+				if boss_id == "patchwerk":
+					carpet_mod = Color(0.56, 0.78, 0.54, 0.92)
+				elif boss_id == "flame_weaver":
+					carpet_mod = Color(1.08, 0.84, 0.68, 0.96)
+				else:
+					carpet_mod = Color(0.84, 0.82, 0.88, 0.95)
 				if carpet_tex != null:
-					c.draw_texture_rect(carpet_tex, c_rect, false, Color(0.95, 0.90, 0.92, 0.95))
+					c.draw_texture_rect(carpet_tex, c_rect, false, carpet_mod)
 				else:
 					c.draw_rect(c_rect, Color(0.36, 0.08, 0.12, 0.85))
+
 				var boss_ring := arena._world_to_screen(Vector2(cx, cy - 80.0))
-				if ArtAssets.tex_rune_ring != null:
-					_draw_tex_centered(c, ArtAssets.tex_rune_ring, boss_ring, 224.0 * z, arena._torch_phase * 0.06, Color(0.95, 0.24, 0.24, 0.34))
+				match boss_id:
+					"flame_weaver":
+						# 烈焰织法者：双层逆转太阳奥术法阵 + 6 道放射状熔岩地裂
+						var f_inten := (0.62 if is_p2 else 0.38) * pulse_slow
+						c.draw_circle(boss_ring, 152.0 * z, Color(1.0, 0.42, 0.08, 0.14 if is_p2 else 0.08))
+						for ray_i in range(6):
+							var ra := float(ray_i) * (TAU / 6.0) + 0.25
+							var p_in := boss_ring + Vector2(cos(ra), sin(ra)) * (42.0 * z)
+							var p_out := boss_ring + Vector2(cos(ra), sin(ra)) * (162.0 * z)
+							c.draw_line(p_in, p_out, Color(0.20, 0.05, 0.02, 0.75), 9.0 * z)
+							c.draw_line(p_in, p_out, Color(1.0, 0.44, 0.10, f_inten), 4.5 * z)
+							c.draw_line(p_in, p_out, Color(1.0, 0.88, 0.36, f_inten * 0.9), 1.6 * z)
+						if ArtAssets.tex_rune_ring != null:
+							_draw_tex_centered(c, ArtAssets.tex_rune_ring, boss_ring, 248.0 * z, arena._torch_phase * (0.28 if is_p2 else 0.12), Color(1.0, 0.56, 0.14, 0.52 if is_p2 else 0.38))
+							_draw_tex_centered(c, ArtAssets.tex_rune_ring, boss_ring, 156.0 * z, -arena._torch_phase * (0.42 if is_p2 else 0.18), Color(1.0, 0.84, 0.30, 0.48 if is_p2 else 0.30))
+					"patchwerk":
+						# 缝合怪帕奇维克：瘟疫毒雾屠宰法阵 + 两侧 4 口冒泡绿毒排污槽
+						var p_inten := (0.64 if is_p2 else 0.40) * pulse_slow
+						c.draw_circle(boss_ring, 150.0 * z, Color(0.24, 0.72, 0.20, 0.16 if is_p2 else 0.09))
+						if ArtAssets.tex_rune_ring != null:
+							_draw_tex_centered(c, ArtAssets.tex_rune_ring, boss_ring, 240.0 * z, -arena._torch_phase * (0.22 if is_p2 else 0.09), Color(0.38, 0.96, 0.34, 0.54 if is_p2 else 0.36))
+						c.draw_arc(boss_ring, 134.0 * z, 0.0, TAU, 32, Color(0.38, 0.94, 0.32, p_inten), 3.6 * z)
+						for vx: float in [-r_hw + 44.0, r_hw - 44.0]:
+							for vy: float in [-135.0, 95.0]:
+								var vp_p := arena._world_to_screen(Vector2(cx + vx, cy + vy))
+								c.draw_circle(vp_p, 24.0 * z, Color(0.08, 0.14, 0.09, 0.92))
+								c.draw_circle(vp_p, 17.0 * z, Color(0.24, 0.72, 0.22, 0.52 if is_p2 else 0.34))
+								c.draw_arc(vp_p, 24.0 * z, 0.0, TAU, 18, Color(0.46, 0.96, 0.38, 0.65), 2.2 * z)
+								var bub_r := (4.0 + 4.5 * fmod(arena._torch_phase * 0.45 + absf(vy) * 0.01, 1.0)) * z
+								c.draw_arc(vp_p + Vector2(sin(arena._torch_phase + vx) * 4.0 * z, 0.0), bub_r, 0.0, TAU, 10, Color(0.72, 1.0, 0.60, 0.75), 1.6 * z)
+					_:
+						# 铁棘领主：黑石熔炉双侧熔渣沟槽 + 锻铁砧环 + 四角锁链锚柱
+						var i_inten := (0.72 if is_p2 else 0.44) * pulse_slow
+						for ch_side: float in [-1.0, 1.0]:
+							var ch_top := arena._world_to_screen(Vector2(cx + ch_side * 108.0, y_top + 68.0))
+							var ch_bot := arena._world_to_screen(Vector2(cx + ch_side * 108.0, y_bot - 68.0))
+							c.draw_line(ch_top, ch_bot, Color(0.10, 0.05, 0.04, 0.90), 16.0 * z)
+							c.draw_line(ch_top, ch_bot, Color(1.0, 0.32, 0.08, i_inten), 9.0 * z)
+							c.draw_line(ch_top, ch_bot, Color(1.0, 0.76, 0.26, i_inten * 0.85), 3.0 * z)
+						if ArtAssets.tex_rune_ring != null:
+							_draw_tex_centered(c, ArtAssets.tex_rune_ring, boss_ring, 236.0 * z, arena._torch_phase * (0.18 if is_p2 else 0.07), Color(0.98, 0.26, 0.20, 0.54 if is_p2 else 0.36))
+						c.draw_arc(boss_ring, 128.0 * z, 0.0, TAU, 8, Color(0.68, 0.52, 0.36, 0.42), 3.2 * z)
 			_:
 				if ArtAssets.tex_rune_ring != null:
 					_draw_tex_centered(c, ArtAssets.tex_rune_ring, center_s, 172.0 * z, float(r_idx) * 0.7, Color(0.55, 0.58, 0.74, 0.14))
@@ -300,9 +400,67 @@ static func _draw_hazards(arena: CombatArena, c: CanvasItem, z: float) -> void:
 				if ArtAssets.tex_rune_ring != null:
 					_draw_tex_centered(c, ArtAssets.tex_rune_ring, cp, r * 2.02, arena._torch_phase * 0.5, Color(1.0, 0.58, 0.16, 0.82))
 				c.draw_arc(cp, r, 0.0, TAU, 32, Color(1.0, 0.64, 0.20, 0.94), 3.2 * z)
+				# 坠落陨石焰尾预告（随 prog 俯冲逼近地面）
+				var drop_h := lerpf(210.0, 14.0, prog * prog) * z
+				var meteor_p := cp + Vector2(drop_h * 0.24, -drop_h)
+				var tail_p := meteor_p + Vector2(18.0, -56.0) * z
+				c.draw_line(meteor_p, tail_p, Color(1.0, 0.40, 0.10, 0.42 + prog * 0.45), 11.0 * z)
+				c.draw_line(meteor_p, tail_p, Color(1.0, 0.88, 0.46, 0.65 + prog * 0.30), 4.0 * z)
+				c.draw_circle(meteor_p, (7.0 + prog * 4.5) * z, Color(1.0, 0.62, 0.18, 0.92))
+				c.draw_circle(meteor_p, (3.4 + prog * 2.0) * z, Color(1.0, 0.96, 0.80, 0.96))
 
 static func _draw_enemy_telegraphs(arena: CombatArena, c: CanvasItem, z: float) -> void:
 	for e in arena._get_alive_enemies():
+		# A. 高危不可打断重劈（缝合怪帕奇维克 / 碎颅重甲卫）：地面扇形顺劈充能预警 + 盾反窗口青白闪亮
+		if e.is_heavy_windup and e.attack_windup_pending and e.attack_windup_max > 0.01:
+			var esp := arena._world_to_screen(e.pos)
+			var wprog := clampf(1.0 - (e.attack_windup / e.attack_windup_max), 0.0, 1.0)
+			var parry_now := e.attack_windup <= 0.48
+			var cone_r := (e.attack_range + 42.0) * z
+			var half_ang := 0.95
+			var segs := 14
+			var outer_pts := PackedVector2Array([esp])
+			var fill_pts := PackedVector2Array([esp])
+			for si in range(segs + 1):
+				var ang := e.visual_facing - half_ang + (half_ang * 2.0) * (float(si) / float(segs))
+				var dir := Vector2(cos(ang), sin(ang))
+				outer_pts.append(esp + dir * cone_r)
+				fill_pts.append(esp + dir * (cone_r * wprog))
+			var base_c := Color(0.28, 0.88, 1.0, 0.18) if parry_now else (Color(0.32, 0.84, 0.28, 0.16) if e.boss_variant == "patchwerk" else Color(0.96, 0.26, 0.16, 0.16))
+			var fill_c := Color(0.45, 0.96, 1.0, 0.36) if parry_now else (Color(0.42, 0.96, 0.32, 0.34) if e.boss_variant == "patchwerk" else Color(1.0, 0.34, 0.18, 0.34))
+			var rim_c := Color(0.62, 1.0, 1.0, 0.96) if parry_now else (Color(0.48, 1.0, 0.36, 0.88) if e.boss_variant == "patchwerk" else Color(1.0, 0.44, 0.24, 0.90))
+			c.draw_colored_polygon(outer_pts, base_c)
+			if wprog > 0.04:
+				c.draw_colored_polygon(fill_pts, fill_c)
+			c.draw_arc(esp, cone_r, e.visual_facing - half_ang, e.visual_facing + half_ang, segs, rim_c, (4.2 if parry_now else 2.8) * z)
+			c.draw_line(esp, outer_pts[1], rim_c, 2.2 * z)
+			c.draw_line(esp, outer_pts[outer_pts.size() - 1], rim_c, 2.2 * z)
+
+		# B. 3 位 Boss 专属施法地面预告（炎爆扇弹道预览 / 血肉钩锁毒链准线 / 暗影核弹重力聚能环）
+		if e.is_casting and e.archetype == EnemyEntity.Archetype.BOSS:
+			var esp := arena._world_to_screen(e.pos)
+			var cprog := clampf(e.cast_elapsed / maxf(0.01, e.cast_duration), 0.0, 1.0)
+			match e.cast_kind:
+				"flame_volley":
+					var base_ang := (arena.warrior.pos - e.pos).angle()
+					var offsets: Array = [-0.42, -0.21, 0.0, 0.21, 0.42] if e.boss_phase2 else [-0.26, 0.0, 0.26]
+					var ray_len := lerpf(110.0, 265.0, cprog)
+					for off in offsets:
+						var dir := Vector2(cos(base_ang + float(off)), sin(base_ang + float(off)))
+						var p_end := arena._world_to_screen(e.pos + dir * ray_len)
+						c.draw_line(esp, p_end, Color(1.0, 0.44, 0.12, 0.18 + cprog * 0.36), 8.5 * z)
+						c.draw_line(esp, p_end, Color(1.0, 0.86, 0.36, 0.36 + cprog * 0.52), 2.4 * z)
+				"meat_hook":
+					var wsp := arena._world_to_screen(arena.warrior.pos)
+					var pulse_h := 0.55 + 0.45 * sin(arena._torch_phase * 5.0)
+					c.draw_line(esp, wsp, Color(0.32, 0.92, 0.30, (0.25 + cprog * 0.45) * pulse_h), 7.0 * z)
+					c.draw_line(esp, wsp, Color(0.76, 1.0, 0.62, 0.50 + cprog * 0.45), 2.2 * z)
+					c.draw_arc(wsp, (26.0 - cprog * 10.0) * z, 0.0, TAU, 18, Color(0.46, 1.0, 0.38, 0.85), 2.6 * z)
+				"boss_fireball":
+					var shrink_r := lerpf(118.0, 26.0, cprog) * z
+					c.draw_arc(esp, shrink_r, 0.0, TAU, 28, Color(0.78, 0.32, 1.0, 0.35 + cprog * 0.58), 4.0 * z)
+					c.draw_arc(esp, shrink_r * 0.68, 0.0, TAU, 22, Color(0.94, 0.66, 1.0, 0.28 + cprog * 0.52), 2.2 * z)
+
 		if not e.is_telegraphing:
 			continue
 		var cp := arena._world_to_screen(e.telegraph_pos)
@@ -909,16 +1067,38 @@ static func draw_vfx_additive_layer(arena: CombatArena, c: CanvasItem) -> void:
 				if vortex_tex != null:
 					_draw_tex_centered(c, vortex_tex, gp + Vector2(0.0, -4.0 * z), 96.0 * z * gp_pulse, arena._torch_phase * (1.2 if side_i == 0 else -1.2), Color(g_col.r, g_col.g, g_col.b, 0.56))
 
-		# 暗影血契坛悬浮秘法核心辉光
+		# 暗影血契坛悬浮秘法核心辉光 / 哥布林宝库金堆闪钻 / 精英房四角战炉余烬
 		if r_type == "altar" and not bool(rm.get("altar_used", false)) and glow_tex != null:
 			var ap := arena._world_to_screen(r_center + Vector2(0.0, -24.0))
 			if ap.y > -160.0 and ap.y < vp.y + 160.0:
 				var apulse := 0.86 + 0.16 * sin(arena._torch_phase * 2.4)
-				_draw_tex_centered(c, glow_tex, ap, 152.0 * z * apulse, 0.0, Color(0.76, 0.38, 1.0, 0.42))
+				_draw_tex_centered(c, glow_tex, ap, 168.0 * z * apulse, 0.0, Color(0.76, 0.38, 1.0, 0.48))
 				if vortex_tex != null:
-					_draw_tex_centered(c, vortex_tex, ap, 88.0 * z * apulse, arena._torch_phase * 0.9, Color(0.84, 0.50, 1.0, 0.48))
+					_draw_tex_centered(c, vortex_tex, ap, 96.0 * z * apulse, arena._torch_phase * 0.9, Color(0.84, 0.50, 1.0, 0.54))
+				for ax_off: float in [-116.0, 116.0]:
+					for ay_off: float in [-116.0, 116.0]:
+						var rp := arena._world_to_screen(r_center + Vector2(ax_off, -24.0 + ay_off))
+						_draw_tex_centered(c, glow_tex, rp, 52.0 * z * apulse, 0.0, Color(0.76, 0.40, 1.0, 0.36))
+		elif r_type == "goblin" and glow_tex != null:
+			var g_cen := arena._world_to_screen(r_center)
+			if g_cen.y > -200.0 and g_cen.y < vp.y + 200.0:
+				_draw_tex_centered(c, glow_tex, g_cen, 220.0 * z, 0.0, Color(1.0, 0.82, 0.22, 0.16))
+				for gx: float in [-r_hw + 46.0, r_hw - 46.0]:
+					for gy: float in [-170.0, 170.0]:
+						var gp := arena._world_to_screen(r_center + Vector2(gx, gy))
+						var gl := 0.45 + 0.55 * absf(sin(arena._torch_phase * 2.2 + gx * 0.03 + gy * 0.02))
+						_draw_tex_centered(c, glow_tex, gp, 48.0 * z, 0.0, Color(1.0, 0.86, 0.28, 0.24 * gl))
+						if star_tex != null and gl > 0.72:
+							_draw_tex_centered(c, star_tex, gp + Vector2(0.0, -4.0 * z), 22.0 * z * gl, arena._torch_phase * 0.6, Color(1.0, 0.96, 0.62, 0.78 * gl))
+		elif r_type == "elite" and glow_tex != null:
+			for ex: float in [-r_hw + 44.0, r_hw - 44.0]:
+				for ey: float in [-165.0, 165.0]:
+					var ep := arena._world_to_screen(r_center + Vector2(ex, ey))
+					if ep.y > -120.0 and ep.y < vp.y + 120.0:
+						var efl := 0.88 + 0.16 * sin(arena._torch_phase * 2.6 + ex + ey)
+						_draw_tex_centered(c, glow_tex, ep, 64.0 * z * efl, 0.0, Color(1.0, 0.48, 0.14, 0.30))
 
-	# 存活邪能水晶与财宝地精光晕
+	# 存活邪能水晶、财宝地精与 Boss 专属领域光环
 	if glow_tex != null:
 		for e in arena._get_alive_enemies():
 			if e.archetype == EnemyEntity.Archetype.CRYSTAL:
@@ -928,6 +1108,13 @@ static func draw_vfx_additive_layer(arena: CombatArena, c: CanvasItem) -> void:
 			elif e.archetype == EnemyEntity.Archetype.GOBLIN:
 				var gsp := arena._world_to_screen(e.pos)
 				_draw_tex_centered(c, glow_tex, gsp, 86.0 * z, 0.0, Color(1.0, 0.84, 0.22, 0.36))
+			elif e.archetype == EnemyEntity.Archetype.BOSS:
+				var bsp := arena._world_to_screen(e.pos)
+				var bpulse := 0.90 + 0.14 * sin(arena._torch_phase * (3.2 if e.boss_phase2 else 1.8))
+				var b_aura := Color(0.42, 0.98, 0.34) if e.boss_variant == "patchwerk" else (Color(1.0, 0.50, 0.14) if e.boss_variant == "flame_weaver" else Color(1.0, 0.30, 0.18))
+				_draw_tex_centered(c, glow_tex, bsp, e.radius * (6.2 if e.boss_phase2 else 4.2) * z * bpulse, 0.0, Color(b_aura.r, b_aura.g, b_aura.b, 0.34 if e.boss_phase2 else 0.18))
+				if e.boss_phase2 and vortex_tex != null:
+					_draw_tex_centered(c, vortex_tex, bsp, e.radius * 3.8 * z * bpulse, arena._torch_phase * 1.1, Color(b_aura.r, b_aura.g, b_aura.b, 0.32))
 
 	if glow_tex != null:
 		for d in arena.destructibles:
@@ -936,14 +1123,66 @@ static func draw_vfx_additive_layer(arena: CombatArena, c: CanvasItem) -> void:
 				var fl := 0.92 + 0.12 * sin(arena._torch_phase * 2.1 + d.pos.x)
 				_draw_tex_centered(c, glow_tex, bp, 58.0 * z * fl, 0.0, Color(1.0, 0.42, 0.10, 0.18))
 
-	# 2. 全屏漂浮暗黑地牢微尘与余烬颗粒（适配任意全面屏高度）
-	for i in range(16):
+	# 2. P1 房间/Boss 主题差异化全屏漂浮氛围粒子（祭坛紫雾 / 宝库金星 / 精英余烬 / 瘟疫毒泡 / 烈焰火星）
+	var amb_primary := Color(1.0, 0.68, 0.28)
+	var amb_secondary := Color(0.68, 0.74, 0.95)
+	var amb_diamond := false
+	var amb_bubble := false
+	var amb_speed := 1.0
+	match arena.current_room_type:
+		"altar":
+			amb_primary = Color(0.84, 0.46, 1.0)
+			amb_secondary = Color(0.56, 0.32, 0.98)
+			amb_speed = 0.85
+		"goblin":
+			amb_primary = Color(1.0, 0.88, 0.32)
+			amb_secondary = Color(1.0, 0.96, 0.68)
+			amb_diamond = true
+			amb_speed = 0.75
+		"crystal":
+			amb_primary = Color(0.32, 0.98, 0.58)
+			amb_secondary = Color(0.64, 1.0, 0.78)
+		"horde":
+			amb_primary = Color(1.0, 0.26, 0.22)
+			amb_secondary = Color(1.0, 0.58, 0.26)
+			amb_speed = 1.35
+		"elite":
+			amb_primary = Color(1.0, 0.56, 0.16)
+			amb_secondary = Color(1.0, 0.32, 0.14)
+			amb_speed = 1.28
+		"boss":
+			var b_id := str(GameData.get_boss_variant_for_key(arena.key_level).get("id", "iron_lord"))
+			if b_id == "patchwerk":
+				amb_primary = Color(0.42, 0.96, 0.34)
+				amb_secondary = Color(0.74, 1.0, 0.52)
+				amb_bubble = true
+				amb_speed = 0.95
+			elif b_id == "flame_weaver":
+				amb_primary = Color(1.0, 0.54, 0.14)
+				amb_secondary = Color(1.0, 0.86, 0.34)
+				amb_speed = 1.55
+			else:
+				amb_primary = Color(1.0, 0.36, 0.14)
+				amb_secondary = Color(1.0, 0.74, 0.28)
+				amb_speed = 1.40
+	for i in range(20):
 		var fi := float(i)
-		var px := fmod(fi * 97.3 + sin(arena._torch_phase * 0.18 + fi) * 34.0 + vp.x, vp.x)
-		var py := fmod(vp.y - fmod(arena._torch_phase * (9.0 + fmod(fi * 3.7, 10.0)) + fi * 67.0, vp.y), vp.y)
-		var alpha := 0.16 + 0.16 * sin(arena._torch_phase * 0.8 + fi * 1.9)
-		var col := Color(1.0, 0.68, 0.28, alpha) if (i % 3 == 0) else Color(0.68, 0.74, 0.95, alpha * 0.7)
-		c.draw_circle(Vector2(px, py), 1.8 + fmod(fi, 2.0), col)
+		var px := fmod(fi * 97.3 + sin(arena._torch_phase * 0.22 * amb_speed + fi) * 38.0 + vp.x, vp.x)
+		var py := fmod(vp.y - fmod(arena._torch_phase * (10.0 + fmod(fi * 3.7, 11.0)) * amb_speed + fi * 67.0, vp.y), vp.y)
+		var alpha := 0.20 + 0.20 * sin(arena._torch_phase * 1.1 + fi * 1.9)
+		var base_c := amb_primary if (i % 2 == 0) else amb_secondary
+		var col := Color(base_c.r, base_c.g, base_c.b, alpha)
+		var pr := 1.9 + fmod(fi, 2.2)
+		if amb_diamond:
+			var p := Vector2(px, py)
+			c.draw_colored_polygon(PackedVector2Array([
+				p + Vector2(0.0, -pr * 1.6), p + Vector2(pr * 1.1, 0.0),
+				p + Vector2(0.0, pr * 1.6), p + Vector2(-pr * 1.1, 0.0)
+			]), col)
+		elif amb_bubble:
+			c.draw_arc(Vector2(px, py), pr * 1.35, 0.0, TAU, 10, col, 1.4)
+		else:
+			c.draw_circle(Vector2(px, py), pr, col)
 
 	# 3. 柔和发光转场地面符文箭头（沿战士实际分岔奔跑方向延伸）
 	if arena.phase == CombatArena.RunPhase.TRANSITIONING:
@@ -1084,22 +1323,30 @@ static func draw_vfx_additive_layer(arena: CombatArena, c: CanvasItem) -> void:
 			c.draw_line(psp, p_end, Color(0.55, 0.96, 1.0, 0.36), 2.4 * z)
 			c.draw_arc(psp, p.radius * 1.48 * z, 0.0, TAU, 16, Color(0.75, 0.98, 1.0, 0.72), 2.0 * z)
 
-	# 7. 全部前景战斗特效（刀光月牙、冲击波、处决十字、分叉闪电、打击星芒、瞬闪光爆、拉伸火花）
+	# 7. 全部前景战斗特效（三层锋利刀光月牙、冲击波、处决十字、分叉闪电、打击星芒、瞬闪光爆、拉伸火花）
 	for v in arena.vfx_items:
 		var prog := v.progress()
 		var a := 1.0 - prog
 		match v.kind:
 			VfxItem.Kind.SLASH_ARC:
 				var sp := arena._world_to_screen(v.pos)
-				var sz := v.radius * (2.20 + prog * 0.24) * z
+				var ease_p := 1.0 - pow(1.0 - prog, 2.0)
+				var sz := v.radius * (2.28 + ease_p * 0.28) * z
 				var sy := -1.0 if v.flip_y else 1.0
-				var sweep := v.angle + (0.28 if not v.flip_y else -0.28) * prog
+				var sweep := v.angle + (0.34 if not v.flip_y else -0.34) * ease_p
 				if slash_tex != null:
 					c.draw_set_transform(sp, sweep, Vector2(1.0, sy))
-					c.draw_texture_rect(slash_tex, Rect2(-sz * 0.5, -sz * 0.5, sz, sz), false, Color(v.color.r, v.color.g, v.color.b, a * 0.94))
-					var core_sz := sz * 0.92
-					c.draw_texture_rect(slash_tex, Rect2(-core_sz * 0.5, -core_sz * 0.5, core_sz, core_sz), false, Color(1.0, 0.97, 0.90, a * 0.60))
+					var aura_sz := sz * 1.14
+					c.draw_texture_rect(slash_tex, Rect2(-aura_sz * 0.5, -aura_sz * 0.5, aura_sz, aura_sz), false, Color(v.color.r, v.color.g, v.color.b, a * 0.48))
+					c.draw_texture_rect(slash_tex, Rect2(-sz * 0.5, -sz * 0.5, sz, sz), false, Color(v.color.r, v.color.g, v.color.b, a * 0.96))
+					var core_sz := sz * 0.90
+					c.draw_texture_rect(slash_tex, Rect2(-core_sz * 0.5, -core_sz * 0.5, core_sz, core_sz), false, Color(1.0, 0.98, 0.92, a * 0.74))
 					c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+				# 外刃锋锐切光弧线，让每刀轮廓在暗黑场景中极具质感
+				var edge_r := v.radius * (1.02 + ease_p * 0.14) * z
+				var half_s := v.arc_span * 0.52
+				c.draw_arc(sp, edge_r, sweep - half_s, sweep + half_s, 18, Color(v.color.r, v.color.g, v.color.b, a * 0.75), maxf(2.0, v.line_width * 0.52 * a * z))
+				c.draw_arc(sp, edge_r * 0.96, sweep - half_s * 0.85, sweep + half_s * 0.85, 16, Color(1.0, 0.98, 0.90, a * 0.88), maxf(1.4, v.line_width * 0.24 * a * z))
 			VfxItem.Kind.SHOCKWAVE:
 				var sp := arena._world_to_screen(v.pos)
 				var ease_p := 1.0 - pow(1.0 - prog, 2.2)
