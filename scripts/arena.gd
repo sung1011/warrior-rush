@@ -619,11 +619,11 @@ func _enter_anima_select(context: String) -> void:
 	var boss_info := GameData.get_boss_variant_for_key(key_level)
 	var boss_name := str(boss_info.get("name", "深渊首领"))
 	var affix_name := str(current_affix.get("name", "常规"))
-	var heading := "★ 开战赐福 · 选择本局核心流派 ★"
-	var subtitle := "M+%d (%s) · 守关首领：%s · 停表抉择" % [key_level, affix_name, boss_name]
+	var heading := "开战赐福"
+	var subtitle := ("M+%d · %s · %s" % [key_level, affix_name, boss_name]) if affix_name != "常规" else ("M+%d · %s" % [key_level, boss_name])
 	if context == "pre_boss":
-		heading = "★ 决战心能 · 首领战前强化 ★"
-		subtitle = "即将迎战 %s · 停表抉择，点卡即刻破门" % boss_name
+		heading = "决战赐福"
+		subtitle = "即将迎战 %s" % boss_name
 	anima_choice_requested.emit(choices, heading, subtitle)
 
 func _begin_boss_room_transition() -> void:
