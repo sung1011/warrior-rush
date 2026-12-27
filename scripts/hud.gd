@@ -3436,10 +3436,10 @@ func show_altar_pacts(pacts: Array) -> void:
 
 		var card_btn := Button.new()
 		card_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		card_btn.custom_minimum_size = Vector2(0, 80)
+		card_btn.custom_minimum_size = Vector2(0, 96)
 		card_btn.focus_mode = Control.FOCUS_NONE
 		card_btn.text = ""
-		var csb := _make_box_style(Color(0.125, 0.098, 0.195, 0.96), accent, 10)
+		var csb := _make_box_style(Color(0.125, 0.098, 0.195, 0.96), accent, 3)
 		csb.border_width_left = 4
 		csb.content_margin_left = 8
 		csb.content_margin_right = 6
@@ -3457,9 +3457,9 @@ func show_altar_pacts(pacts: Array) -> void:
 		var inner := VBoxContainer.new()
 		inner.set_anchors_preset(Control.PRESET_FULL_RECT)
 		inner.offset_left = 8
-		inner.offset_top = 5
+		inner.offset_top = 6
 		inner.offset_right = -6
-		inner.offset_bottom = -5
+		inner.offset_bottom = -6
 		inner.add_theme_constant_override("separation", 2)
 		inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card_btn.add_child(inner)
@@ -3484,7 +3484,7 @@ func show_altar_pacts(pacts: Array) -> void:
 		desc_lbl.text = str(p.get("short", ""))
 		desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		desc_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		desc_lbl.add_theme_font_size_override("font_size", 11)
+		desc_lbl.add_theme_font_size_override("font_size", 10)
 		desc_lbl.add_theme_color_override("font_color", Color(0.88, 0.88, 0.95))
 		desc_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		inner.add_child(desc_lbl)
@@ -3495,7 +3495,7 @@ func show_altar_pacts(pacts: Array) -> void:
 		)
 		_pact_cards_box.add_child(card_btn)
 
-	var target_y := _get_vp_h() - _safe_bot_inset - 384.0
+	var target_y := _get_vp_h() - _safe_bot_inset - 398.0
 	_pact_panel.visible = true
 	_pact_panel.position = Vector2(14.0, target_y + 12.0)
 	_pact_panel.modulate = Color(1.0, 1.0, 1.0, 0.0)
@@ -3993,7 +3993,7 @@ func _process(delta: float) -> void:
 
 	# 暗影血契坛拇指三选一卡条（10s 自动选择安全【圣光休整】防挂机卡住）
 	if _pact_active and _pact_panel != null:
-		var pact_y := _get_vp_h() - _safe_bot_inset - 384.0
+		var pact_y := _get_vp_h() - _safe_bot_inset - 398.0
 		_pact_panel.position.y = lerpf(_pact_panel.position.y, pact_y, clampf(delta * 12.0, 0.0, 1.0))
 		if not arena.paused_by_menu and arena.phase == CombatArena.RunPhase.FIGHTING and arena.altar_waiting:
 			_pact_timer -= delta

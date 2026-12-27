@@ -1394,7 +1394,7 @@ func _check_contextual_tips(alive_enemies: Array[EnemyEntity]) -> void:
 			var stag_tip := "并破防易伤+40%" if GameData.has_talent("reflect_stagger") else "触发精准反击+20怒"
 			_emit_tip("parry_flash", "头顶【◆ 盾反!】闪星时按【盾反】，弹反%s！" % stag_tip)
 		else:
-			_emit_tip("parry_flash", "高危攻击来袭！按【盾反】减伤反弹法术（防护天赋【精准弹反】可弹近战与齐射）")
+			_emit_tip("parry_flash", "高危来袭！按【盾反】反法术，点【精准弹反】可弹近战")
 	if not _seen_tips.has("interrupt"):
 		for e in alive_enemies:
 			if e.is_casting and e.cast_interruptible:
@@ -3851,6 +3851,9 @@ func _update_camera(dt: float) -> void:
 				if delta.length() > 10.0:
 					look_ahead += delta.normalized() * minf(delta.length() * 0.22, 34.0)
 		var desired_pos := warrior.pos + look_ahead
+		if phase != RunPhase.TRANSITIONING:
+			# 战斗/选赐福/标题期将水平镜头柔和锚定在当前房间中轴 ±26px 内，保证左右双墙与火把始终对称入画、绝不露出大片黑边
+			desired_pos.x = clampf(room_center_x + (desired_pos.x - room_center_x) * 0.24, room_center_x - 26.0, room_center_x + 26.0)
 		cam_pos = cam_pos.lerp(desired_pos, clampf(dt * 7.2, 0.0, 1.0))
 
 	if phase == RunPhase.GATE_SELECT:
