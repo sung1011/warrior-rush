@@ -104,8 +104,10 @@ static func create(p_type: Archetype, p_pos: Vector2, key_level: int, tyrannical
 	e.archetype = p_type
 	e.pos = p_pos
 
-	var hp_scale := 1.0 + float(maxi(0, key_level - 1)) * 0.22
-	var dmg_scale := 1.0 + float(maxi(0, key_level - 1)) * 0.14
+	var k := float(maxi(0, key_level - 1))
+	# 大秘境复合递增曲线：M+1 保持原初爽感，M+5/10/15 平滑匹配装备装等/强化/套装/传奇乘法成长，杜绝后期 Boss 蒸发与零压力割草
+	var hp_scale := pow(1.275, k)
+	var dmg_scale := pow(1.185, k)
 
 	match p_type:
 		Archetype.MELEE:
@@ -166,7 +168,8 @@ static func create(p_type: Archetype, p_pos: Vector2, key_level: int, tyrannical
 			var variant := GameData.get_boss_variant_for_key(key_level)
 			e.boss_variant = str(variant["id"])
 			e.display_name = str(variant["name"])
-			var boss_hp_mult := 1.30 if tyrannical else 1.0
+			var boss_key_hp := 1.0 + k * 0.06
+			var boss_hp_mult := (1.30 if tyrannical else 1.0) * boss_key_hp
 			var boss_dmg_mult := 1.20 if tyrannical else 1.0
 			match e.boss_variant:
 				"flame_weaver":

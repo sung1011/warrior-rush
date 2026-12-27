@@ -3866,7 +3866,7 @@ func _process(delta: float) -> void:
 	_btn_mute.tick(delta)
 	_btn_more.tick(delta)
 
-	var timer_col := Color(0.98, 0.95, 0.88) if arena.run_elapsed <= 150.0 else (Color(1.0, 0.84, 0.28) if arena.run_elapsed <= 210.0 else Color(1.0, 0.42, 0.36))
+	var timer_col := Color(0.98, 0.95, 0.88) if arena.run_elapsed <= 50.0 else (Color(1.0, 0.84, 0.28) if arena.run_elapsed <= 85.0 else Color(1.0, 0.42, 0.36))
 	_timer_pill.set_time(_format_time(arena.run_elapsed), timer_col)
 
 	if _anima_strip.get_child_count() != w.anima_ids.size():
@@ -3967,13 +3967,15 @@ func _process(delta: float) -> void:
 		_rage_bar.fill_color = Color(1.0, 0.48, 0.14) if rage_over else Color(0.90, 0.32, 0.14)
 		_rage_bar.set_state(delta, w.rage / 100.0, rage_txt, 0.0, rage_over, "flame" if rage_over else "")
 
-	# 动态第 5 键：【斩杀】猩红圆环徽章（无怒气门槛，亮起即可瞬发）
+	# 动态第 5 键：【斩杀】猩红圆环徽章（击杀立刻刷新连斩，未击杀 Boss 时 1.45s 节奏冷却）
 	var exec_target := arena.find_execute_target()
 	if exec_target != null and arena.phase == CombatArena.RunPhase.FIGHTING:
 		_btn_execute.visible = true
-		var ex_sub := "猝死!" if w.free_execute_timer > 0.0 else ("连环!" if w.execute_chain_window > 0.0 else "处决!")
-		_btn_execute.disabled = false
-		_btn_execute.update_state(delta, "斩杀", ex_sub, 0.0, 1.0, false, true)
+		var ex_cd := 0.0 if w.free_execute_timer > 0.0 else w.execute_cd
+		var ex_ready := ex_cd <= 0.0
+		var ex_sub := "猝死!" if w.free_execute_timer > 0.0 else ("连环!" if w.execute_chain_window > 0.0 else ("处决!" if ex_ready else ""))
+		_btn_execute.disabled = not ex_ready
+		_btn_execute.update_state(delta, "斩杀", ex_sub, ex_cd, 1.45, false, ex_ready)
 	else:
 		_btn_execute.visible = false
 

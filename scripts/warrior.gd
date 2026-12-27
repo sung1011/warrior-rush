@@ -109,6 +109,7 @@ var leap_wind_icd: float = 0.0
 var execute_chain_window: float = 0.0
 var execute_chain_stacks: int = 0
 var execute_anim_timer: float = 0.0
+var execute_cd: float = 0.0
 
 # 局内心能词条 ID、战场即时赐福与暗影血契增益
 var anima_ids: Array[String] = []
@@ -179,6 +180,7 @@ func reset_for_run(start_pos: Vector2, keep_anima: bool = false) -> void:
 	execute_chain_window = 0.0
 	execute_chain_stacks = 0
 	execute_anim_timer = 0.0
+	execute_cd = 0.0
 	leap_height = 0.0
 	if not keep_anima:
 		anima_ids.clear()
@@ -506,6 +508,7 @@ func reduce_all_cooldowns(sec: float) -> void:
 	bladestorm_cd = maxf(0.0, bladestorm_cd - sec)
 	leap_cd = maxf(0.0, leap_cd - sec)
 	reflect_cd = maxf(0.0, reflect_cd - sec)
+	execute_cd = maxf(0.0, execute_cd - sec)
 
 func tick_timers(dt: float, in_combat: bool) -> void:
 	var av_cdr := (GameData.AVATAR_CDR_MULT + float(GameData.get_talent_rank("avatar_extend")) * 0.15) if is_avatar_active() else 1.0
@@ -522,6 +525,7 @@ func tick_timers(dt: float, in_combat: bool) -> void:
 	bladestorm_cd = maxf(0.0, bladestorm_cd - dt * cdr_mult)
 	leap_cd = maxf(0.0, leap_cd - dt * cdr_mult)
 	reflect_cd = maxf(0.0, reflect_cd - dt * cdr_mult)
+	execute_cd = maxf(0.0, execute_cd - dt * cdr_mult)
 	victory_rush_icd = maxf(0.0, victory_rush_icd - dt)
 	leap_haste_timer = maxf(0.0, leap_haste_timer - dt)
 	exec_set5_icd = maxf(0.0, exec_set5_icd - dt)

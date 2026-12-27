@@ -137,6 +137,7 @@ var stat_executes: int = 0
 var run_gold_earned: int = 0
 var run_mob_gear_drops: Array[Dictionary] = []
 var run_unlocked_glyphs: Array[Dictionary] = []
+var run_dmg_breakdown: Dictionary = {}
 
 var _torch_phase: float = 0.0
 var _default_font: Font = null
@@ -347,6 +348,10 @@ func start_new_run(p_key_level: int, start_in_title: bool = false) -> void:
 	run_gold_earned = 0
 	run_mob_gear_drops.clear()
 	run_unlocked_glyphs.clear()
+	run_dmg_breakdown = {
+		"auto": 0.0, "mortal": 0.0, "charge": 0.0, "bladestorm": 0.0,
+		"leap": 0.0, "reflect": 0.0, "execute": 0.0, "bleed": 0.0, "proc": 0.0,
+	}
 	buffered_action = ""
 	buffer_timer = 0.0
 	is_aiming_leap = false
@@ -1634,7 +1639,7 @@ func _perform_auto_swing(primary: EnemyEntity) -> void:
 		var angle_diff := absf(wrapf(to_e.angle() - warrior.facing_angle, -PI, PI))
 		if e == primary or angle_diff <= arc_span * 0.58:
 			var mult := (1.65 * arms_bonus) if is_mortal else 1.0
-			var res := _deal_warrior_damage(e, warrior.atk * mult, false, is_mortal)
+			var res := _deal_warrior_damage(e, warrior.atk * mult, false, is_mortal, false, false, false, false, "mortal" if is_mortal else "auto")
 			total_dealt += float(res["damage"])
 			if is_mortal:
 				if dw_rank > 0:
@@ -1664,6 +1669,12 @@ func _perform_auto_swing(primary: EnemyEntity) -> void:
 		var leech := warrior.heal(total_dealt * total_lifesteal)
 		if leech >= 28.0:
 			_spawn_floating_text(warrior.pos + Vector2(18, -16), "+%d" % int(round(leech)), Color(0.36, 0.94, 0.52), 13, 0.55, 1.05)
+
+	# 武器战被动【战意复苏】：致死重劈命中回复 4.5% 最大生命，补齐单挑 Boss 续航短板
+	if is_mortal and hit_any and warrior.spec_id == "arms":
+		var arms_heal := warrior.heal(warrior.max_hp * 0.045)
+		if arms_heal >= 24.0:
+			_spawn_floating_text(warrior.pos + Vector2(-18, -20), "+%d" % int(round(arms_heal)), Color(0.36, 0.94, 0.52), 14, 0.62, 1.08)
 
 	# v0.3 传奇武器【裂地者战锤】：致死重劈额外劈出前方熔岩裂隙
 	if is_mortal and warrior.weapon_id == "earthshaker":
@@ -1916,7 +1927,7 @@ func _on_charge_impact() -> void:
 			else:
 				_emit_tip("need_charge_int", "敌方读条！点武器系【拳击冲撞】天赋即可冲锋打断")
 		var chg_mult := GameData.CHARGE_DMG_MULT * (1.25 if exec_set3 else 1.0) * (1.45 if has_double_time else 1.0)
-		_deal_warrior_damage(target, warrior.atk * chg_mult, has_double_time, true, false, false, false, can_shield_break)
+		_deal_warrior_damage(target, warrior.atk * chg_mult, has_double_time, true, false, false, false, can_shield_break, "charge")
 		_apply_micro_knockback(target, warrior.charge_start, 28.0)
 		_spawn_sparks(target.pos, 14, Color(1.0, 0.72, 0.22))
 		vfx_items.append(VfxItem.make_hit_star(target.pos, 52.0, Color(1.0, 0.84, 0.34), 0.18))
@@ -1927,7 +1938,7 @@ func _on_charge_impact() -> void:
 		for e in _get_alive_enemies():
 			if warrior.pos.distance_to(e.pos) <= 130.0 + e.radius:
 				e.slow_timer = maxf(e.slow_timer, 3.0)
-				_deal_warrior_damage(e, warrior.atk * 1.0, false, false)
+				_deal_warrior_damage(e, warrior.atk * 1.0, false, false, false, false, false, false, "charge")
 
 	# v0.3 防战专属被动：冲锋撞击触发 130px 震荡波并聚拢周围小怪！
 	if warrior.spec_id == "prot":
@@ -1938,7 +1949,7 @@ func _on_charge_impact() -> void:
 			if d <= 145.0:
 				e.sunder_timer = maxf(e.sunder_timer, 3.0)
 				if e != target:
-					_deal_warrior_damage(e, warrior.atk * 0.9, false, false)
+					_deal_warrior_damage(e, warrior.atk * 0.9, false, false, false, false, false, false, "charge")
 				if e.archetype != EnemyEntity.Archetype.BOSS and d > 44.0:
 					e.pos = e.pos.lerp(warrior.pos, 0.55)
 		_spawn_floating_text(warrior.pos + Vector2(0, -62), "聚怪!", Color(0.42, 0.88, 1.0), 17, 0.80, 1.25)
@@ -2332,7 +2343,7 @@ func _on_leap_land() -> void:
 					e.stun_timer = maxf(e.stun_timer, 0.3 + float(ls_rank) * 0.5)
 			if leap_quake and e.archetype != EnemyEntity.Archetype.BOSS:
 				e.stun_timer = maxf(e.stun_timer, 1.5)
-			_deal_warrior_damage(e, dmg, meteor, true, false, false, false, true)
+			_deal_warrior_damage(e, dmg, meteor, true, false, false, false, true, "leap")
 			if li_rank > 0 and (e.archetype == EnemyEntity.Archetype.MELEE or e.archetype == EnemyEntity.Archetype.CASTER or e.archetype == EnemyEntity.Archetype.PRIEST or e.archetype == EnemyEntity.Archetype.BOMBER):
 				_apply_micro_knockback(e, warrior.pos, 34.0)
 	if hits > 0:
@@ -2391,7 +2402,7 @@ func _detonate_lava_line(h: HazardEntity) -> void:
 	for e in _get_alive_enemies():
 		var closest := Geometry2D.get_closest_point_to_segment(e.pos, h.pos, h.end_pos)
 		if e.pos.distance_to(closest) <= 95.0 + e.radius:
-			_deal_warrior_damage(e, warrior.atk * 2.4, true, true)
+			_deal_warrior_damage(e, warrior.atk * 2.4, true, true, false, false, false, false, "leap")
 
 # ======================== 技能 4：法术反射（盾反） ========================
 
@@ -2455,14 +2466,14 @@ func _trigger_perfect_reflect_bonus(is_high_threat: bool = false) -> void:
 		var rt_mult := 0.60 + float(rt_rank) * 0.60 # 120% / 180%
 		for e in _get_alive_enemies():
 			if warrior.pos.distance_to(e.pos) <= 140.0 + e.radius:
-				_deal_warrior_damage(e, warrior.atk * rt_mult * ref_mult, false, true, false, false, false, true)
+				_deal_warrior_damage(e, warrior.atk * rt_mult * ref_mult, false, true, false, false, false, true, "reflect")
 		_spawn_floating_text(warrior.pos + Vector2(0, -74), "复仇盾猛!", Color(0.46, 0.96, 1.0), 17, 0.85, 1.25)
 	if GameData.has_glyph("reflect_shock"):
 		vfx_items.append(VfxItem.make_shockwave(warrior.pos, 24.0, 155.0, Color(0.42, 0.94, 1.0), 0.36, 9.0))
 		for e in _get_alive_enemies():
 			if warrior.pos.distance_to(e.pos) <= 155.0 + e.radius:
 				e.sunder_timer = maxf(e.sunder_timer, 3.0)
-				_deal_warrior_damage(e, warrior.atk * 1.8 * ref_mult, false, true, false, false, false, true)
+				_deal_warrior_damage(e, warrior.atk * 1.8 * ref_mult, false, true, false, false, false, true, "reflect")
 	if GameData.has_glyph("reflect_bastion"):
 		warrior.reflect_cd = maxf(0.0, warrior.reflect_cd - 2.5)
 		warrior.shield_hp = maxf(warrior.shield_hp, warrior.max_hp * 0.12)
@@ -2549,14 +2560,22 @@ func find_execute_target() -> EnemyEntity:
 	return best
 
 func can_use_execute() -> bool:
+	if warrior.execute_anim_timer > 0.0:
+		return false
+	if warrior.execute_cd > 0.0 and warrior.free_execute_timer <= 0.0:
+		return false
 	return find_execute_target() != null
 
 func try_execute(allow_buffer: bool = true) -> bool:
 	var target := find_execute_target()
 	if target == null:
 		return false
-	if warrior.state == WarriorEntity.State.LEAPING:
+	if warrior.state == WarriorEntity.State.LEAPING or warrior.execute_anim_timer > 0.0:
 		if allow_buffer:
+			_queue_action("execute")
+		return false
+	if warrior.execute_cd > 0.0 and warrior.free_execute_timer <= 0.0:
+		if allow_buffer and warrior.execute_cd <= 0.20:
 			_queue_action("execute")
 		return false
 
@@ -2604,10 +2623,15 @@ func try_execute(allow_buffer: bool = true) -> bool:
 	_spawn_sparks(target.pos, 24, Color(1.0, 0.24, 0.32))
 	_spawn_directional_sparks(target.pos, dir, 14, Color(1.0, 0.86, 0.34))
 
-	var res := _deal_warrior_damage(target, dmg, true, true, true, false, false, true)
+	var res := _deal_warrior_damage(target, dmg, true, true, true, false, false, true, "execute")
 	_gain_rage(GameData.EXECUTE_RAGE_GAIN)
+	if warrior.spec_id == "arms":
+		var exec_heal := warrior.heal(warrior.max_hp * 0.05)
+		if exec_heal >= 24.0:
+			_spawn_floating_text(warrior.pos + Vector2(18, -28), "+%d" % int(round(exec_heal)), Color(0.36, 0.94, 0.52), 14, 0.62, 1.08)
 
 	if res["killed"]:
+		warrior.execute_cd = 0.0
 		target.is_bomb_fusing = false
 		target.is_telegraphing = false
 		_record_career_feat("total_executes", 1)
@@ -2631,19 +2655,26 @@ func try_execute(allow_buffer: bool = true) -> bool:
 			warrior.reduce_all_cooldowns(2.0)
 			for other in _get_alive_enemies():
 				if other.id != target.id and target.pos.distance_to(other.pos) <= 165.0 + other.radius:
-					_deal_warrior_damage(other, warrior.atk * 2.2, true, true, false, false, false, true)
+					_deal_warrior_damage(other, warrior.atk * 2.2, true, true, false, false, false, true, "execute")
 			_spawn_floating_text(warrior.pos + Vector2(0, -98), "血爆!", Color(1.0, 0.28, 0.40), 20, 0.95, 1.45, true)
 		var kill_lbl := "拆弹!" if was_fusing_bomber else "连环斩杀!"
 		_spawn_floating_text(warrior.pos + Vector2(0, -56), kill_lbl, Color(1.0, 0.22, 0.30), 23, 0.95, 1.55, true)
+	else:
+		# 对 Boss/高血精英未击杀时进入 1.45s 终结节奏冷却（受急速/天神加速），杜绝残血 Boss 0.15s 机枪连点瞬间蒸发
+		warrior.execute_cd = 1.45
 	return true
 
 # ======================== 伤害结算 / 死亡 / 怒气 ========================
 
-func _deal_warrior_damage(target: EnemyEntity, base_dmg: float, force_crit: bool, heavy_hit: bool, is_execute: bool = false, suppress_shadowmourne: bool = false, is_rapid_tick: bool = false, ignore_shield: bool = false) -> Dictionary:
+func _deal_warrior_damage(target: EnemyEntity, base_dmg: float, force_crit: bool, heavy_hit: bool, is_execute: bool = false, suppress_shadowmourne: bool = false, is_rapid_tick: bool = false, ignore_shield: bool = false, dmg_source: String = "") -> Dictionary:
 	var blocked := (not ignore_shield) and (not is_execute) and target.is_frontal_blocked(warrior.pos)
 	var is_crit := (not blocked) and (force_crit or (randf() < warrior.get_crit_chance()))
 	var raw := base_dmg * (0.30 if blocked else (warrior.get_crit_mult() if is_crit else 1.0))
 	var final_dmg := target.apply_damage(raw)
+	var src_key := dmg_source
+	if src_key == "":
+		src_key = "execute" if is_execute else ("bladestorm" if is_rapid_tick else "proc")
+	run_dmg_breakdown[src_key] = float(run_dmg_breakdown.get(src_key, 0.0)) + final_dmg
 
 	var style_gain := 14.0 if is_execute else (1.0 if blocked else (5.5 if is_crit else 2.8))
 	add_combo_hit(1, style_gain)
@@ -2861,6 +2892,7 @@ func _update_enemies(dt: float, alive_enemies: Array[EnemyEntity]) -> void:
 			if e.bleed_acc >= 0.5:
 				e.bleed_acc -= 0.5
 				var b_dmg := e.apply_damage(e.bleed_dps * 0.5)
+				run_dmg_breakdown["bleed"] = float(run_dmg_breakdown.get("bleed", 0.0)) + b_dmg
 				_spawn_floating_text(e.pos + Vector2(0, -10), str(int(round(b_dmg))), Color(0.95, 0.32, 0.30), 13, 0.55, 1.05)
 				if not e.is_alive():
 					_on_enemy_killed(e)
@@ -3346,9 +3378,9 @@ func _complete_enemy_telegraph(e: EnemyEntity) -> void:
 				_spawn_floating_text(warrior.pos + Vector2(0, -76), "弹反清场!", Color(0.48, 0.98, 1.0), 22, 1.0, 1.5, true)
 				for other in _get_alive_enemies():
 					if other.id != e.id and other.pos.distance_to(e.telegraph_pos) <= 155.0 + other.radius:
-						_deal_warrior_damage(other, warrior.atk * 2.6 * ref_mult, true, true, false, false, false, true)
+						_deal_warrior_damage(other, warrior.atk * 2.6 * ref_mult, true, true, false, false, false, true, "reflect")
 			else:
-				_deal_warrior_damage(e, e.atk * e.telegraph_dmg_mult * 1.4 * ref_mult, true, true, false, false, false, true)
+				_deal_warrior_damage(e, e.atk * e.telegraph_dmg_mult * 1.4 * ref_mult, true, true, false, false, false, true, "reflect")
 		else:
 			var taken := warrior.apply_damage(e.atk * e.telegraph_dmg_mult)
 			if taken > 0.0:
@@ -3378,7 +3410,7 @@ func _enemy_melee_hit_warrior(e: EnemyEntity, raw_dmg: float, is_heavy: bool = f
 	var ref_mult := _get_reflect_dmg_mult()
 	if perfect:
 		_trigger_perfect_reflect_bonus(is_heavy or e.archetype == EnemyEntity.Archetype.BOSS or e.archetype == EnemyEntity.Archetype.ELITE)
-		_deal_warrior_damage(e, raw_dmg * GameData.REFLECT_PERFECT_MULT * ref_mult, true, true, false, false, false, true)
+		_deal_warrior_damage(e, raw_dmg * GameData.REFLECT_PERFECT_MULT * ref_mult, true, true, false, false, false, true, "reflect")
 		if is_heavy and e.is_alive() and GameData.has_talent("reflect_stagger"):
 			_stagger_enemy(e, 2.5, "弹反破防!")
 	else:
@@ -3398,7 +3430,7 @@ func _enemy_melee_hit_warrior(e: EnemyEntity, raw_dmg: float, is_heavy: bool = f
 		SfxManager.play("cleave", 0.08, -1.0)
 		for other in _get_alive_enemies():
 			if warrior.pos.distance_to(other.pos) <= 84.0 + other.radius:
-				_deal_warrior_damage(other, warrior.atk * 1.25 * ref_mult, false, true, false, false, false, true)
+				_deal_warrior_damage(other, warrior.atk * 1.25 * ref_mult, false, true, false, false, false, true, "reflect")
 				_apply_micro_knockback(other, warrior.pos, 18.0)
 
 func _clamp_enemy_pos(e: EnemyEntity) -> void:
@@ -3464,7 +3496,7 @@ func _update_projectiles(dt: float) -> void:
 					continue
 				if e.pos.distance_to(p.pos) <= e.radius + p.radius:
 					p.hit_enemy_ids.append(e.id)
-					_deal_warrior_damage(e, p.damage, p.is_reflected or p.force_crit, p.is_reflected or p.force_crit, false, false, false, true)
+					_deal_warrior_damage(e, p.damage, p.is_reflected or p.force_crit, p.is_reflected or p.force_crit, false, false, false, true, "reflect" if p.is_reflected else "bladestorm")
 					if p.is_reflected and p.staggers_on_reflect and GameData.has_talent("reflect_stagger") and e.is_alive() and (e == p.source_enemy or e.archetype == EnemyEntity.Archetype.BOSS):
 						_stagger_enemy(e, 2.5, "破防!")
 					_spawn_sparks(p.pos, 8, p.color)
@@ -3682,10 +3714,15 @@ func _check_room_completion(dt: float) -> void:
 		phase = RunPhase.VICTORY
 		_collect_all_pending_loot_orbs()
 		var upgrade := 1
-		if run_elapsed <= 150.0:
+		if run_elapsed <= 50.0:
 			upgrade = 3
-		elif run_elapsed <= 210.0:
+		elif run_elapsed <= 85.0:
 			upgrade = 2
+		# 新手前两层平滑过渡：M+1 最多跳 +1（直面 2 号 Boss 织焰者），M+2 最多跳 +2，消除首局后直跳 M+4 卡关断崖
+		if key_level == 1:
+			upgrade = mini(upgrade, 1)
+		elif key_level == 2:
+			upgrade = mini(upgrade, 2)
 		var boss_info := GameData.get_boss_variant_for_key(key_level)
 		var clear_gold := 45 + key_level * 22 + upgrade * 15
 		GameData.add_gold(clear_gold)
