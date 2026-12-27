@@ -94,7 +94,7 @@ class SkillOrbButton extends Button:
 			var frac := clampf(cd_remaining / cd_max, 0.0, 1.0)
 			_draw_radial_cd_mask(center, r - 2.0, frac)
 
-		# 6. 锻铁暗金多层次表圈 + 4 个方位铆钉
+		# 6. 锻铁暗金多层次表圈 + 4 个方位铆钉 + 4 个对角锻金外棘
 		var rim_col := Color(0.36, 0.34, 0.42) if on_cd else (accent_color.darkened(0.35) if lacking_resource else (accent_color.lightened(0.18) if highlight_active else Color(0.82, 0.64, 0.30)))
 		draw_arc(center, r + 2.2, 0.0, TAU, 40, Color(0.04, 0.03, 0.06, 0.95), 3.2)
 		draw_arc(center, r, 0.0, TAU, 40, rim_col, 3.8)
@@ -104,6 +104,16 @@ class SkillOrbButton extends Button:
 			var rp := center + Vector2(cos(ang), sin(ang)) * r
 			draw_circle(rp, 3.2, Color(0.10, 0.08, 0.12))
 			draw_circle(rp, 1.8, rim_col.lightened(0.25))
+			# 45° 外缘锻金小棘，增强徽章暗黑金属浮雕轮廓
+			var sa := ang + PI * 0.25
+			var s_dir := Vector2(cos(sa), sin(sa))
+			var s_tan := Vector2(-s_dir.y, s_dir.x)
+			var spike := PackedVector2Array([
+				center + s_dir * (r + 5.8),
+				center + s_dir * (r - 0.5) + s_tan * 3.4,
+				center + s_dir * (r - 0.5) - s_tan * 3.4,
+			])
+			draw_colored_polygon(spike, rim_col)
 
 		# 7. 冷却转好瞬时白金闪光环
 		if _ready_flash > 0.01:
@@ -118,19 +128,43 @@ class SkillOrbButton extends Button:
 				draw_circle(pip_pos, 5.8, Color(0.06, 0.05, 0.08, 0.95))
 				draw_circle(pip_pos, 4.0, Color(1.0, 0.78, 0.24) if filled else Color(0.26, 0.24, 0.30))
 
-		# 9. 清晰的居中冷却读秒 / 底部状态短标
+		# 9. 清晰的居中冷却读秒 / 底部固定技能铭牌 / 顶部可选战术热触发微胶囊
 		var f := font_ref if font_ref != null else ThemeDB.fallback_font
 		if f != null:
 			if on_cd:
 				var cd_txt := "%.1f" % cd_remaining
 				draw_string_outline(f, Vector2(0.0, center.y + 9.0), cd_txt, HORIZONTAL_ALIGNMENT_CENTER, size.x, 24, 5, Color(0.04, 0.03, 0.05, 0.96))
 				draw_string(f, Vector2(0.0, center.y + 9.0), cd_txt, HORIZONTAL_ALIGNMENT_CENTER, size.x, 24, Color(1.0, 0.96, 0.88))
-			# 切角锻铁青铜铭牌（替代生硬直角矩形，与圆形徽章自然衔接）
-			var badge_txt := sub_text if (highlight_active and not on_cd and sub_text != "") else skill_title
-			var pill_w := clampf(size.x * 0.80, 68.0, 108.0)
+
+			# 顶部热触发战术微胶囊（仅在打断/破盾/过载/盾反/破门/取消等有效窗口显示，绝不覆盖底部技能名）
+			if highlight_active and not on_cd and not lacking_resource and sub_text != "":
+				var hot_w := clampf(float(sub_text.length()) * 12.0 + 18.0, 52.0, size.x * 0.94)
+				var hx := center.x - hot_w * 0.5
+				var hy := center.y - r - 11.0
+				var hh := 18.0
+				var hch := 4.5
+				var hot_poly := PackedVector2Array([
+					Vector2(hx + hch, hy),
+					Vector2(hx + hot_w - hch, hy),
+					Vector2(hx + hot_w, hy + hch),
+					Vector2(hx + hot_w, hy + hh - hch),
+					Vector2(hx + hot_w - hch, hy + hh),
+					Vector2(hx + hch, hy + hh),
+					Vector2(hx, hy + hh - hch),
+					Vector2(hx, hy + hch),
+				])
+				draw_colored_polygon(hot_poly, Color(0.07, 0.05, 0.10, 0.96))
+				var hot_loop := PackedVector2Array(hot_poly)
+				hot_loop.append(hot_poly[0])
+				draw_polyline(hot_loop, accent_color.lightened(0.22), 1.8)
+				draw_string_outline(f, Vector2(hx, hy + 13.5), sub_text, HORIZONTAL_ALIGNMENT_CENTER, hot_w, 11, 3, Color(0.03, 0.02, 0.05))
+				draw_string(f, Vector2(hx, hy + 13.5), sub_text, HORIZONTAL_ALIGNMENT_CENTER, hot_w, 11, Color(1.0, 0.94, 0.54))
+
+			# 底部固定切角锻铁铭牌（常驻 crisp 2-3 字技能名，贴合暗黑徽章）
+			var pill_w := clampf(size.x * 0.72, 62.0, 92.0)
 			var px := center.x - pill_w * 0.5
-			var py := center.y + r - 12.0
-			var ph := 21.0
+			var py := center.y + r - 10.0
+			var ph := 20.0
 			var ch := 5.0
 			var plaque := PackedVector2Array([
 				Vector2(px + ch, py),
@@ -143,13 +177,13 @@ class SkillOrbButton extends Button:
 				Vector2(px, py + ch),
 			])
 			draw_colored_polygon(plaque, Color(0.06, 0.05, 0.09, 0.94))
-			draw_line(Vector2(px + ch, py + 1.5), Vector2(px + pill_w - ch, py + 1.5), Color(1.0, 0.94, 0.78, 0.22), 1.5)
+			draw_line(Vector2(px + ch, py + 1.5), Vector2(px + pill_w - ch, py + 1.5), Color(1.0, 0.94, 0.78, 0.22), 1.4)
 			var border_loop := PackedVector2Array(plaque)
 			border_loop.append(plaque[0])
-			draw_polyline(border_loop, rim_col, 1.8)
-			var t_col := Color(1.0, 0.92, 0.44) if (highlight_active and not on_cd) else (Color(0.68, 0.68, 0.76) if on_cd else Color(0.96, 0.94, 0.90))
-			draw_string_outline(f, Vector2(px, py + 15.5), badge_txt, HORIZONTAL_ALIGNMENT_CENTER, pill_w, 12, 3, Color(0.03, 0.02, 0.05))
-			draw_string(f, Vector2(px, py + 15.5), badge_txt, HORIZONTAL_ALIGNMENT_CENTER, pill_w, 12, t_col)
+			draw_polyline(border_loop, rim_col, 1.7)
+			var t_col := Color(1.0, 0.94, 0.62) if (highlight_active and not on_cd) else (Color(0.68, 0.68, 0.76) if on_cd else Color(0.96, 0.94, 0.90))
+			draw_string_outline(f, Vector2(px, py + 14.8), skill_title, HORIZONTAL_ALIGNMENT_CENTER, pill_w, 12, 3, Color(0.03, 0.02, 0.05))
+			draw_string(f, Vector2(px, py + 14.8), skill_title, HORIZONTAL_ALIGNMENT_CENTER, pill_w, 12, t_col)
 
 	func _draw_radial_cd_mask(center: Vector2, radius: float, frac: float) -> void:
 		if frac <= 0.005 or radius <= 1.0:
@@ -179,10 +213,14 @@ class TactileBar extends Control:
 	var bg_color: Color = Color(0.07, 0.06, 0.10, 0.94)
 	var border_color: Color = Color(0.62, 0.50, 0.30)
 	var text: String = ""
+	var left_text: String = ""
+	var right_text: String = ""
+	var leading_icon: String = "" # "" | "skull" | "crown" | "gem" | "coin" | "flame" | "altar"
 	var font_size: int = 13
 	var font_ref: Font = null
 	var threshold_mark: float = -1.0 # >0 时绘制过载宝石刻度（如怒气 0.80）
 	var pulse_active: bool = false
+	var show_endcaps: bool = true
 	var _pulse_t: float = 0.0
 
 	func _init() -> void:
@@ -195,11 +233,14 @@ class TactileBar extends Control:
 		font_ref = p_font
 		threshold_mark = p_threshold
 
-	func set_state(dt: float, p_ratio: float, p_text: String, p_shield_ratio: float = 0.0, p_pulse: bool = false) -> void:
+	func set_state(dt: float, p_ratio: float, p_text: String, p_shield_ratio: float = 0.0, p_pulse: bool = false, p_icon: String = "") -> void:
 		_pulse_t += dt * 6.0
 		value_ratio = clampf(p_ratio, 0.0, 1.0)
 		shield_ratio = clampf(p_shield_ratio, 0.0, 1.0)
 		text = p_text
+		left_text = ""
+		right_text = ""
+		leading_icon = p_icon
 		pulse_active = p_pulse
 		if ghost_ratio > value_ratio:
 			ghost_ratio = maxf(value_ratio, ghost_ratio - dt * 0.48)
@@ -207,12 +248,90 @@ class TactileBar extends Control:
 			ghost_ratio = lerpf(ghost_ratio, value_ratio, clampf(dt * 12.0, 0.0, 1.0))
 		queue_redraw()
 
+	func set_split_state(dt: float, p_ratio: float, p_left: String, p_right: String, p_icon: String = "", p_pulse: bool = false) -> void:
+		_pulse_t += dt * 6.0
+		value_ratio = clampf(p_ratio, 0.0, 1.0)
+		shield_ratio = 0.0
+		text = ""
+		left_text = p_left
+		right_text = p_right
+		leading_icon = p_icon
+		pulse_active = p_pulse
+		if ghost_ratio > value_ratio:
+			ghost_ratio = maxf(value_ratio, ghost_ratio - dt * 0.48)
+		else:
+			ghost_ratio = lerpf(ghost_ratio, value_ratio, clampf(dt * 12.0, 0.0, 1.0))
+		queue_redraw()
+
+	func _draw_mini_icon(center: Vector2, kind: String) -> void:
+		match kind:
+			"skull":
+				draw_circle(center + Vector2(0.0, -1.2), 5.8, Color(0.95, 0.90, 0.80))
+				draw_rect(Rect2(center + Vector2(-3.2, 2.2), Vector2(6.4, 3.6)), Color(0.90, 0.85, 0.74))
+				draw_circle(center + Vector2(-2.2, -1.0), 1.6, Color(0.10, 0.05, 0.07))
+				draw_circle(center + Vector2(2.2, -1.0), 1.6, Color(0.10, 0.05, 0.07))
+				draw_line(center + Vector2(-1.1, 3.4), center + Vector2(-1.1, 5.5), Color(0.14, 0.08, 0.10), 1.1)
+				draw_line(center + Vector2(1.1, 3.4), center + Vector2(1.1, 5.5), Color(0.14, 0.08, 0.10), 1.1)
+			"crown":
+				var pts := PackedVector2Array([
+					center + Vector2(-6.0, 4.5),
+					center + Vector2(-6.5, -2.5),
+					center + Vector2(-2.5, 1.0),
+					center + Vector2(0.0, -5.0),
+					center + Vector2(2.5, 1.0),
+					center + Vector2(6.5, -2.5),
+					center + Vector2(6.0, 4.5),
+				])
+				draw_colored_polygon(pts, Color(1.0, 0.82, 0.28))
+				draw_line(center + Vector2(-5.5, 4.8), center + Vector2(5.5, 4.8), Color(0.92, 0.62, 0.18), 1.6)
+			"gem":
+				var pts := PackedVector2Array([
+					center + Vector2(0.0, -6.5),
+					center + Vector2(5.5, 0.0),
+					center + Vector2(0.0, 6.5),
+					center + Vector2(-5.5, 0.0),
+				])
+				draw_colored_polygon(pts, Color(0.36, 1.0, 0.66))
+				draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[3], pts[0]]), Color(0.84, 1.0, 0.90), 1.2)
+			"coin":
+				draw_circle(center, 6.0, Color(0.98, 0.78, 0.20))
+				draw_arc(center, 6.0, 0.0, TAU, 16, Color(1.0, 0.94, 0.62), 1.3)
+				draw_rect(Rect2(center + Vector2(-2.0, -2.0), Vector2(4.0, 4.0)), Color(0.58, 0.36, 0.06))
+			"altar":
+				var pts := PackedVector2Array([
+					center + Vector2(0.0, -6.5),
+					center + Vector2(5.0, -1.0),
+					center + Vector2(3.5, 6.0),
+					center + Vector2(-3.5, 6.0),
+					center + Vector2(-5.0, -1.0),
+				])
+				draw_colored_polygon(pts, Color(0.78, 0.44, 1.0))
+				draw_circle(center + Vector2(0.0, -0.5), 2.0, Color(1.0, 0.88, 1.0))
+			"flame":
+				var outer := PackedVector2Array([
+					center + Vector2(0.0, -7.0),
+					center + Vector2(4.4, -1.0),
+					center + Vector2(4.8, 3.4),
+					center + Vector2(0.0, 6.4),
+					center + Vector2(-4.8, 3.4),
+					center + Vector2(-4.2, -1.2),
+				])
+				var core := PackedVector2Array([
+					center + Vector2(0.0, -3.0),
+					center + Vector2(2.4, 2.0),
+					center + Vector2(0.0, 5.2),
+					center + Vector2(-2.4, 2.0),
+				])
+				draw_colored_polygon(outer, Color(1.0, 0.56, 0.12))
+				draw_colored_polygon(core, Color(1.0, 0.94, 0.54))
+
 	func _draw() -> void:
-		var rect := Rect2(Vector2.ZERO, size)
-		var inner := Rect2(Vector2(2.0, 2.0), size - Vector2(4.0, 4.0))
+		var cap_pad := 6.0 if (show_endcaps and size.y >= 16.0) else 0.0
+		var rect := Rect2(Vector2(cap_pad, 0.0), Vector2(maxf(8.0, size.x - cap_pad * 2.0), size.y))
+		var inner := Rect2(rect.position + Vector2(2.0, 2.0), rect.size - Vector2(4.0, 4.0))
 
 		# 外投影与锻铁槽底
-		draw_rect(Rect2(Vector2(0, 2.5), size), Color(0.01, 0.01, 0.02, 0.68))
+		draw_rect(Rect2(rect.position + Vector2(0.0, 2.5), rect.size), Color(0.01, 0.01, 0.02, 0.68))
 		draw_rect(rect, bg_color)
 
 		# 缓降残影条（受伤/耗怒瞬间清晰可见）
@@ -243,17 +362,55 @@ class TactileBar extends Control:
 			var diamond := PackedVector2Array([Vector2(mx, cy - 5.0), Vector2(mx + 4.5, cy), Vector2(mx, cy + 5.0), Vector2(mx - 4.5, cy)])
 			draw_colored_polygon(diamond, Color(1.0, 0.90, 0.32) if lit else Color(0.45, 0.38, 0.24))
 
-		# 锻铁外框与暗金描边
+		# 锻铁外框与暗金描边 + 左右尖角锻铁端盖
 		var rim := Color(1.0, 0.84, 0.30) if pulse_active else border_color
 		draw_rect(rect, Color(0.03, 0.02, 0.05, 0.96), false, 3.0)
-		draw_rect(Rect2(Vector2(1.0, 1.0), size - Vector2(2.0, 2.0)), rim, false, 1.6)
+		draw_rect(Rect2(rect.position + Vector2(1.0, 1.0), rect.size - Vector2(2.0, 2.0)), rim, false, 1.6)
+		if cap_pad > 0.0:
+			var cy := size.y * 0.5
+			var l_cap := PackedVector2Array([
+				Vector2(0.0, cy),
+				Vector2(cap_pad + 1.0, 1.0),
+				Vector2(cap_pad + 1.0, size.y - 1.0),
+			])
+			var r_cap := PackedVector2Array([
+				Vector2(size.x, cy),
+				Vector2(size.x - cap_pad - 1.0, 1.0),
+				Vector2(size.x - cap_pad - 1.0, size.y - 1.0),
+			])
+			draw_colored_polygon(l_cap, Color(0.11, 0.10, 0.15, 0.96))
+			draw_colored_polygon(r_cap, Color(0.11, 0.10, 0.15, 0.96))
+			draw_polyline(PackedVector2Array([l_cap[1], l_cap[0], l_cap[2]]), rim, 1.6)
+			draw_polyline(PackedVector2Array([r_cap[1], r_cap[0], r_cap[2]]), rim, 1.6)
 
-		# 居中高对比粗描边数值文本
+		# 高对比粗描边文本（支持左右分栏模式 & 居中带图标模式）
 		var f := font_ref if font_ref != null else ThemeDB.fallback_font
-		if f != null and text != "":
+		if f != null:
 			var ty := size.y * 0.5 + float(font_size) * 0.36
-			draw_string_outline(f, Vector2(0.0, ty), text, HORIZONTAL_ALIGNMENT_CENTER, size.x, font_size, 4, Color(0.03, 0.02, 0.05, 0.98))
-			draw_string(f, Vector2(0.0, ty), text, HORIZONTAL_ALIGNMENT_CENTER, size.x, font_size, Color(0.99, 0.98, 0.95))
+			if left_text != "" or right_text != "":
+				var lx := rect.position.x + 10.0
+				if leading_icon != "":
+					_draw_mini_icon(Vector2(rect.position.x + 16.0, size.y * 0.5), leading_icon)
+					lx = rect.position.x + 28.0
+				if left_text != "":
+					var lw := maxf(40.0, rect.size.x * 0.62)
+					draw_string_outline(f, Vector2(lx, ty), left_text, HORIZONTAL_ALIGNMENT_LEFT, lw, font_size, 4, Color(0.03, 0.02, 0.05, 0.98))
+					draw_string(f, Vector2(lx, ty), left_text, HORIZONTAL_ALIGNMENT_LEFT, lw, font_size, Color(0.99, 0.97, 0.93))
+				if right_text != "":
+					var rw := maxf(40.0, rect.size.x - 20.0)
+					draw_string_outline(f, Vector2(rect.position.x + 10.0, ty), right_text, HORIZONTAL_ALIGNMENT_RIGHT, rw, font_size, 4, Color(0.03, 0.02, 0.05, 0.98))
+					draw_string(f, Vector2(rect.position.x + 10.0, ty), right_text, HORIZONTAL_ALIGNMENT_RIGHT, rw, font_size, Color(1.0, 0.95, 0.80))
+			elif text != "":
+				if leading_icon != "":
+					var tw := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+					var total_w := tw + 18.0
+					var start_x := size.x * 0.5 - total_w * 0.5
+					_draw_mini_icon(Vector2(start_x + 6.0, size.y * 0.5), leading_icon)
+					draw_string_outline(f, Vector2(start_x + 16.0, ty), text, HORIZONTAL_ALIGNMENT_LEFT, tw + 12.0, font_size, 4, Color(0.03, 0.02, 0.05, 0.98))
+					draw_string(f, Vector2(start_x + 16.0, ty), text, HORIZONTAL_ALIGNMENT_LEFT, tw + 12.0, font_size, Color(0.99, 0.98, 0.95))
+				else:
+					draw_string_outline(f, Vector2(0.0, ty), text, HORIZONTAL_ALIGNMENT_CENTER, size.x, font_size, 4, Color(0.03, 0.02, 0.05, 0.98))
+					draw_string(f, Vector2(0.0, ty), text, HORIZONTAL_ALIGNMENT_CENTER, size.x, font_size, Color(0.99, 0.98, 0.95))
 
 class TalentTreeCanvas extends Control:
 	## 经典魔兽单系 4 列 × 6 阶锻铁天赋树底板：绘制职业氛围底纹、阶级点数门槛、解锁分隔线与父子前置箭头导管
@@ -502,4 +659,361 @@ class TalentNodeButton extends Button:
 			var n_col := Color(1.0, 0.92, 0.56) if maxed else (Color(0.98, 0.96, 0.92) if (learned or can_buy or is_selected) else (Color(0.50, 0.50, 0.58) if is_locked else Color(0.72, 0.72, 0.80)))
 			draw_string_outline(f, Vector2(0.0, ny), talent_name, HORIZONTAL_ALIGNMENT_CENTER, size.x, 11, 3, Color(0.03, 0.02, 0.05, 0.95))
 			draw_string(f, Vector2(0.0, ny), talent_name, HORIZONTAL_ALIGNMENT_CENTER, size.x, 11, n_col)
+
+
+class IconCircleButton extends Button:
+	## 顶部锻铁圆形纯图标按钮（战备行囊 / 音效 / 暂停），含按压回弹与脉冲提示圆点
+	var icon_kind: String = "bag" # "bag" | "sound_all" | "sound_low" | "sound_sfx" | "sound_mute" | "pause"
+	var accent_color: Color = Color(0.84, 0.66, 0.34)
+	var badge_visible: bool = false
+	var badge_color: Color = Color(0.32, 0.96, 1.0)
+	var _pulse_t: float = 0.0
+	var _press_scale: float = 1.0
+
+	func _init() -> void:
+		flat = true
+		focus_mode = Control.FOCUS_NONE
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		var empty := StyleBoxEmpty.new()
+		add_theme_stylebox_override("normal", empty)
+		add_theme_stylebox_override("hover", empty)
+		add_theme_stylebox_override("pressed", empty)
+		add_theme_stylebox_override("disabled", empty)
+		add_theme_stylebox_override("focus", empty)
+		button_down.connect(func(): _press_scale = 0.88)
+		button_up.connect(func(): _press_scale = 1.06)
+
+	func configure(p_kind: String, p_accent: Color = Color(0.84, 0.66, 0.34)) -> void:
+		icon_kind = p_kind
+		accent_color = p_accent
+		queue_redraw()
+
+	func set_icon_kind(p_kind: String) -> void:
+		if icon_kind != p_kind:
+			icon_kind = p_kind
+			queue_redraw()
+
+	func set_badge(p_visible: bool, p_color: Color = Color(0.32, 0.96, 1.0)) -> void:
+		badge_visible = p_visible
+		badge_color = p_color
+		queue_redraw()
+
+	func tick(dt: float) -> void:
+		_pulse_t += dt * 5.2
+		_press_scale = lerpf(_press_scale, 1.0, clampf(dt * 15.0, 0.0, 1.0))
+		pivot_offset = size * 0.5
+		scale = Vector2(_press_scale, _press_scale)
+		if badge_visible or absf(_press_scale - 1.0) > 0.004:
+			queue_redraw()
+
+	func _draw() -> void:
+		var c := size * 0.5
+		var r := minf(size.x, size.y) * 0.45
+		var rim := accent_color.lightened(0.14) if is_hovered() else accent_color
+
+		# 柔和阴影 + 锻铁圆盘底托 + 双层古铜表圈
+		draw_circle(c + Vector2(0.0, 3.0), r + 1.5, Color(0.01, 0.01, 0.02, 0.62))
+		draw_circle(c, r, Color(0.11, 0.09, 0.12, 0.94))
+		draw_arc(c, r + 1.4, 0.0, TAU, 32, Color(0.03, 0.02, 0.05, 0.96), 2.4)
+		draw_arc(c, r - 0.4, 0.0, TAU, 32, rim, 2.4)
+		draw_arc(c, r - 3.4, -PI * 0.80, -PI * 0.20, 14, Color(1.0, 0.94, 0.80, 0.28), 1.5)
+
+		var fg := Color(0.95, 0.83, 0.58)
+		match icon_kind:
+			"bag":
+				# 冒险行囊（弧形提手 + 皮囊主体 + 翻盖 + 金属扣）
+				draw_arc(c + Vector2(0.0, -5.0), 4.6, PI, TAU, 12, fg, 2.0)
+				var body := Rect2(c + Vector2(-8.2, -4.6), Vector2(16.4, 12.6))
+				draw_rect(body, Color(0.42, 0.28, 0.16))
+				draw_rect(body, fg, false, 1.8)
+				var flap := PackedVector2Array([
+					c + Vector2(-8.4, -4.6),
+					c + Vector2(8.4, -4.6),
+					c + Vector2(7.2, 1.4),
+					c + Vector2(0.0, 3.0),
+					c + Vector2(-7.2, 1.4),
+				])
+				draw_colored_polygon(flap, Color(0.58, 0.40, 0.22))
+				draw_polyline(PackedVector2Array([flap[0], flap[4], flap[3], flap[2], flap[1]]), fg, 1.6)
+				draw_rect(Rect2(c + Vector2(-2.2, 0.2), Vector2(4.4, 4.2)), Color(1.0, 0.88, 0.48))
+			"sound_all", "sound_low", "sound_sfx", "sound_mute":
+				var spk_col := Color(0.58, 0.56, 0.64) if icon_kind == "sound_mute" else fg
+				var cone := PackedVector2Array([
+					c + Vector2(-8.5, -3.5),
+					c + Vector2(-4.2, -3.5),
+					c + Vector2(1.0, -7.8),
+					c + Vector2(1.0, 7.8),
+					c + Vector2(-4.2, 3.5),
+					c + Vector2(-8.5, 3.5),
+				])
+				draw_colored_polygon(cone, spk_col)
+				if icon_kind == "sound_all":
+					draw_arc(c + Vector2(2.0, 0.0), 4.5, -0.78, 0.78, 10, fg, 2.0)
+					draw_arc(c + Vector2(2.0, 0.0), 8.2, -0.82, 0.82, 12, fg, 2.0)
+				elif icon_kind == "sound_low":
+					draw_arc(c + Vector2(2.0, 0.0), 4.8, -0.78, 0.78, 10, fg, 2.0)
+					draw_arc(c + Vector2(2.0, 0.0), 8.2, -0.78, 0.78, 10, Color(fg.r, fg.g, fg.b, 0.28), 1.6)
+				elif icon_kind == "sound_sfx":
+					var bolt := PackedVector2Array([
+						c + Vector2(6.5, -6.5),
+						c + Vector2(3.2, 0.2),
+						c + Vector2(6.4, 0.2),
+						c + Vector2(3.8, 6.8),
+					])
+					draw_polyline(bolt, Color(1.0, 0.86, 0.34), 2.1)
+				else:
+					draw_line(c + Vector2(3.2, -4.5), c + Vector2(9.6, 4.5), Color(0.98, 0.36, 0.32), 2.3)
+					draw_line(c + Vector2(9.6, -4.5), c + Vector2(3.2, 4.5), Color(0.98, 0.36, 0.32), 2.3)
+			"pause":
+				draw_rect(Rect2(c + Vector2(-5.8, -7.2), Vector2(4.2, 14.4)), fg)
+				draw_rect(Rect2(c + Vector2(1.6, -7.2), Vector2(4.2, 14.4)), fg)
+
+		# 右上角发光提示小圆点（新装备/可强化/天赋）
+		if badge_visible:
+			var bp := c + Vector2(r * 0.72, -r * 0.72)
+			var pulse := 0.5 + 0.5 * sin(_pulse_t * 1.4)
+			draw_circle(bp, 7.6 + pulse * 1.6, Color(badge_color.r, badge_color.g, badge_color.b, 0.26 + pulse * 0.16))
+			draw_circle(bp, 5.4, Color(0.05, 0.04, 0.08, 0.96))
+			draw_circle(bp, 4.0, badge_color.lightened(0.14 * pulse))
+
+
+class KeyCrestWidget extends Control:
+	## 左上紧凑锻铜盾徽 (M+1) + 下方 4 颗发光房间进度圆珠
+	var key_level: int = 1
+	var affix_color: Color = Color(1.0, 0.88, 0.42)
+	var has_affix: bool = false
+	var current_room: int = 1
+	var in_fork: bool = false
+	var align_right: bool = false
+	var font_ref: Font = null
+	var _pulse_t: float = 0.0
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func configure(p_font: Font) -> void:
+		font_ref = p_font
+
+	func update_state(dt: float, p_key: int, p_affix_col: Color, p_has_affix: bool, p_room: int, p_in_fork: bool) -> void:
+		_pulse_t += dt * 4.8
+		key_level = p_key
+		affix_color = p_affix_col
+		has_affix = p_has_affix
+		current_room = clampi(p_room, 1, 4)
+		in_fork = p_in_fork
+		queue_redraw()
+
+	func _draw() -> void:
+		var shield_cx := (size.x - 32.0) if align_right else 32.0
+		var sy := 2.0
+		var sw := 58.0
+		var sh := 46.0
+		var sx := shield_cx - sw * 0.5
+
+		# 纹章尖底古铜盾牌外轮廓
+		var shield := PackedVector2Array([
+			Vector2(sx, sy),
+			Vector2(sx + sw, sy),
+			Vector2(sx + sw, sy + sh * 0.64),
+			Vector2(shield_cx, sy + sh),
+			Vector2(sx, sy + sh * 0.64),
+		])
+		var shadow_pts := PackedVector2Array()
+		for pt in shield:
+			shadow_pts.append(pt + Vector2(0.0, 3.0))
+		draw_colored_polygon(shadow_pts, Color(0.01, 0.01, 0.02, 0.68))
+		draw_colored_polygon(shield, Color(0.14, 0.10, 0.09, 0.96))
+
+		# 盾牌上部金属光泽与双层边框
+		var inner_top := PackedVector2Array([
+			Vector2(sx + 4.0, sy + 3.5),
+			Vector2(sx + sw - 4.0, sy + 3.5),
+			Vector2(sx + sw - 4.0, sy + sh * 0.34),
+			Vector2(sx + 4.0, sy + sh * 0.34),
+		])
+		draw_colored_polygon(inner_top, Color(0.76, 0.58, 0.32, 0.16))
+		var rim_col := Color(0.86, 0.66, 0.32) if not has_affix else affix_color.lerp(Color(0.92, 0.72, 0.34), 0.45)
+		var loop := PackedVector2Array(shield)
+		loop.append(shield[0])
+		draw_polyline(loop, Color(0.04, 0.03, 0.06, 0.96), 4.0)
+		draw_polyline(loop, rim_col, 2.2)
+
+		# 盾牌内居中 M+层数 标识
+		var f := font_ref if font_ref != null else ThemeDB.fallback_font
+		if f != null:
+			var k_txt := "M+%d" % key_level
+			var k_col := Color(1.0, 0.93, 0.72) if not has_affix else affix_color.lightened(0.24)
+			draw_string_outline(f, Vector2(sx, sy + 27.0), k_txt, HORIZONTAL_ALIGNMENT_CENTER, sw, 16, 4, Color(0.04, 0.02, 0.04, 0.96))
+			draw_string(f, Vector2(sx, sy + 27.0), k_txt, HORIZONTAL_ALIGNMENT_CENTER, sw, 16, k_col)
+
+		if has_affix:
+			var gem_c := Vector2(shield_cx, sy + sh - 9.0)
+			var gem := PackedVector2Array([
+				gem_c + Vector2(0.0, -3.5),
+				gem_c + Vector2(3.5, 0.0),
+				gem_c + Vector2(0.0, 3.5),
+				gem_c + Vector2(-3.5, 0.0),
+			])
+			draw_colored_polygon(gem, affix_color)
+
+		# 下方 4 颗发光房间进度圆珠
+		var pulse := 0.5 + 0.5 * sin(_pulse_t * 1.4)
+		var start_x := (size.x - 66.0) if align_right else 10.0
+		var dot_y := 58.0
+		var pitch := 18.0
+		# 连接底槽细线
+		draw_line(Vector2(start_x, dot_y), Vector2(start_x + pitch * 3.0, dot_y), Color(0.22, 0.19, 0.26, 0.70), 2.0)
+		for i in range(1, 5):
+			var dp := Vector2(start_x + float(i - 1) * pitch, dot_y)
+			var is_cur := (i == current_room)
+			var is_done := (i < current_room)
+			var is_boss := (i == 4)
+			if is_cur:
+				var glow_c := Color(1.0, 0.42, 0.24) if is_boss else (Color(1.0, 0.84, 0.30) if in_fork else Color(0.32, 0.96, 1.0))
+				draw_circle(dp, 8.6 + pulse * 1.4, Color(glow_c.r, glow_c.g, glow_c.b, 0.28 + pulse * 0.16))
+				draw_circle(dp, 6.2, Color(0.06, 0.05, 0.09, 0.96))
+				draw_circle(dp, 4.8, glow_c)
+				draw_circle(dp + Vector2(-1.4, -1.4), 1.5, Color(1.0, 1.0, 1.0, 0.78))
+			elif is_done:
+				draw_circle(dp, 5.8, Color(0.06, 0.05, 0.09, 0.96))
+				draw_circle(dp, 4.2, Color(0.92, 0.72, 0.28))
+			else:
+				draw_circle(dp, 5.8, Color(0.08, 0.07, 0.11, 0.92))
+				draw_arc(dp, 5.2, 0.0, TAU, 16, Color(0.76, 0.34, 0.26, 0.82) if is_boss else Color(0.46, 0.42, 0.52, 0.72), 1.4)
+
+
+class TimerPillWidget extends Control:
+	## 顶部居中暗铁切角计时铭牌 (00:15)
+	var time_text: String = "00:00"
+	var text_color: Color = Color(0.96, 0.94, 0.88)
+	var font_ref: Font = null
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func configure(p_font: Font) -> void:
+		font_ref = p_font
+
+	func set_time(p_text: String, p_color: Color) -> void:
+		if time_text != p_text or text_color != p_color:
+			time_text = p_text
+			text_color = p_color
+			queue_redraw()
+
+	func _draw() -> void:
+		var w := size.x
+		var h := size.y
+		var tip := 12.0
+		var poly := PackedVector2Array([
+			Vector2(tip, 1.0),
+			Vector2(w - tip, 1.0),
+			Vector2(w - 1.0, h * 0.5),
+			Vector2(w - tip, h - 1.0),
+			Vector2(tip, h - 1.0),
+			Vector2(1.0, h * 0.5),
+		])
+		var sh := PackedVector2Array()
+		for pt in poly:
+			sh.append(pt + Vector2(0.0, 2.5))
+		draw_colored_polygon(sh, Color(0.01, 0.01, 0.02, 0.62))
+		draw_colored_polygon(poly, Color(0.09, 0.08, 0.12, 0.92))
+		draw_line(Vector2(tip + 3.0, 3.0), Vector2(w - tip - 3.0, 3.0), Color(1.0, 0.94, 0.80, 0.20), 1.4)
+		var loop := PackedVector2Array(poly)
+		loop.append(poly[0])
+		draw_polyline(loop, Color(0.03, 0.02, 0.05, 0.96), 3.4)
+		draw_polyline(loop, Color(0.68, 0.54, 0.32, 0.92), 1.8)
+
+		var f := font_ref if font_ref != null else ThemeDB.fallback_font
+		if f != null:
+			var ty := h * 0.5 + 7.2
+			draw_string_outline(f, Vector2(0.0, ty), time_text, HORIZONTAL_ALIGNMENT_CENTER, w, 19, 4, Color(0.03, 0.02, 0.05, 0.96))
+			draw_string(f, Vector2(0.0, ty), time_text, HORIZONTAL_ALIGNMENT_CENTER, w, 19, text_color)
+
+
+class StyleGradeBadge extends Control:
+	## 右侧紧凑悬浮连击战神圆徽（SS / S / A / B / C / D + 16x + 细衰减条）
+	var grade: String = "D"
+	var combo_count: int = 0
+	var style_ratio: float = 0.0
+	var grade_color: Color = Color(1.0, 0.78, 0.24)
+	var font_ref: Font = null
+	var _pulse_t: float = 0.0
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func configure(p_font: Font) -> void:
+		font_ref = p_font
+
+	func update_state(dt: float, p_grade: String, p_combo: int, p_ratio: float, p_color: Color) -> void:
+		_pulse_t += dt * 5.8
+		grade = p_grade
+		combo_count = p_combo
+		style_ratio = clampf(p_ratio, 0.0, 1.0)
+		grade_color = p_color
+		pivot_offset = size * 0.5
+		if grade == "S" or grade == "SS":
+			var ps := 1.0 + sin(_pulse_t * 1.6) * 0.045
+			scale = Vector2(ps, ps)
+		else:
+			scale = Vector2.ONE
+		queue_redraw()
+
+	func _draw() -> void:
+		var c := Vector2(size.x * 0.5, 34.0)
+		var r := 25.0
+		var is_high := (grade == "S" or grade == "SS")
+		var pulse := 0.5 + 0.5 * sin(_pulse_t * 1.6)
+
+		# 高段位绯红流光外晕
+		if is_high:
+			draw_circle(c, r + 10.0 + pulse * 2.5, Color(grade_color.r, grade_color.g, grade_color.b, 0.24 + pulse * 0.14))
+
+		# 外投影与 8 向锻铜棘刺
+		draw_circle(c + Vector2(0.0, 3.0), r + 3.0, Color(0.01, 0.01, 0.02, 0.66))
+		var rim_col := Color(0.94, 0.74, 0.30) if is_high else grade_color.lerp(Color(0.76, 0.62, 0.36), 0.55)
+		for k in range(8):
+			var ang := float(k) * (PI * 0.25)
+			var sp_len := (r + 8.5) if (k % 2 == 0) else (r + 5.2)
+			var dir := Vector2(cos(ang), sin(ang))
+			var tan_v := Vector2(-dir.y, dir.x)
+			var sp := PackedVector2Array([
+				c + dir * sp_len,
+				c + dir * (r - 1.0) + tan_v * 4.2,
+				c + dir * (r - 1.0) - tan_v * 4.2,
+			])
+			draw_colored_polygon(sp, rim_col)
+
+		# 徽章内核（SS/S 为暗红绒面，低阶为深锻铁）
+		var core_col := Color(0.42, 0.07, 0.08, 0.96) if grade == "SS" else (Color(0.30, 0.09, 0.10, 0.95) if grade == "S" else Color(0.11, 0.09, 0.14, 0.94))
+		draw_circle(c, r, core_col)
+		draw_arc(c, r + 1.2, 0.0, TAU, 36, Color(0.04, 0.02, 0.05, 0.96), 2.8)
+		draw_arc(c, r - 0.5, 0.0, TAU, 36, rim_col, 2.8)
+		draw_arc(c, r - 4.0, -PI * 0.80, -PI * 0.20, 14, Color(1.0, 0.94, 0.76, 0.34), 1.6)
+
+		var f := font_ref if font_ref != null else ThemeDB.fallback_font
+		if f != null:
+			var g_size := 23 if grade.length() >= 2 else 26
+			var g_y := c.y + float(g_size) * 0.37
+			var g_col := Color(1.0, 0.92, 0.44) if is_high else grade_color.lightened(0.22)
+			draw_string_outline(f, Vector2(0.0, g_y), grade, HORIZONTAL_ALIGNMENT_CENTER, size.x, g_size, 5, Color(0.06, 0.02, 0.03, 0.98))
+			draw_string(f, Vector2(0.0, g_y), grade, HORIZONTAL_ALIGNMENT_CENTER, size.x, g_size, g_col)
+
+			# 下方紧凑连击数 (16x)
+			var cnt_txt := "%dx" % combo_count
+			draw_string_outline(f, Vector2(0.0, 77.0), cnt_txt, HORIZONTAL_ALIGNMENT_CENTER, size.x, 15, 4, Color(0.03, 0.02, 0.05, 0.98))
+			draw_string(f, Vector2(0.0, 77.0), cnt_txt, HORIZONTAL_ALIGNMENT_CENTER, size.x, 15, Color(0.99, 0.96, 0.88))
+
+		# 最底部极细风格槽衰减条
+		var bw := 54.0
+		var bh := 6.0
+		var bx := (size.x - bw) * 0.5
+		var by := 84.0
+		var bar_r := Rect2(Vector2(bx, by), Vector2(bw, bh))
+		draw_rect(bar_r, Color(0.06, 0.05, 0.09, 0.94))
+		var fw := maxf(0.0, (bw - 2.0) * style_ratio)
+		if fw > 0.5:
+			draw_rect(Rect2(Vector2(bx + 1.0, by + 1.0), Vector2(fw, bh - 2.0)), grade_color)
+		draw_rect(bar_r, Color(0.62, 0.50, 0.30, 0.90), false, 1.2)
+
 
