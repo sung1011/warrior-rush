@@ -64,7 +64,7 @@ static func draw_floor_layer(arena: CombatArena, c: CanvasItem) -> void:
 		var tl := arena._world_to_screen(Vector2(cx - r_hw, y_top))
 		var br := arena._world_to_screen(Vector2(cx + r_hw, y_bot))
 		var rect := Rect2(tl, br - tl)
-		if rect.end.y < -140.0 or rect.position.y > vp.y + 140.0 or rect.end.x < -140.0 or rect.position.x > vp.x + 140.0:
+		if rect.end.y < -48.0 or rect.position.y > vp.y + 48.0 or rect.end.x < -48.0 or rect.position.x > vp.x + 48.0:
 			continue
 
 		# 1. 无缝手绘暗黑地牢石板平铺（结合机制房生态色调与词缀色温）

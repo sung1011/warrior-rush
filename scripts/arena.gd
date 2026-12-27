@@ -1027,9 +1027,10 @@ func _update_dynamic_lighting() -> void:
 
 	candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["dist"]) < float(b["dist"]))
 
+	var max_torch_active := 2 if current_room_type == "boss" else _torch_lights.size()
 	for i in range(_torch_lights.size()):
 		var pl: PointLight2D = _torch_lights[i]
-		if i < candidates.size():
+		if i < max_torch_active and i < candidates.size():
 			var item: Dictionary = candidates[i]
 			var fl := 0.88 + 0.14 * sin(_torch_phase * 1.65 + float(item["phase"])) + 0.07 * sin(_torch_phase * 3.7 + float(item["phase"]) * 2.1)
 			pl.enabled = true

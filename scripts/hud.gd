@@ -820,13 +820,14 @@ func _build_anima_modal() -> void:
 	vbox.add_child(_anima_cards_box)
 
 func _build_branch_and_pact_panels() -> void:
-	# 1. 分岔双门快速选路条（精简去噪，不遮挡上方双符文拱门）
+	# 1. 分岔双门快速选路条（Demo 3 锻铁卡，锁定 512px 全宽防止 reset_size 挤压重叠）
 	_gate_panel = PanelContainer.new()
+	_gate_panel.custom_minimum_size = Vector2(512, 0)
 	_gate_panel.position = Vector2(14, 578)
-	_gate_panel.size = Vector2(512, 126)
+	_gate_panel.size = Vector2(512, 132)
 	_gate_panel.visible = false
 	_gate_panel.z_index = 16
-	var gsb := _make_box_style(Color(0.08, 0.075, 0.135, 0.96), Color(0.94, 0.76, 0.30, 0.96), 12)
+	var gsb := _make_box_style(Color(0.072, 0.074, 0.112, 0.97), Color(0.84, 0.66, 0.30, 0.96), 4)
 	gsb.content_margin_left = 10
 	gsb.content_margin_right = 10
 	gsb.content_margin_top = 7
@@ -869,13 +870,14 @@ func _build_branch_and_pact_panels() -> void:
 	_gate_cards_box.add_theme_constant_override("separation", 10)
 	gv.add_child(_gate_cards_box)
 
-	# 2. 暗影血契坛三选一非暂停拇指卡条
+	# 2. 暗影血契坛三选一非暂停拇指卡条（锁定 512px 全宽防止 reset_size 挤压重叠）
 	_pact_panel = PanelContainer.new()
+	_pact_panel.custom_minimum_size = Vector2(512, 0)
 	_pact_panel.position = Vector2(14, 578)
-	_pact_panel.size = Vector2(512, 126)
+	_pact_panel.size = Vector2(512, 148)
 	_pact_panel.visible = false
 	_pact_panel.z_index = 16
-	var psb := _make_box_style(Color(0.095, 0.070, 0.155, 0.96), Color(0.78, 0.46, 1.0, 0.96), 12)
+	var psb := _make_box_style(Color(0.088, 0.068, 0.145, 0.97), Color(0.78, 0.46, 1.0, 0.96), 4)
 	psb.content_margin_left = 8
 	psb.content_margin_right = 8
 	psb.content_margin_top = 7
@@ -3321,20 +3323,21 @@ func show_branch_choices(options: Array, next_room_idx: int) -> void:
 		var side_tag := "◀ 左门" if side_i == 0 else "右门 ▶"
 		var card_btn := Button.new()
 		card_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		card_btn.custom_minimum_size = Vector2(0, 80)
+		card_btn.custom_minimum_size = Vector2(236, 86)
+		card_btn.clip_contents = true
 		card_btn.focus_mode = Control.FOCUS_NONE
 		card_btn.text = ""
-		var csb := _make_box_style(Color(0.115, 0.108, 0.175, 0.96), accent, 10)
-		csb.border_width_left = 5
+		var csb := _make_box_style(Color(0.095, 0.095, 0.145, 0.97), accent, 3)
+		csb.border_width_left = 4
 		csb.content_margin_left = 10
 		csb.content_margin_right = 8
 		csb.content_margin_top = 6
 		csb.content_margin_bottom = 6
 		var chov := csb.duplicate() as StyleBoxFlat
-		chov.bg_color = Color(0.18, 0.16, 0.28, 0.98)
+		chov.bg_color = Color(0.16, 0.15, 0.24, 0.98)
 		chov.border_color = accent.lightened(0.24)
 		var cprs := csb.duplicate() as StyleBoxFlat
-		cprs.bg_color = Color(0.08, 0.07, 0.13, 0.96)
+		cprs.bg_color = Color(0.07, 0.07, 0.11, 0.96)
 		card_btn.add_theme_stylebox_override("normal", csb)
 		card_btn.add_theme_stylebox_override("hover", chov)
 		card_btn.add_theme_stylebox_override("pressed", cprs)
@@ -3387,7 +3390,8 @@ func show_branch_choices(options: Array, next_room_idx: int) -> void:
 		_gate_cards_box.add_child(card_btn)
 
 	_gate_panel.reset_size()
-	var gate_h := maxf(126.0, _gate_panel.size.y)
+	var gate_h := maxf(132.0, _gate_panel.size.y)
+	_gate_panel.size = Vector2(512.0, gate_h)
 	var target_y := _get_vp_h() - _safe_bot_inset - (gate_h + 252.0)
 	_gate_panel.visible = true
 	_gate_panel.position = Vector2(14.0, target_y + 12.0)
@@ -3425,20 +3429,21 @@ func show_altar_pacts(pacts: Array) -> void:
 
 		var card_btn := Button.new()
 		card_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		card_btn.custom_minimum_size = Vector2(0, 96)
+		card_btn.custom_minimum_size = Vector2(154, 100)
+		card_btn.clip_contents = true
 		card_btn.focus_mode = Control.FOCUS_NONE
 		card_btn.text = ""
-		var csb := _make_box_style(Color(0.125, 0.098, 0.195, 0.96), accent, 3)
+		var csb := _make_box_style(Color(0.115, 0.092, 0.180, 0.97), accent, 3)
 		csb.border_width_left = 4
 		csb.content_margin_left = 8
 		csb.content_margin_right = 6
 		csb.content_margin_top = 6
 		csb.content_margin_bottom = 6
 		var chov := csb.duplicate() as StyleBoxFlat
-		chov.bg_color = Color(0.20, 0.15, 0.30, 0.98)
+		chov.bg_color = Color(0.19, 0.14, 0.28, 0.98)
 		chov.border_color = accent.lightened(0.24)
 		var cprs := csb.duplicate() as StyleBoxFlat
-		cprs.bg_color = Color(0.09, 0.07, 0.15, 0.96)
+		cprs.bg_color = Color(0.08, 0.065, 0.13, 0.96)
 		card_btn.add_theme_stylebox_override("normal", csb)
 		card_btn.add_theme_stylebox_override("hover", chov)
 		card_btn.add_theme_stylebox_override("pressed", cprs)
@@ -3486,6 +3491,7 @@ func show_altar_pacts(pacts: Array) -> void:
 
 	_pact_panel.reset_size()
 	var pact_h := maxf(148.0, _pact_panel.size.y)
+	_pact_panel.size = Vector2(512.0, pact_h)
 	var target_y := _get_vp_h() - _safe_bot_inset - (pact_h + 252.0)
 	_pact_panel.visible = true
 	_pact_panel.position = Vector2(14.0, target_y + 12.0)
