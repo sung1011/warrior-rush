@@ -168,7 +168,7 @@ static func create(p_type: Archetype, p_pos: Vector2, key_level: int, tyrannical
 			var variant := GameData.get_boss_variant_for_key(key_level)
 			e.boss_variant = str(variant["id"])
 			e.display_name = str(variant["name"])
-			var boss_key_hp := 1.0 + k * 0.06
+			var boss_key_hp := 1.0 + k * 0.105
 			var boss_hp_mult := (1.30 if tyrannical else 1.0) * boss_key_hp
 			var boss_dmg_mult := 1.20 if tyrannical else 1.0
 			match e.boss_variant:
@@ -178,24 +178,24 @@ static func create(p_type: Archetype, p_pos: Vector2, key_level: int, tyrannical
 					e.atk = 82.0 * dmg_scale * boss_dmg_mult
 					e.move_speed = 104.0
 					e.attack_range = 175.0
-					e.attack_cd = 1.65
-					e.special_cd = 1.65
+					e.attack_cd = 1.60
+					e.special_cd = 1.45
 				"patchwerk":
 					e.radius = 38.0
-					e.max_hp = 4900.0 * hp_scale * boss_hp_mult
+					e.max_hp = 4550.0 * hp_scale * boss_hp_mult
 					e.atk = 88.0 * dmg_scale * boss_dmg_mult
-					e.move_speed = 88.0
+					e.move_speed = 90.0
 					e.attack_range = 78.0
-					e.attack_cd = 1.45
-					e.special_cd = 1.85
+					e.attack_cd = 1.42
+					e.special_cd = 1.55
 				_:
 					e.radius = 34.0
 					e.max_hp = 4300.0 * hp_scale * boss_hp_mult
 					e.atk = 78.0 * dmg_scale * boss_dmg_mult
 					e.move_speed = 96.0
 					e.attack_range = 72.0
-					e.attack_cd = 1.5
-					e.special_cd = 1.9
+					e.attack_cd = 1.45
+					e.special_cd = 1.55
 		Archetype.GOBLIN:
 			e.display_name = "财宝地精"
 			e.radius = 19.0

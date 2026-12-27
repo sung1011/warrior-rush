@@ -23,6 +23,9 @@ var damage: float = 35.0
 var triggered: bool = false
 var force_crit: bool = false
 var dmg_source: String = ""
+var pool_style: String = "blood" # "blood" / "acid" / "fire"
+var leave_pool_dmg: float = 0.0
+var leave_pool_style: String = "fire"
 
 static func make_lava_line(p_from: Vector2, p_to: Vector2, p_dmg: float) -> HazardEntity:
 	var h := HazardEntity.new()
@@ -47,15 +50,16 @@ static func make_fire_ring(p_pos: Vector2, p_radius: float, p_dmg: float) -> Haz
 	h.damage = p_dmg
 	return h
 
-static func make_blood_pool(p_pos: Vector2, p_dmg: float) -> HazardEntity:
+static func make_blood_pool(p_pos: Vector2, p_dmg: float, p_radius: float = 54.0, p_life: float = 5.5, p_style: String = "blood") -> HazardEntity:
 	var h := HazardEntity.new()
 	h.kind = Kind.BLOOD_POOL
 	h.pos = p_pos
-	h.radius = 54.0
-	h.life = 5.5
-	h.max_life = 5.5
+	h.radius = p_radius
+	h.life = p_life
+	h.max_life = p_life
 	h.tick_interval = 0.55
 	h.damage = p_dmg
+	h.pool_style = p_style
 	return h
 
 static func make_delayed_quake(p_pos: Vector2, p_radius: float, p_delay: float, p_dmg: float) -> HazardEntity:
@@ -68,7 +72,7 @@ static func make_delayed_quake(p_pos: Vector2, p_radius: float, p_delay: float, 
 	h.damage = p_dmg
 	return h
 
-static func make_volcano_plume(p_pos: Vector2, p_radius: float, p_delay: float, p_dmg: float) -> HazardEntity:
+static func make_volcano_plume(p_pos: Vector2, p_radius: float, p_delay: float, p_dmg: float, p_leave_pool_dmg: float = 0.0, p_leave_style: String = "fire") -> HazardEntity:
 	var h := HazardEntity.new()
 	h.kind = Kind.VOLCANO_PLUME
 	h.pos = p_pos
@@ -76,4 +80,6 @@ static func make_volcano_plume(p_pos: Vector2, p_radius: float, p_delay: float, 
 	h.life = p_delay
 	h.max_life = p_delay
 	h.damage = p_dmg
+	h.leave_pool_dmg = p_leave_pool_dmg
+	h.leave_pool_style = p_leave_style
 	return h

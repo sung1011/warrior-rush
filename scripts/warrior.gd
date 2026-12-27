@@ -398,11 +398,14 @@ func has_perfect_reflect_unlocked() -> bool:
 func get_reflect_perfect_window() -> float:
 	if not has_perfect_reflect_unlocked():
 		return 0.0
-	var base := 0.55 if spec_id == "prot" else 0.45
+	var base := 0.58 if spec_id == "prot" else 0.52
 	return base + float(GameData.get_talent_rank("spell_mastery")) * 0.10
 
 func is_perfect_reflect() -> bool:
 	return reflect_timer > 0.0 and has_perfect_reflect_unlocked() and reflect_elapsed <= get_reflect_perfect_window()
+
+func is_boss_guard_parry() -> bool:
+	return reflect_timer > 0.0 and reflect_elapsed <= 0.58
 
 func is_airborne_invulnerable() -> bool:
 	return state == State.LEAPING

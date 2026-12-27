@@ -806,9 +806,9 @@ func _spawn_room_wave(room_idx: int, wave_idx: int) -> void:
 				enemies.append(EnemyEntity.create(EnemyEntity.Archetype.CASTER, cp, key_level))
 				spawned_positions.append(cp)
 		"goblin":
-			# 财宝地精库：14 秒倒计时追杀乱窜撒金地精 + 3 名轻装护卫
-			room_event_max_time = 14.0
-			room_event_timer = 14.0
+			# 财宝地精库：12.5 秒倒计时追杀乱窜撒金地精 + 3 名轻装护卫
+			room_event_max_time = 12.5
+			room_event_timer = 12.5
 			var gob := EnemyEntity.create(EnemyEntity.Archetype.GOBLIN, Vector2(cx, cy - 88.0), key_level)
 			enemies.append(gob)
 			for gx: float in [-96.0, 0.0, 96.0]:
@@ -827,9 +827,9 @@ func _spawn_room_wave(room_idx: int, wave_idx: int) -> void:
 			for i in range(c_melee):
 				enemies.append(EnemyEntity.create(EnemyEntity.Archetype.MELEE, Vector2(cx + (-95.0 + float(i) * 95.0), cy + 48.0), key_level))
 		"horde":
-			# 嗜血骷髅潮：13 秒限时解压割草狂欢，大风车一转 20 连杀！
-			room_event_max_time = 13.0
-			room_event_timer = 13.0
+			# 嗜血骷髅潮：11.5 秒高密解压割草狂欢，大风车一转 20 连杀！
+			room_event_max_time = 11.5
+			room_event_timer = 11.5
 			_horde_spawn_acc = 0.0
 			_horde_bomber_spawned = false
 			for i in range(6):
@@ -1216,8 +1216,8 @@ func _update_gate_select(dt: float) -> void:
 	if to_t.length() > 12.0:
 		var dir := to_t.normalized()
 		warrior.facing_angle = dir.angle()
-		warrior.stride_phase += dt * 10.5
-		warrior.pos += dir * (warrior.get_move_speed() * 1.32) * dt
+		warrior.stride_phase += dt * 11.8
+		warrior.pos += dir * (warrior.get_move_speed() * 1.55) * dt
 	else:
 		warrior.facing_angle = -PI * 0.5
 	warrior._update_cape_trail(dt)
@@ -1267,10 +1267,10 @@ func _update_special_room_event(dt: float, alive_enemies: Array[EnemyEntity]) ->
 				var bp := Vector2(room_center_x + (hw - 68.0 if randf() < 0.5 else -(hw - 68.0)), room_center_y - 90.0)
 				enemies.append(EnemyEntity.create(EnemyEntity.Archetype.BOMBER, bp, key_level))
 				vfx_items.append(VfxItem.make_smoke(bp, Vector2(0, -18), 14.0, 36.0, Color(0.45, 0.96, 0.36, 0.42), 0.38))
-			if room_event_timer > 1.2 and _horde_spawn_acc >= 1.35 and alive_enemies.size() < 11:
+			if room_event_timer > 1.0 and _horde_spawn_acc >= 1.05 and alive_enemies.size() < 13:
 				_horde_spawn_acc = 0.0
 				var hw := get_current_room_half_width()
-				var spawn_n := 4 if alive_enemies.size() <= 5 else 3
+				var spawn_n := 5 if alive_enemies.size() <= 5 else 3
 				for _si in range(spawn_n):
 					var side := -1.0 if randf() < 0.5 else 1.0
 					var sp := Vector2(room_center_x + side * randf_range(hw * 0.45, hw - 28.0), room_center_y + randf_range(-195.0, 125.0))
@@ -1347,19 +1347,19 @@ func is_reflect_window_optimal() -> bool:
 		var perp := absf(to_w.x * (-dir.y) + to_w.y * dir.x)
 		if perp <= wr + p.radius + 46.0:
 			var tti := maxf(0.0, (forward - (wr + p.radius)) / spd)
-			if tti <= 0.55:
+			if tti <= 0.48:
 				return true
 	for e in enemies:
 		if not e.is_alive():
 			continue
-		if e.is_heavy_windup and e.attack_windup_pending and e.attack_windup <= 0.55:
+		if e.is_heavy_windup and e.attack_windup_pending and e.attack_windup <= 0.48:
 			return true
 		if e.is_telegraphing:
 			var rem := maxf(0.0, e.telegraph_duration - e.telegraph_elapsed)
-			if rem <= 0.55 and warrior.pos.distance_to(e.telegraph_pos) <= e.telegraph_radius + wr:
+			if rem <= 0.48 and warrior.pos.distance_to(e.telegraph_pos) <= e.telegraph_radius + wr:
 				return true
 	for h in hazards:
-		if h.kind == HazardEntity.Kind.VOLCANO_PLUME and h.life <= 0.55 and warrior.pos.distance_to(h.pos) <= h.radius + wr:
+		if h.kind == HazardEntity.Kind.VOLCANO_PLUME and h.life <= 0.48 and warrior.pos.distance_to(h.pos) <= h.radius + wr:
 			return true
 	return false
 
@@ -1524,8 +1524,8 @@ func _update_transition(dt: float) -> void:
 		return
 	var dir := to_dest.normalized()
 	warrior.facing_angle = dir.angle()
-	warrior.stride_phase += dt * 12.2
-	warrior.pos += dir * (warrior.get_move_speed() * 1.62) * dt
+	warrior.stride_phase += dt * 13.8
+	warrior.pos += dir * (warrior.get_move_speed() * 1.88) * dt
 	warrior._update_cape_trail(dt)
 
 func _update_warrior(dt: float, alive_enemies: Array[EnemyEntity]) -> void:
@@ -1869,7 +1869,7 @@ func _spawn_earthshaker_fissure(origin: Vector2, angle: float) -> void:
 	var has_quake3 := GameData.has_set_bonus("quake_set", 3)
 	var reach := 225.0 if (es_stars >= 5 or has_quake7) else 180.0
 	var stun_dur := 1.4 if es_stars >= 5 else 0.8
-	var dmg_mult := 0.58 * (1.0 + warrior.get_gear_bonus("leap_dmg") + (0.28 if has_quake3 else 0.0))
+	var dmg_mult := 0.58 * (1.0 + warrior.get_gear_bonus("leap_dmg") + (0.18 if has_quake3 else 0.0))
 	var angles: Array = [angle - 0.36, angle, angle + 0.36] if has_quake7 else [angle]
 	var hw := get_current_room_half_width()
 	if has_quake7:
@@ -2026,6 +2026,7 @@ func _on_charge_impact() -> void:
 			vfx_items.append(VfxItem.make_lava_crack(warrior.pos, 76.0, 1.6))
 
 	var interrupted := false
+	var interrupted_kind := ""
 	var broke_shield := false
 	var int_mastery_r := GameData.get_talent_rank("charge_interrupt_mastery")
 	var sunder_r := GameData.get_talent_rank("charge_sunder")
@@ -2066,6 +2067,7 @@ func _on_charge_impact() -> void:
 				_emit_tip("need_shield_break", "正面格挡！点武器系【碎盾冲锋】天赋可冲锋破盾")
 		if target.is_casting and target.cast_interruptible:
 			if can_interrupt:
+				interrupted_kind = target.cast_kind
 				var stun_dur := 1.5 + float(int_mastery_r) * 0.3
 				interrupted = target.interrupt_cast(stun_dur)
 			else:
@@ -2124,6 +2126,8 @@ func _on_charge_impact() -> void:
 		vfx_items.append(VfxItem.make_hit_star(warrior.pos, 82.0, Color(1.0, 0.96, 0.55), 0.24))
 		_spawn_sparks(warrior.pos, 18, Color(1.0, 0.92, 0.35))
 		_spawn_floating_text(warrior.pos + Vector2(0, -48), "打断!", Color(1.0, 0.92, 0.28), 24, 1.05, 1.60, true)
+		if target != null and target.is_alive() and target.archetype == EnemyEntity.Archetype.BOSS:
+			_apply_boss_interrupt_punish(target, interrupted_kind)
 		if warrior.has_anima("intimidating_shout"):
 			_bump_telemetry("anima_procs", 1)
 			vfx_items.append(VfxItem.make_shockwave(warrior.pos, 24.0, 175.0, Color(0.95, 0.28, 0.35), 0.36, 7.0))
@@ -2145,6 +2149,49 @@ func _on_charge_impact() -> void:
 		_spawn_floating_text(warrior.pos + Vector2(0, -76), "CD -2s", Color(1.0, 0.82, 0.30), 17, 0.85, 1.25)
 
 	warrior.charge_target = null
+
+func _apply_boss_interrupt_punish(boss: EnemyEntity, cast_kind: String) -> void:
+	if boss == null or not boss.is_alive():
+		return
+	# M3 读条打断深度博弈：打断任何首领施法直接破防易伤 2.4s + 基础 16 怒 + 返还 25% 冲锋 CD + 首领专属反伤惩罚
+	_gain_rage(16.0)
+	warrior.refund_charge_cd_ratio(0.25)
+	warrior.forced_mortal_strike = true
+	var backlash_pct := 0.045
+	var callout := "打断破防!"
+	var b_col := Color(1.0, 0.86, 0.24)
+	match cast_kind:
+		"flame_shield":
+			backlash_pct = 0.065
+			callout = "法盾碎裂!"
+			b_col = Color(1.0, 0.72, 0.22)
+		"boss_heal":
+			backlash_pct = 0.055
+			callout = "断愈破防!"
+			b_col = Color(0.42, 0.98, 0.78)
+		"boss_summon":
+			backlash_pct = 0.045
+			callout = "断召破防!"
+			b_col = Color(0.88, 0.56, 1.0)
+		"meat_hook":
+			backlash_pct = 0.055
+			callout = "断钩破防!"
+			b_col = Color(0.46, 0.98, 0.42)
+		"ghoul_wave":
+			backlash_pct = 0.045
+			callout = "断潮破防!"
+			b_col = Color(0.46, 0.98, 0.42)
+	_stagger_enemy(boss, 2.4, callout)
+	vfx_items.append(VfxItem.make_shockwave(boss.pos, 22.0, 165.0, b_col, 0.40, 9.5))
+	vfx_items.append(VfxItem.make_light_burst(boss.pos, 148.0, b_col, 0.30))
+	_spawn_sparks(boss.pos, 18, b_col)
+	var b_dmg := boss.max_hp * backlash_pct
+	var dealt := boss.apply_damage(b_dmg)
+	run_dmg_breakdown["charge"] = float(run_dmg_breakdown.get("charge", 0.0)) + dealt
+	run_telemetry["boss_dmg"] = float(run_telemetry.get("boss_dmg", 0.0)) + dealt
+	_spawn_floating_text(boss.pos + Vector2(0, -24), "反伤 %d!" % int(round(dealt)), b_col, 22, 0.95, 1.48, true)
+	if not boss.is_alive():
+		_on_enemy_killed(boss)
 
 # ======================== 技能 2：剑刃风暴（大风车） ========================
 
@@ -2172,18 +2219,20 @@ func try_bladestorm(allow_buffer: bool = true) -> bool:
 	warrior.bladestorm_axe_acc = 0.0
 	warrior.titan_fury_spin_stacks = 0
 
+	var has_ww5_set := GameData.has_set_bonus("whirlwind_set", 5)
 	if overloaded:
 		_record_career_feat("overloaded_spins", 1)
 		_spawn_floating_text(warrior.pos + Vector2(0, -52), "过载!", Color(1.0, 0.82, 0.18), 23, 1.0, 1.5)
 		_add_shake(8.0)
-		if warrior.has_anima("flame_blades") or GameData.has_set_bonus("whirlwind_set", 5):
-			if GameData.has_set_bonus("whirlwind_set", 5):
-				_bump_telemetry("set_procs", 1)
-			if warrior.has_anima("flame_blades"):
-				_bump_telemetry("anima_procs", 1)
-			var fr := HazardEntity.make_fire_ring(warrior.pos, warrior.get_bladestorm_radius(), warrior.atk * 0.72)
-			fr.dmg_source = "bladestorm"
-			hazards.append(fr)
+	if has_ww5_set or (overloaded and warrior.has_anima("flame_blades")):
+		if has_ww5_set:
+			_bump_telemetry("set_procs", 1)
+		if overloaded and warrior.has_anima("flame_blades"):
+			_bump_telemetry("anima_procs", 1)
+		var ring_mult := 0.96 if (overloaded and has_ww5_set) else 0.85
+		var fr := HazardEntity.make_fire_ring(warrior.pos, warrior.get_bladestorm_radius(), warrior.atk * ring_mult)
+		fr.dmg_source = "set_proc" if has_ww5_set else "bladestorm"
+		hazards.append(fr)
 
 	_do_bladestorm_tick()
 	return true
@@ -2201,7 +2250,7 @@ func _tick_bladestorm(dt: float, alive_enemies: Array[EnemyEntity]) -> void:
 			warrior.pos += to_n.normalized() * warrior.get_move_speed() * dt
 
 	var has_vortex := warrior.has_anima("vortex_pull")
-	var has_ww5 := warrior.bladestorm_overloaded and GameData.has_set_bonus("whirlwind_set", 5)
+	var has_ww5 := GameData.has_set_bonus("whirlwind_set", 5)
 	if has_vortex or has_ww5:
 		var pull_r := 220.0 if has_vortex else 210.0
 		for e in alive_enemies:
@@ -2243,7 +2292,7 @@ func _tick_bladestorm(dt: float, alive_enemies: Array[EnemyEntity]) -> void:
 					_spawn_floating_text(h.pos + Vector2(0, -64), "烈焰终结!", Color(1.0, 0.66, 0.18), 21, 0.95, 1.45, true)
 					for e in _get_alive_enemies():
 						if h.pos.distance_to(e.pos) <= nova_r + e.radius:
-							_deal_warrior_damage(e, warrior.atk * 1.80, true, true, false, false, false, false, "set_proc" if detonate_ww5 else "bladestorm")
+							_deal_warrior_damage(e, warrior.atk * 2.20, true, true, false, false, false, false, "set_proc" if detonate_ww5 else "bladestorm")
 		if has_finale:
 			_bump_telemetry("anima_procs", 1)
 			var r := 155.0
@@ -2424,6 +2473,7 @@ func commit_leap(use_aim_pos: bool, allow_buffer: bool = true) -> bool:
 		return false
 
 	warrior.leap_cd = warrior.get_leap_cd_base()
+	warrior.leap_evade_armed = _is_point_in_danger(warrior.pos, 14.0)
 	warrior.state = WarriorEntity.State.LEAPING
 	warrior.leap_start = warrior.pos
 	warrior.leap_dest = dest
@@ -2486,6 +2536,22 @@ func _on_leap_land() -> void:
 	var lc_rank := GameData.get_talent_rank("leap_cooldown")
 	_gain_rage(GameData.LEAP_RAGE_GAIN + float(lc_rank) * 4.0)
 
+	# M3 地形躲避正反馈：从红圈/火山/毒池起跳并精准落入安全区触发「身法闪避!」(+16怒、+6%回血、强化致死重劈、返还 35% 冲锋CD)
+	if warrior.leap_evade_armed:
+		warrior.leap_evade_armed = false
+		if not _is_point_in_danger(warrior.pos, 4.0):
+			_bump_telemetry("hazard_dodges", 1)
+			_record_career_feat("tactical_counters", 1)
+			add_combo_hit(1, 14.0)
+			_gain_rage(16.0)
+			warrior.heal(warrior.max_hp * 0.06)
+			warrior.forced_mortal_strike = true
+			warrior.refund_charge_cd_ratio(0.35)
+			SfxManager.play("reflect_up", 0.08, 1.0)
+			vfx_items.append(VfxItem.make_shockwave(warrior.pos, 14.0, 128.0, Color(0.42, 0.96, 1.0), 0.34, 7.5))
+			vfx_items.append(VfxItem.make_light_burst(warrior.pos, 92.0, Color(0.55, 0.98, 1.0), 0.22))
+			_spawn_floating_text(warrior.pos + Vector2(0, -64), "身法闪避!", Color(0.46, 0.96, 1.0), 21, 0.95, 1.48, true)
+
 	var bs_rank := GameData.get_talent_rank("bounding_stride")
 	if bs_rank > 0:
 		warrior.leap_haste_timer = 2.0
@@ -2502,7 +2568,7 @@ func _on_leap_land() -> void:
 	var jump_dist := warrior.leap_start.distance_to(warrior.leap_dest)
 	var meteor := warrior.has_anima("meteor_drop")
 	var dist_bonus := (clampf(jump_dist / GameData.LEAP_MAX_RANGE, 0.0, 1.0) * 1.2) if meteor else 0.0
-	var leap_bonus_mult := 1.0 + warrior.get_gear_bonus("leap_dmg") + (0.28 if has_quake3 else 0.0)
+	var leap_bonus_mult := 1.0 + warrior.get_gear_bonus("leap_dmg") + (0.18 if has_quake3 else 0.0)
 	var dmg := warrior.atk * GameData.LEAP_DMG_MULT * (1.0 + float(li_rank) * 0.10) * leap_bonus_mult * (1.0 + dist_bonus)
 	if has_quake3 or warrior.weapon_id == "earthshaker":
 		warrior.quake_surge_timer = 3.2
@@ -2541,6 +2607,14 @@ func _on_leap_land() -> void:
 				hit_boss = true
 			if ls_rank > 0:
 				e.sunder_timer = maxf(e.sunder_timer, 3.0)
+				if e.is_casting and e.cast_interruptible:
+					var lk := e.cast_kind
+					if e.interrupt_cast(1.3 + float(ls_rank) * 0.3):
+						stat_interrupts += 1
+						_record_career_feat("interrupts_and_breaks", 1)
+						_record_career_feat("tactical_counters", 1)
+						if e.archetype == EnemyEntity.Archetype.BOSS:
+							_apply_boss_interrupt_punish(e, lk)
 				if e.archetype != EnemyEntity.Archetype.BOSS:
 					e.stun_timer = maxf(e.stun_timer, 0.3 + float(ls_rank) * 0.5)
 			if leap_quake and e.archetype != EnemyEntity.Archetype.BOSS:
@@ -2551,10 +2625,10 @@ func _on_leap_land() -> void:
 	if hits > 0:
 		_record_career_feat("leap_hits", hits)
 
-	# M2 裂地撼岳 3 件套：落地留 3s 灼热熔岩池持续炙烤敌军
+	# M2 裂地震岳 3 件套：落地留 3s 灼热熔岩池持续灼烧敌军
 	if has_quake3:
 		_bump_telemetry("set_procs", 1)
-		var q_pool := HazardEntity.make_fire_ring(warrior.pos, leap_r * 0.92, warrior.atk * 0.55 * leap_bonus_mult)
+		var q_pool := HazardEntity.make_fire_ring(warrior.pos, leap_r * 0.92, warrior.atk * 0.48 * leap_bonus_mult)
 		q_pool.dmg_source = "leap"
 		hazards.append(q_pool)
 
@@ -2573,7 +2647,7 @@ func _on_leap_land() -> void:
 
 	if has_quake5 and (hits >= 2 or hit_boss):
 		_bump_telemetry("set_procs", 1)
-		warrior.leap_cd = maxf(0.0, warrior.leap_cd - 2.3)
+		warrior.leap_cd = maxf(0.0, warrior.leap_cd - 2.0)
 		_spawn_floating_text(warrior.pos + Vector2(0, -82), "震岳急跃!", Color(1.0, 0.56, 0.16), 18, 0.90, 1.32)
 
 	if has_quake7:
@@ -2582,10 +2656,10 @@ func _on_leap_land() -> void:
 		warrior.charge_charges = mini(max_chg_q, warrior.charge_charges + 1)
 		if warrior.charge_charges >= max_chg_q:
 			warrior.charge_cd = 0.0
-		var q1 := HazardEntity.make_delayed_quake(warrior.pos, leap_r * 1.22, 0.42, warrior.atk * 1.15 * leap_bonus_mult)
+		var q1 := HazardEntity.make_delayed_quake(warrior.pos, leap_r * 1.22, 0.42, warrior.atk * 0.95 * leap_bonus_mult)
 		q1.force_crit = true
 		q1.dmg_source = "set_proc"
-		var q2 := HazardEntity.make_delayed_quake(warrior.pos, leap_r * 1.52, 0.84, warrior.atk * 1.45 * leap_bonus_mult)
+		var q2 := HazardEntity.make_delayed_quake(warrior.pos, leap_r * 1.52, 0.84, warrior.atk * 1.20 * leap_bonus_mult)
 		q2.force_crit = true
 		q2.dmg_source = "set_proc"
 		hazards.append(q1)
@@ -2634,7 +2708,7 @@ func _detonate_lava_line(h: HazardEntity) -> void:
 	_add_shake(14.0)
 	_flash_screen(Color(1.0, 0.42, 0.14), 0.24)
 	_spawn_floating_text(warrior.pos + Vector2(0, -64), "熔岩引爆!", Color(1.0, 0.45, 0.15), 24, 1.0, 1.5)
-	var det_mult := 2.1 * (1.0 + warrior.get_gear_bonus("leap_dmg") + (0.28 if GameData.has_set_bonus("quake_set", 3) else 0.0))
+	var det_mult := 1.95 * (1.0 + warrior.get_gear_bonus("leap_dmg") + (0.18 if GameData.has_set_bonus("quake_set", 3) else 0.0))
 	for i in range(4):
 		var p := h.pos.lerp(h.end_pos, float(i) / 3.0)
 		vfx_items.append(VfxItem.make_shockwave(p, 16.0, 105.0, Color(1.0, 0.35, 0.12), 0.34, 8.0))
@@ -3000,12 +3074,13 @@ func _deal_warrior_damage(target: EnemyEntity, base_dmg: float, force_crit: bool
 	var style_gain := 14.0 if is_execute else (1.0 if blocked else (5.5 if is_crit else 2.8))
 	add_combo_hit(1, style_gain)
 
-	# 铁棘领主二阶段荆棘反甲：贴身普攻/大风车高频打击会触发轻微荆棘反伤警示，提醒等破防再倾泻大风车
+	# 铁棘领主二阶段荆棘反甲：按首领攻击力比例反伤，提醒精准盾反或打断破防直接清甲再倾泻大风车
 	if target.thorns_timer > 0.0 and not is_execute and not ignore_shield and _thorns_recoil_cd <= 0.0:
 		_thorns_recoil_cd = 0.45
 		if not warrior.is_reflecting() and not warrior.is_airborne_invulnerable():
-			var recoil := warrior.apply_damage(18.0 * (1.0 + float(key_level - 1) * 0.12))
+			var recoil := warrior.apply_damage(target.atk * 0.42)
 			if recoil > 1.0:
+				run_telemetry["dmg_taken"] = float(run_telemetry.get("dmg_taken", 0.0)) + recoil
 				_spawn_floating_text(warrior.pos + Vector2(-24, -26), "荆棘 -%d" % int(round(recoil)), Color(1.0, 0.42, 0.22), 14, 0.6, 1.1)
 
 	# 每次命中均产生锋利十字星芒与定向溅射火花；暴击额外爆出炽金受击环
@@ -3470,7 +3545,7 @@ func _ai_boss(e: EnemyEntity, to_w: Vector2, dist: float, dt: float) -> void:
 	if e.special_cd <= 0.0:
 		var step := e.boss_pattern_index % 4
 		e.boss_pattern_index += 1
-		e.special_cd = (2.85 if e.boss_phase2 else 3.25) if e.boss_variant == "flame_weaver" else (3.15 if e.boss_phase2 else 3.55)
+		e.special_cd = (2.55 if e.boss_phase2 else 2.95) if e.boss_variant == "flame_weaver" else (2.65 if e.boss_phase2 else 3.05)
 		match e.boss_variant:
 			"flame_weaver":
 				match step:
@@ -3488,59 +3563,74 @@ func _ai_boss(e: EnemyEntity, to_w: Vector2, dist: float, dt: float) -> void:
 							vfx_items.append(VfxItem.make_shockwave(e.pos, 16.0, 96.0, Color(1.0, 0.72, 0.24), 0.32, 6.5))
 							_spawn_sparks(e.pos, 14, Color(1.0, 0.78, 0.28))
 							_spawn_floating_text(e.pos + Vector2(0, -44), "烈焰闪现!", Color(1.0, 0.64, 0.20), 19, 0.85, 1.25)
-						e.start_cast("flame_volley", "五连炎爆扇" if e.boss_phase2 else "三连炎爆术", 1.45, false)
+						e.start_cast("flame_volley", "五连炎爆扇" if e.boss_phase2 else "三连炎爆术", 1.40, false)
 						return
 					1:
-						e.start_cast("flame_meteors", "烈焰流星雨", 1.25, false)
+						e.start_cast("flame_meteors", "烈焰流星雨", 1.20, false)
 						return
 					2:
-						e.start_cast("flame_shield", "奥术护盾", 1.80, true)
+						e.start_cast("flame_shield", "奥术护盾", 1.85, true)
 						return
 					3:
-						e.start_telegraph(e.pos, 148.0, 1.35, 2.5)
+						if dist <= 135.0:
+							e.start_melee_windup(e.atk * 2.25, 0.88, true)
+							_spawn_floating_text(e.pos + Vector2(0, -46), "烈焰重劈!", Color(0.55, 0.98, 1.0), 20, 0.9, 1.3)
+						else:
+							e.start_telegraph(warrior.pos, 140.0, 1.25, 2.65)
 						return
 			"patchwerk":
 				match step:
 					0:
-						# 不可打断憎恨重劈（二阶段升级二连劈！精准盾反直接破防 2.5s +40% 易伤）
-						if dist <= 135.0:
+						# 不可打断憎恨重劈（二阶段升级二连劈！盾反直接破防 +40% 易伤并爆治疗球）
+						if dist <= 170.0:
 							e.boss_followup_cleaves = 1 if e.boss_phase2 else 0
-							e.start_melee_windup(e.atk * 2.15, 0.90, true)
+							e.start_melee_windup(e.atk * 2.30, 0.88, true)
 							_spawn_floating_text(e.pos + Vector2(0, -46), "憎恨重劈!", Color(0.55, 0.98, 1.0), 20, 0.9, 1.3)
 						else:
-							e.start_telegraph(warrior.pos, 138.0, 1.35, 2.7)
+							e.start_telegraph(warrior.pos, 126.0, 1.25, 2.35)
 						return
 					1:
-						e.start_cast("poison_spit", "剧毒喷吐", 1.40, false)
+						e.start_cast("poison_spit", "剧毒喷吐", 1.35, false)
 						return
 					2:
-						e.start_cast("meat_hook", "血肉钩锁", 1.65, true)
+						e.start_cast("meat_hook", "血肉钩锁", 1.70, true)
 						return
 					3:
-						e.start_cast("ghoul_wave", "自爆食尸鬼潮" if e.boss_phase2 else "食尸鬼狂潮", 1.55, true)
+						e.start_cast("ghoul_wave", "自爆食尸鬼潮" if e.boss_phase2 else "食尸鬼狂潮", 1.60, true)
 						return
 			_:
 				match step:
 					0:
-						e.start_cast("boss_fireball", "双发暗影核弹" if e.boss_phase2 else "暗影核弹", 1.48, false)
+						e.start_cast("boss_fireball", "双发暗影核弹" if e.boss_phase2 else "暗影核弹", 1.42, false)
 						return
 					1:
 						if e.boss_phase2:
-							e.thorns_timer = 2.6
+							e.thorns_timer = 2.8
 							vfx_items.append(VfxItem.make_shockwave(e.pos, 22.0, 128.0, Color(1.0, 0.34, 0.14), 0.38, 8.5))
 							vfx_items.append(VfxItem.make_light_burst(e.pos, 120.0, Color(1.0, 0.44, 0.18), 0.28))
 							_spawn_sparks(e.pos, 16, Color(1.0, 0.60, 0.22))
 							_spawn_floating_text(e.pos + Vector2(0, -52), "铁棘反甲!", Color(1.0, 0.42, 0.22), 19, 0.95, 1.35)
-						e.start_telegraph(warrior.pos, 128.0, 1.40, 2.55)
+						if dist <= 145.0:
+							e.start_melee_windup(e.atk * 2.65, 0.90, true)
+							_spawn_floating_text(e.pos + Vector2(0, -46), "裂铁重劈!", Color(0.55, 0.98, 1.0), 20, 0.9, 1.3)
+						else:
+							e.start_telegraph(warrior.pos, 134.0, 1.30, 2.85)
 						return
 					2:
-						if e.hp_ratio() < 0.85:
-							e.start_cast("boss_heal", "黑暗愈合", 2.0, true)
-						else:
-							e.start_cast("boss_fireball", "暗影核弹", 1.45, false)
+						e.start_telegraph(warrior.pos, 136.0, 1.32, 2.85)
+						if e.boss_phase2:
+							var hw_i := get_current_room_half_width()
+							for flank_s: float in [-1.0, 1.0]:
+								var fp := warrior.pos + Vector2(flank_s * 104.0, randf_range(-52.0, 52.0))
+								fp.x = clampf(fp.x, room_center_x - hw_i + 44.0, room_center_x + hw_i - 44.0)
+								fp.y = clampf(fp.y, room_center_y - 210.0, room_center_y + 210.0)
+								hazards.append(HazardEntity.make_volcano_plume(fp, 78.0, 1.55, e.atk * 2.25, e.atk * 0.48, "fire"))
 						return
 					3:
-						e.start_cast("boss_summon", "召唤铁卫", 1.65, true)
+						if e.hp_ratio() < 0.90:
+							e.start_cast("boss_heal", "黑暗愈合", 1.95, true)
+						else:
+							e.start_cast("boss_summon", "召唤铁卫", 1.65, true)
 						return
 
 	var reach := e.attack_range + warrior.get_current_radius()
@@ -3582,12 +3672,12 @@ func _complete_enemy_cast(e: EnemyEntity) -> void:
 			_spawn_sparks(e.pos, 14, Color(0.82, 0.42, 1.0))
 			for off in offsets:
 				var dir := Vector2(cos(base_ang + float(off)), sin(base_ang + float(off)))
-				var p := ProjectileEntity.new(ProjectileEntity.OwnerTeam.ENEMY, e.pos, dir * 295.0, e.atk * 2.1, 16.0, Color(0.76, 0.28, 1.0))
+				var p := ProjectileEntity.new(ProjectileEntity.OwnerTeam.ENEMY, e.pos, dir * 295.0, e.atk * 2.75, 16.0, Color(0.76, 0.28, 1.0))
 				p.source_enemy = e
 				p.staggers_on_reflect = true
 				projectiles.append(p)
 		"boss_heal":
-			var amt := e.max_hp * 0.12
+			var amt := e.max_hp * 0.16
 			e.hp = minf(e.max_hp, e.hp + amt)
 			vfx_items.append(VfxItem.make_shockwave(e.pos, 18.0, 124.0, Color(0.34, 0.96, 0.52), 0.36, 7.0))
 			_spawn_floating_text(e.pos + Vector2(0, -34), "+%d 愈合" % int(round(amt)), Color(0.35, 0.95, 0.50), 20, 1.0, 1.3)
@@ -3614,36 +3704,36 @@ func _complete_enemy_cast(e: EnemyEntity) -> void:
 			_spawn_sparks(e.pos, 16, Color(1.0, 0.68, 0.20))
 			for offset in offsets:
 				var dir := Vector2(cos(base_ang + float(offset)), sin(base_ang + float(offset)))
-				var p := ProjectileEntity.new(ProjectileEntity.OwnerTeam.ENEMY, e.pos, dir * 310.0, e.atk * 1.65, 13.0, Color(1.0, 0.46, 0.12))
+				var p := ProjectileEntity.new(ProjectileEntity.OwnerTeam.ENEMY, e.pos, dir * 310.0, e.atk * 1.80, 13.0, Color(1.0, 0.46, 0.12))
 				p.source_enemy = e
 				p.staggers_on_reflect = true
 				projectiles.append(p)
 		"flame_meteors":
 			_spawn_floating_text(e.pos + Vector2(0, -38), "烈焰流星雨!", Color(1.0, 0.56, 0.18), 20, 1.0, 1.3)
 			vfx_items.append(VfxItem.make_light_burst(e.pos, 130.0, Color(1.0, 0.52, 0.16), 0.30))
-			hazards.append(HazardEntity.make_volcano_plume(warrior.pos, 78.0, 1.15, e.atk * 2.1))
+			hazards.append(HazardEntity.make_volcano_plume(warrior.pos, 82.0, 1.15, e.atk * 2.30, e.atk * 0.52, "fire"))
 			var extra_plumes := 2 if e.boss_phase2 else 1
 			var m_hw := get_current_room_half_width()
 			for pi in range(extra_plumes):
 				var alt := warrior.pos + Vector2(randf_range(-105.0, 105.0), randf_range(-85.0, 85.0))
 				alt.x = clampf(alt.x, room_center_x - m_hw + 40.0, room_center_x + m_hw - 40.0)
 				alt.y = clampf(alt.y, room_center_y - 210.0, room_center_y + 210.0)
-				hazards.append(HazardEntity.make_volcano_plume(alt, 82.0, 1.40 + float(pi) * 0.25, e.atk * 2.1))
+				hazards.append(HazardEntity.make_volcano_plume(alt, 84.0, 1.40 + float(pi) * 0.25, e.atk * 2.30, e.atk * 0.52, "fire"))
 		"flame_shield":
-			var amt := e.max_hp * 0.10
+			var amt := e.max_hp * 0.15
 			e.hp = minf(e.max_hp, e.hp + amt)
-			e.boss_haste_timer = 3.5
+			e.boss_haste_timer = 4.0
 			vfx_items.append(VfxItem.make_shockwave(e.pos, 22.0, 132.0, Color(1.0, 0.78, 0.26), 0.38, 8.0))
 			_spawn_floating_text(e.pos + Vector2(0, -36), "奥术护盾 +%d" % int(round(amt)), Color(1.0, 0.78, 0.28), 19, 1.0, 1.3)
 		"poison_spit":
 			var dir := (warrior.pos - e.pos).normalized()
 			vfx_items.append(VfxItem.make_shockwave(e.pos, 16.0, 96.0, Color(0.36, 0.96, 0.32), 0.32, 6.5))
 			_spawn_sparks(e.pos, 14, Color(0.46, 0.98, 0.36))
-			var p := ProjectileEntity.new(ProjectileEntity.OwnerTeam.ENEMY, e.pos, dir * 290.0, e.atk * 1.85, 15.0, Color(0.32, 0.92, 0.30))
+			var p := ProjectileEntity.new(ProjectileEntity.OwnerTeam.ENEMY, e.pos, dir * 290.0, e.atk * 2.10, 15.0, Color(0.32, 0.92, 0.30))
 			p.source_enemy = e
 			p.staggers_on_reflect = true
 			projectiles.append(p)
-			hazards.append(HazardEntity.make_blood_pool(warrior.pos, e.atk * 0.52))
+			hazards.append(HazardEntity.make_blood_pool(warrior.pos, e.atk * 0.56, 64.0, 4.2, "acid"))
 		"meat_hook":
 			var pull_dir := (warrior.pos - e.pos).normalized()
 			if pull_dir.length_squared() < 0.01:
@@ -3657,7 +3747,7 @@ func _complete_enemy_cast(e: EnemyEntity) -> void:
 				_spawn_floating_text(warrior.pos + Vector2(0, -40), "血肉钩锁!", Color(0.45, 0.95, 0.38), 20, 0.85, 1.35)
 			else:
 				_spawn_floating_text(warrior.pos + Vector2(0, -40), "霸体免疫!", Color(1.0, 0.85, 0.30), 18, 0.80, 1.25)
-			e.start_telegraph(e.pos, 108.0, 0.95, 2.2)
+			e.start_telegraph(e.pos, 118.0, 0.95, 2.65)
 		"ghoul_wave":
 			_spawn_floating_text(e.pos + Vector2(0, -38), "食尸鬼潮!", Color(0.40, 0.95, 0.36), 20, 0.90, 1.3)
 			for i in range(4):
@@ -3692,6 +3782,8 @@ func _complete_enemy_telegraph(e: EnemyEntity) -> void:
 	if warrior.pos.distance_to(e.telegraph_pos) <= e.telegraph_radius + warrior.get_current_radius():
 		if warrior.is_airborne_invulnerable():
 			_bump_telemetry("hazard_dodges", 1)
+			_gain_rage(12.0)
+			warrior.forced_mortal_strike = true
 			_spawn_floating_text(warrior.pos + Vector2(0, -45), "闪避!", Color(0.55, 0.95, 1.0), 19, 0.80, 1.3)
 		elif warrior.is_perfect_reflect():
 			_trigger_perfect_reflect_bonus(true)
@@ -3732,12 +3824,40 @@ func _enemy_melee_hit_warrior(e: EnemyEntity, raw_dmg: float, is_heavy: bool = f
 	if warrior.is_airborne_invulnerable():
 		return
 	var perfect := warrior.is_perfect_reflect()
+	var boss_parry := (not perfect) and is_heavy and e.archetype == EnemyEntity.Archetype.BOSS and warrior.is_boss_guard_parry()
 	var ref_mult := _get_reflect_dmg_mult()
 	if perfect:
 		_trigger_perfect_reflect_bonus(is_heavy or e.archetype == EnemyEntity.Archetype.BOSS or e.archetype == EnemyEntity.Archetype.ELITE)
 		_deal_warrior_damage(e, raw_dmg * GameData.REFLECT_PERFECT_MULT * ref_mult, true, true, false, false, false, true, "reflect")
-		if is_heavy and e.is_alive() and GameData.has_talent("reflect_stagger"):
-			_stagger_enemy(e, 2.5, "弹反破防!")
+		if is_heavy and e.is_alive():
+			var has_stag_t := GameData.has_talent("reflect_stagger")
+			if has_stag_t or e.archetype == EnemyEntity.Archetype.BOSS:
+				_stagger_enemy(e, 2.6 if has_stag_t else 2.0, "弹反破防!")
+				if e.boss_variant == "patchwerk":
+					loot_orbs.append(LootOrb.new(LootOrb.Kind.HEAL, e.pos + Vector2(0, 26.0), warrior.max_hp * 0.10))
+	elif boss_parry:
+		# M3 首领重劈基础精准格挡：三系专精均可在 0.45s 窗口内格挡首领重劈、反击 2.2x 并触发 1.8s 破防（防护系天赋继续大幅强化）
+		stat_perfect_reflects += 1
+		_record_career_feat("perfect_reflects", 1)
+		add_combo_hit(2, 16.0)
+		_gain_rage(15.0)
+		warrior.forced_mortal_strike = true
+		warrior.recent_perfect_reflect_flash = 0.72
+		warrior.apply_squash(1.20, 0.86)
+		SfxManager.play("reflect_perfect", 0.04, 2.2)
+		_trigger_hitstop(0.056)
+		_add_shake(11.5)
+		_flash_screen(Color(0.42, 0.92, 1.0), 0.24)
+		vfx_items.append(VfxItem.make_reflect_burst(warrior.pos, 156.0, 0.40))
+		vfx_items.append(VfxItem.make_shockwave(warrior.pos, 18.0, 140.0, Color(0.45, 0.96, 1.0), 0.34, 8.5))
+		_spawn_sparks(warrior.pos, 16, Color(0.55, 0.96, 1.0))
+		_spawn_floating_text(warrior.pos + Vector2(0, -56), "精准格挡!", Color(0.48, 0.96, 1.0), 23, 0.98, 1.52, true)
+		_apply_bulwark_trinket_proc()
+		_deal_warrior_damage(e, raw_dmg * 2.6 * ref_mult, true, true, false, false, false, true, "reflect")
+		if e.is_alive():
+			_stagger_enemy(e, 2.4, "破防!")
+			if e.boss_variant == "patchwerk":
+				loot_orbs.append(LootOrb.new(LootOrb.Kind.HEAL, e.pos + Vector2(0, 26.0), warrior.max_hp * 0.10))
 	else:
 		var taken := warrior.apply_damage(raw_dmg)
 		if taken > 0.0:
@@ -3809,7 +3929,7 @@ func _update_projectiles(dt: float) -> void:
 					p.is_reflected = true
 					p.dmg_source = "reflect"
 					p.life = 2.5
-					p.damage *= (GameData.REFLECT_PERFECT_MULT if perfect else 1.8) * _get_reflect_dmg_mult()
+					p.damage *= (GameData.REFLECT_PERFECT_MULT if perfect else 2.0) * _get_reflect_dmg_mult()
 					p.color = Color(0.42, 0.94, 1.0)
 					if p.source_enemy != null and p.source_enemy.is_alive():
 						p.vel = (p.source_enemy.pos - p.pos).normalized() * 580.0
@@ -3818,7 +3938,11 @@ func _update_projectiles(dt: float) -> void:
 					if perfect:
 						_trigger_perfect_reflect_bonus(true)
 					else:
-						SfxManager.play("reflect_perfect", 0.06, 0.0)
+						if p.staggers_on_reflect and p.source_enemy != null and p.source_enemy.archetype == EnemyEntity.Archetype.BOSS:
+							stat_perfect_reflects += 1
+							_gain_rage(14.0)
+							warrior.forced_mortal_strike = true
+						SfxManager.play("reflect_perfect", 0.06, 0.5)
 						_spawn_floating_text(warrior.pos + Vector2(0, -40), "弹反!", Color(0.45, 0.90, 1.0), 20, 0.85, 1.35)
 						_apply_bulwark_trinket_proc()
 				else:
@@ -3827,6 +3951,8 @@ func _update_projectiles(dt: float) -> void:
 						run_telemetry["dmg_taken"] = float(run_telemetry.get("dmg_taken", 0.0)) + taken
 						SfxManager.play("hurt", 0.08)
 						_spawn_floating_text(warrior.pos + Vector2(0, -24), "-%d" % int(round(taken)), Color(1.0, 0.28, 0.25), 19, 0.8, 1.25)
+					if p.staggers_on_reflect and p.source_enemy != null and p.source_enemy.boss_variant == "iron_lord":
+						hazards.append(HazardEntity.make_blood_pool(warrior.pos, p.source_enemy.atk * 0.52, 68.0, 3.6, "fire"))
 					_spawn_sparks(p.pos, 8, p.color)
 					consumed = true
 		else:
@@ -3837,8 +3963,10 @@ func _update_projectiles(dt: float) -> void:
 					p.hit_enemy_ids.append(e.id)
 					var p_src := p.dmg_source if p.dmg_source != "" else ("reflect" if p.is_reflected else "bladestorm")
 					_deal_warrior_damage(e, p.damage, p.is_reflected or p.force_crit, p.is_reflected or p.force_crit, false, false, false, true, p_src)
-					if p.is_reflected and p.staggers_on_reflect and GameData.has_talent("reflect_stagger") and e.is_alive() and (e == p.source_enemy or e.archetype == EnemyEntity.Archetype.BOSS):
-						_stagger_enemy(e, 2.5, "破防!")
+					if p.is_reflected and p.staggers_on_reflect and e.is_alive() and (e == p.source_enemy or e.archetype == EnemyEntity.Archetype.BOSS):
+						var has_rs := GameData.has_talent("reflect_stagger")
+						if has_rs or e.archetype == EnemyEntity.Archetype.BOSS:
+							_stagger_enemy(e, 2.6 if has_rs else 2.2, "破防!")
 					_spawn_sparks(p.pos, 8, p.color)
 					if not p.piercing:
 						consumed = true
@@ -3878,6 +4006,8 @@ func _update_hazards(dt: float) -> void:
 				if warrior.pos.distance_to(h.pos) <= h.radius + warrior.get_current_radius():
 					if warrior.is_airborne_invulnerable():
 						_bump_telemetry("hazard_dodges", 1)
+						_gain_rage(12.0)
+						warrior.forced_mortal_strike = true
 						_spawn_floating_text(warrior.pos + Vector2(0, -45), "闪避!", Color(0.55, 0.95, 1.0), 18, 0.80, 1.25)
 					elif warrior.is_perfect_reflect():
 						_trigger_perfect_reflect_bonus(true)
@@ -3887,6 +4017,8 @@ func _update_hazards(dt: float) -> void:
 							run_telemetry["dmg_taken"] = float(run_telemetry.get("dmg_taken", 0.0)) + taken
 							SfxManager.play("hurt", 0.08)
 							_spawn_floating_text(warrior.pos + Vector2(0, -24), "喷发 -%d" % int(round(taken)), Color(1.0, 0.34, 0.16), 20, 0.85, 1.35)
+				if h.leave_pool_dmg > 0.0:
+					kept.append(HazardEntity.make_blood_pool(h.pos, h.leave_pool_dmg, h.radius * 0.86, 3.6, h.leave_pool_style))
 			else:
 				kept.append(h)
 			continue
@@ -3914,7 +4046,9 @@ func _update_hazards(dt: float) -> void:
 						var taken := warrior.apply_damage(h.damage)
 						if taken > 0.0:
 							run_telemetry["dmg_taken"] = float(run_telemetry.get("dmg_taken", 0.0)) + taken
-							_spawn_floating_text(warrior.pos + Vector2(0, -18), "血池 -%d" % int(round(taken)), Color(0.95, 0.25, 0.35), 15, 0.6, 1.1)
+							var pl_lbl := "毒池 -%d" if h.pool_style == "acid" else ("灼烧 -%d" if h.pool_style == "fire" else "血池 -%d")
+							var pl_col := Color(0.42, 0.96, 0.32) if h.pool_style == "acid" else (Color(1.0, 0.50, 0.16) if h.pool_style == "fire" else Color(0.95, 0.25, 0.35))
+							_spawn_floating_text(warrior.pos + Vector2(0, -18), pl_lbl % int(round(taken)), pl_col, 15, 0.6, 1.1)
 		kept.append(h)
 	hazards = kept
 
@@ -4022,10 +4156,10 @@ func _check_room_completion(dt: float) -> void:
 		_room_clear_delay = 0.0
 		return
 
-	# 1. 同一房间内还有后续增援波次：留 0.55s 击杀与吸球呼吸，再无缝刷出下一波
+	# 1. 同一房间内还有后续增援波次：留 0.40s 击杀与吸球呼吸，再无缝刷出下一波
 	if room_wave < room_max_waves:
 		if _wave_spawn_delay <= 0.0:
-			_wave_spawn_delay = 0.55
+			_wave_spawn_delay = 0.40
 			return
 		_wave_spawn_delay -= dt
 		if _wave_spawn_delay <= 0.0:
@@ -4033,7 +4167,7 @@ func _check_room_completion(dt: float) -> void:
 			_spawn_room_wave(current_room, room_wave)
 		return
 
-	# 1b. 水晶阵与角斗精英厅清场瞬间发放专属战利品爆发，留给后续 0.65s 磁吸收集
+	# 1b. 水晶阵与角斗精英厅清场瞬间发放专属战利品爆发，留给后续 0.45s 磁吸收集
 	if not room_event_resolved and (current_room_type == "crystal" or current_room_type == "elite"):
 		room_event_resolved = true
 		var bonus_valor := 18 if current_room_type == "crystal" else 24
@@ -4046,11 +4180,11 @@ func _check_room_completion(dt: float) -> void:
 		else:
 			_spawn_floating_text(warrior.pos + Vector2(0, -64), "水晶破除! +%d点" % bonus_valor, Color(0.36, 1.0, 0.62), 21, 1.35, 1.45, true)
 
-	# 2. 本房全部波次清空：留 0.65s 战利品磁吸与收尾喘息，再开启分岔双门或首领王座
+	# 2. 本房全部波次清空：留 0.45s 战利品磁吸与收尾喘息，再开启分岔双门或首领王座
 	if _room_clear_delay <= 0.0:
 		projectiles.clear()
 		cancel_leap_aim()
-		_room_clear_delay = 0.65
+		_room_clear_delay = 0.45
 		return
 	_room_clear_delay -= dt
 	if _room_clear_delay > 0.0:

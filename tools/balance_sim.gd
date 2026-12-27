@@ -313,17 +313,17 @@ func _compute_safe_leap_dodge_dest() -> Vector2:
 	var nearest := a._find_nearest_enemy(w.pos, alive)
 	for i in range(12):
 		var ang := float(i) * (TAU / 12.0)
-		for dist_r: float in [135.0, 210.0]:
+		for dist_r: float in [95.0, 145.0, 200.0]:
 			var cand := w.pos + Vector2(cos(ang), sin(ang)) * dist_r
 			cand.x = clampf(cand.x, a.room_center_x - hw + 28.0, a.room_center_x + hw - 28.0)
 			cand.y = clampf(cand.y, a.room_center_y - 235.0, a.room_center_y + 235.0)
-			if a._is_point_in_danger(cand, 16.0):
+			if a._is_point_in_danger(cand, 12.0):
 				continue
 			var score := 100.0
 			if nearest != null:
 				var d_n := cand.distance_to(nearest.pos)
-				# 既能脱离危险圈又尽量靠近敌人（若砸中边缘怪物更好）
-				score -= absf(d_n - 95.0) * 0.45
+				# 既能脱离危险圈又尽量落到敌侧近战位继续输出续航
+				score -= absf(d_n - 72.0) * 0.55
 			if score > best_score:
 				best_score = score
 				best_pt = cand
@@ -355,6 +355,7 @@ func _bot_decide(spec_id: String, arch_id: String, bot_cfg: Dictionary) -> void:
 		return
 
 	var alive := a._get_alive_enemies()
+	var active_boss := a.get_active_boss()
 
 	# 1. 斩杀亮起立刻释放（斩杀流绝对最高优先级）
 	if a.can_use_execute():
@@ -365,12 +366,12 @@ func _bot_decide(spec_id: String, arch_id: String, bot_cfg: Dictionary) -> void:
 	if w.reflect_cd <= 0.0 and not w.is_reflecting():
 		var opt_win := a.is_reflect_window_optimal()
 		if opt_win:
-			var eff_parry := clampf(parry_skill + (0.14 if arch_id == "reflect" else 0.0), 0.0, 0.96)
-			if randf() < eff_parry:
+			var eff_parry := clampf(parry_skill + (0.14 if arch_id == "reflect" else 0.0), 0.0, 0.96) if parry_skill > 0.0 else 0.0
+			if eff_parry > 0.0 and randf() < eff_parry:
 				a.try_reflect(false)
 				return
 		elif arch_id == "reflect" and parry_skill >= 0.5 and not alive.is_empty():
-			# 盾反流在近身遭遇 ≥2 敌或 Boss 近战起手时主动开盾反触发复仇盾猛/荆棘反伤
+			# 盾反流在近身遭遇 ≥1 敌近战起手时主动开盾反触发复仇盾猛/荆棘反伤
 			var close_attackers := 0
 			for e in alive:
 				if e.attack_windup_pending and e.attack_windup <= 0.35 and w.pos.distance_to(e.pos) <= e.attack_range + w.get_current_radius() + 36.0:
@@ -379,7 +380,7 @@ func _bot_decide(spec_id: String, arch_id: String, bot_cfg: Dictionary) -> void:
 				a.try_reflect(false)
 				return
 
-	# 3. 站在红圈/火山/毒池危险区内时，精准拖拽大跳落到安全区躲避
+	# 3. 站在红圈/火山/毒池危险区内时，精准拖拽大跳落到安全区触发「身法闪避!」
 	if use_dodge and a.can_use_leap() and a._is_point_in_danger(w.pos, 6.0):
 		var safe_pt := _compute_safe_leap_dodge_dest()
 		a.is_aiming_leap = true
@@ -388,16 +389,20 @@ func _bot_decide(spec_id: String, arch_id: String, bot_cfg: Dictionary) -> void:
 		a.commit_leap(true, false)
 		return
 
-	# 4. 冲锋：优先打断读条 / 破盾 / 裂地流先铺灼热路径 / 远距接敌
+	# 4. 冲锋：优先打断读条 / 破盾 / 裂地流先铺灼热路径 / 远距接敌（打 Boss 时战术玩家保留 1 层冲锋用于读条打断）
 	var need_charge := false
+	var boss_casting_int := false
 	for e in alive:
 		if use_interrupt and e.is_casting and e.cast_interruptible and GameData.has_talent("charge_interrupt"):
 			need_charge = true
+			if e.archetype == EnemyEntity.Archetype.BOSS:
+				boss_casting_int = true
 			break
 		if e.has_frontal_shield() and GameData.has_talent("charge_shield_break"):
 			need_charge = true
 			break
-	if not need_charge and not alive.is_empty():
+	var hold_charge_for_boss := (use_interrupt and active_boss != null and GameData.has_talent("charge_interrupt") and w.charge_charges <= 1 and not boss_casting_int and active_boss.special_cd < 2.2 and active_boss.hp_ratio() > 0.22)
+	if not need_charge and not alive.is_empty() and not hold_charge_for_boss:
 		var nearest := a._find_nearest_enemy(w.pos, alive)
 		if nearest != null and w.pos.distance_to(nearest.pos) > 125.0:
 			need_charge = true
@@ -429,8 +434,10 @@ func _bot_decide(spec_id: String, arch_id: String, bot_cfg: Dictionary) -> void:
 			a.try_bladestorm(false)
 			return
 
-	# 7. 大跳常规进攻（就绪且场上无危险圈时砸怪攒怒/触发套装）
-	if a.can_use_leap() and not alive.is_empty():
+	# 7. 大跳常规进攻（就绪且场上无危险圈时砸怪攒怒/触发套装；对斩杀流优先打免费斩杀连段）
+	var exec_leap_ready := (GameData.has_set_bonus("executioner_set", 5) and w.exec_set5_icd <= 0.0) or (GameData.has_glyph("leap_wind") and w.leap_wind_icd <= 0.0)
+	var hold_leap_for_boss := (use_dodge and active_boss != null and arch_id != "slam" and not exec_leap_ready and active_boss.stagger_timer <= 0.0 and active_boss.special_cd < 1.2)
+	if a.can_use_leap() and not alive.is_empty() and not hold_leap_for_boss:
 		a.commit_leap(false, false)
 
 func _simulate_single_run(key_lv: int, spec_id: String, arch_id: String, bot_cfg: Dictionary) -> Dictionary:
@@ -667,7 +674,7 @@ func _run_boss_tactics_suite(runs: int) -> void:
 	# M+10 = iron_lord, M+11 = flame_weaver, M+12 = patchwerk (3 位 Boss 完整覆盖)
 	var boss_keys := [10, 11, 12]
 	var tac_cfg := {"parry_skill": 0.85, "use_interrupt": true, "use_dodge": true}
-	var pas_cfg := {"parry_skill": 0.10, "use_interrupt": false, "use_dodge": false}
+	var pas_cfg := {"parry_skill": 0.0, "use_interrupt": false, "use_dodge": false}
 	for klv in boss_keys:
 		var binfo := GameData.get_boss_variant_for_key(klv)
 		var bname := str(binfo.get("name", ""))

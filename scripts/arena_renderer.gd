@@ -377,9 +377,22 @@ static func _draw_hazards(arena: CombatArena, c: CanvasItem, z: float) -> void:
 			HazardEntity.Kind.BLOOD_POOL:
 				var cp := arena._world_to_screen(h.pos)
 				var r := h.radius * z
-				if ArtAssets.tex_blood_splat != null:
-					_draw_tex_centered(c, ArtAssets.tex_blood_splat, cp, r * 2.40, float(int(h.pos.x)) * 0.1, Color(0.92, 0.14, 0.22, 0.78))
-				c.draw_arc(cp, r, 0.0, TAU, 28, Color(0.98, 0.20, 0.30, 0.75), 2.5 * z)
+				if h.pool_style == "acid":
+					c.draw_circle(cp, r, Color(0.16, 0.56, 0.14, 0.44))
+					if ArtAssets.tex_blood_splat != null:
+						_draw_tex_centered(c, ArtAssets.tex_blood_splat, cp, r * 2.35, float(int(h.pos.x)) * 0.1, Color(0.28, 0.94, 0.24, 0.72))
+					c.draw_arc(cp, r, 0.0, TAU, 28, Color(0.46, 1.0, 0.36, 0.86), 2.8 * z)
+					var abub := (5.0 + 7.0 * fmod(arena._torch_phase * 0.65 + h.pos.x * 0.02, 1.0)) * z
+					c.draw_arc(cp + Vector2(sin(arena._torch_phase * 2.0 + h.pos.y) * r * 0.35, cos(arena._torch_phase * 1.6) * r * 0.22), abub, 0.0, TAU, 10, Color(0.78, 1.0, 0.58, 0.82), 1.8 * z)
+				elif h.pool_style == "fire":
+					c.draw_circle(cp, r, Color(0.86, 0.26, 0.06, 0.36))
+					if ArtAssets.tex_vortex_flame != null:
+						_draw_tex_centered(c, ArtAssets.tex_vortex_flame, cp, r * 2.15, arena._torch_phase * 0.42, Color(1.0, 0.46, 0.12, 0.58 * pulse))
+					c.draw_arc(cp, r, 0.0, TAU, 28, Color(1.0, 0.62, 0.18, 0.88), 2.8 * z)
+				else:
+					if ArtAssets.tex_blood_splat != null:
+						_draw_tex_centered(c, ArtAssets.tex_blood_splat, cp, r * 2.40, float(int(h.pos.x)) * 0.1, Color(0.92, 0.14, 0.22, 0.78))
+					c.draw_arc(cp, r, 0.0, TAU, 28, Color(0.98, 0.20, 0.30, 0.75), 2.5 * z)
 			HazardEntity.Kind.DELAYED_QUAKE:
 				var cp := arena._world_to_screen(h.pos)
 				var r := h.radius * z
@@ -405,7 +418,7 @@ static func _draw_hazards(arena: CombatArena, c: CanvasItem, z: float) -> void:
 
 static func _draw_enemy_telegraphs(arena: CombatArena, c: CanvasItem, z: float) -> void:
 	for e in arena._get_alive_enemies():
-		# A. 高危不可打断重劈（缝合怪帕奇维克 / 碎颅重甲卫）：地面扇形顺劈充能预警 + 盾反窗口青白闪亮
+		# A. 高危不可打断重劈（缝合怪帕奇维克 / 铁棘领主 / 织焰者 / 碎颅重甲卫）：地面扇形顺劈充能预警 + 盾反窗口青白闪亮
 		if e.is_heavy_windup and e.attack_windup_pending and e.attack_windup_max > 0.01:
 			var esp := arena._world_to_screen(e.pos)
 			var wprog := clampf(1.0 - (e.attack_windup / e.attack_windup_max), 0.0, 1.0)
@@ -472,6 +485,11 @@ static func _draw_enemy_telegraphs(arena: CombatArena, c: CanvasItem, z: float) 
 			_draw_tex_centered(c, ArtAssets.tex_rune_ring, cp, max_r * 2.04, arena._torch_phase * (0.95 if parry_hot else 0.38), ring_col)
 		var rim_col := Color(0.55, 0.98, 1.0, 1.0) if parry_hot else (Color(1.0, 0.52, 0.16, 0.98) if e.is_bomb_fusing else Color(1.0, 0.34, 0.30, 0.96))
 		c.draw_arc(cp, max_r, 0.0, TAU, 36, rim_col, (5.2 if parry_hot else 3.6) * z)
+		if e.archetype == EnemyEntity.Archetype.BOSS and arena._default_font != null and w_inside:
+			var dodge_txt := "◆ 盾反 / ▲ 大跳!" if parry_hot else "▲ 大跳躲避!"
+			var dodge_col := Color(0.62, 1.0, 1.0) if parry_hot else Color(1.0, 0.86, 0.38)
+			c.draw_string_outline(arena._default_font, cp + Vector2(-78.0, -max_r - 8.0), dodge_txt, HORIZONTAL_ALIGNMENT_CENTER, 156.0, 12, 3, Color(0.05, 0.03, 0.06))
+			c.draw_string(arena._default_font, cp + Vector2(-78.0, -max_r - 8.0), dodge_txt, HORIZONTAL_ALIGNMENT_CENTER, 156.0, 12, dodge_col)
 
 static func draw_decal_layer(arena: CombatArena, c: CanvasItem) -> void:
 	var z := arena.get_effective_zoom()
@@ -1005,9 +1023,13 @@ static func _draw_enemy_overhead_bars(arena: CombatArena, c: CanvasItem, z: floa
 			c.draw_rect(Rect2(cpos - Vector2(1.5, 1.5), Vector2(cw + 3.0, 10.0)), Color(0.08, 0.05, 0.08, 0.96))
 			c.draw_rect(Rect2(cpos, Vector2(cw * cprog, 7.0)), fill_col)
 			if arena._default_font != null:
-				var warn := ("! " + e.cast_name) if e.cast_interruptible else ("◆ " + e.cast_name)
-				c.draw_string_outline(arena._default_font, Vector2(sp.x - 82.0, cpos.y - 3.0), warn, HORIZONTAL_ALIGNMENT_CENTER, 164.0, 12, 3, Color(0.06, 0.03, 0.06))
-				c.draw_string(arena._default_font, Vector2(sp.x - 82.0, cpos.y - 3.0), warn, HORIZONTAL_ALIGNMENT_CENTER, 164.0, 12, txt_col)
+				var warn := ""
+				if is_boss:
+					warn = ("! 打断 · " + e.cast_name) if e.cast_interruptible else ("◆ 盾反 · " + e.cast_name)
+				else:
+					warn = ("! " + e.cast_name) if e.cast_interruptible else ("◆ " + e.cast_name)
+				c.draw_string_outline(arena._default_font, Vector2(sp.x - 94.0, cpos.y - 3.0), warn, HORIZONTAL_ALIGNMENT_CENTER, 188.0, 12, 3, Color(0.06, 0.03, 0.06))
+				c.draw_string(arena._default_font, Vector2(sp.x - 94.0, cpos.y - 3.0), warn, HORIZONTAL_ALIGNMENT_CENTER, 188.0, 12, txt_col)
 		elif arena._default_font != null:
 			var tag_txt := ""
 			var tag_col := Color.WHITE
@@ -1768,8 +1790,12 @@ static func draw_world_text_layer(arena: CombatArena, c: CanvasItem) -> void:
 				var tag_s := "%s · 点此破门" % str(opt.get("tag", ""))
 				c.draw_string_outline(arena._default_font, badge_p + Vector2(-90.0, -24.0 * z), title_s, HORIZONTAL_ALIGNMENT_CENTER, 180.0, 14, 4, Color(0.04, 0.03, 0.06, 0.96))
 				c.draw_string(arena._default_font, badge_p + Vector2(-90.0, -24.0 * z), title_s, HORIZONTAL_ALIGNMENT_CENTER, 180.0, 14, g_col.lightened(0.22))
-				c.draw_string_outline(arena._default_font, badge_p + Vector2(-90.0, 32.0 * z), tag_s, HORIZONTAL_ALIGNMENT_CENTER, 180.0, 11, 3, Color(0.04, 0.03, 0.06, 0.92))
-				c.draw_string(arena._default_font, badge_p + Vector2(-90.0, 32.0 * z), tag_s, HORIZONTAL_ALIGNMENT_CENTER, 180.0, 11, Color(0.95, 0.94, 0.98, 0.96))
+				var sub_y := badge_p.y + 44.0 * z
+				var pill_r := Rect2(badge_p.x - 58.0 * z, sub_y - 11.5 * z, 116.0 * z, 16.0 * z)
+				c.draw_rect(pill_r, Color(0.05, 0.04, 0.08, 0.84))
+				c.draw_rect(pill_r, Color(g_col.r, g_col.g, g_col.b, 0.45), false, 1.2)
+				c.draw_string_outline(arena._default_font, Vector2(badge_p.x - 90.0, sub_y), tag_s, HORIZONTAL_ALIGNMENT_CENTER, 180.0, 11, 3, Color(0.04, 0.03, 0.06, 0.92))
+				c.draw_string(arena._default_font, Vector2(badge_p.x - 90.0, sub_y), tag_s, HORIZONTAL_ALIGNMENT_CENTER, 180.0, 11, Color(0.95, 0.94, 0.98, 0.96))
 	# 地面装备掉落光柱悬浮名称与装等标签
 	for orb in arena.loot_orbs:
 		if orb.kind == LootOrb.Kind.GEAR and not orb.is_magneting():
