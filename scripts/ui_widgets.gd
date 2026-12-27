@@ -421,7 +421,7 @@ class TalentTreeCanvas extends Control:
 	var spent_points: int = 0
 	var max_points: int = 40
 	var col_centers: Array[float] = [101.0, 211.0, 321.0, 431.0]
-	var row_centers: Array[float] = [52.0, 150.0, 248.0, 346.0, 444.0, 542.0]
+	var row_centers: Array[float] = [54.0, 158.0, 262.0, 366.0, 470.0, 574.0]
 	var tier_req_points: Array[int] = [0, 3, 7, 12, 17, 22]
 	# links: Array of {from_pos: Vector2, to_pos: Vector2, from_rank: int, to_rank: int, unlocked: bool}
 	var links: Array = []

@@ -1198,15 +1198,16 @@ func _build_armory_modal() -> void:
 	_talent_tree_view.add_child(_talent_scroll)
 
 	_talent_tree_holder = Control.new()
-	_talent_tree_holder.custom_minimum_size = Vector2(492, 604)
+	_talent_tree_holder.custom_minimum_size = Vector2(492, 636)
 	_talent_tree_holder.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_talent_tree_holder.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_talent_scroll.add_child(_talent_tree_holder)
 
 	_talent_canvas = UiWidgets.TalentTreeCanvas.new()
 	_talent_canvas.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_talent_canvas.font_ref = _ui_font
 	_talent_canvas.col_centers = [101.0, 211.0, 321.0, 431.0]
-	_talent_canvas.row_centers = [52.0, 150.0, 248.0, 346.0, 444.0, 542.0]
+	_talent_canvas.row_centers = [54.0, 158.0, 262.0, 366.0, 470.0, 574.0]
 	_talent_canvas.tier_req_points.clear()
 	for rp in GameData.TALENT_TIER_REQ_POINTS:
 		_talent_canvas.tier_req_points.append(int(rp))
