@@ -21,6 +21,8 @@ var tick_timer: float = 0.0
 var tick_interval: float = 0.45
 var damage: float = 35.0
 var triggered: bool = false
+var force_crit: bool = false
+var dmg_source: String = ""
 
 static func make_lava_line(p_from: Vector2, p_to: Vector2, p_dmg: float) -> HazardEntity:
 	var h := HazardEntity.new()

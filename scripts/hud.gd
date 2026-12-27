@@ -2409,9 +2409,11 @@ func _rebuild_gear_paperdoll_ui() -> void:
 	for sid_k in set_counts.keys():
 		var sm: Dictionary = GameData.GEAR_SETS[sid_k]
 		var cnt := int(set_counts[sid_k])
+		var res_b := GameData.get_set_resonance_bonus(str(sid_k))
 		var scol: Color = sm["color"]
+		var res_sfx := (" (+%d橙)" % res_b) if res_b > 0 else ""
 		set_entries.append({
-			"text": "%s %d/7" % [str(sm["name"]), cnt],
+			"text": "%s %d/7%s" % [str(sm["name"]), cnt, res_sfx],
 			"color": scol if cnt >= 3 else scol.darkened(0.22),
 		})
 
@@ -2567,8 +2569,9 @@ func _rebuild_gear_paperdoll_ui() -> void:
 	if sid != "" and GameData.GEAR_SETS.has(sid):
 		var sm: Dictionary = GameData.GEAR_SETS[sid]
 		var cnt := GameData.get_set_count(sid)
+		var res_b := GameData.get_set_resonance_bonus(sid)
 		var st_title := Label.new()
-		st_title.text = "套装【%s】%d/7" % [str(sm["name"]), cnt]
+		st_title.text = ("套装【%s】%d/7（含传奇 +%d 件）" % [str(sm["name"]), cnt, res_b]) if res_b > 0 else ("套装【%s】%d/7" % [str(sm["name"]), cnt])
 		st_title.add_theme_font_size_override("font_size", 11)
 		st_title.add_theme_color_override("font_color", sm["color"])
 		iv.add_child(st_title)
@@ -2592,6 +2595,14 @@ func _rebuild_gear_paperdoll_ui() -> void:
 			l_desc.add_theme_font_size_override("font_size", 11)
 			l_desc.add_theme_color_override("font_color", Color(1.0, 0.78, 0.36))
 			iv.add_child(l_desc)
+			var aff_sid := str(l_info.get("set_affinity", ""))
+			if aff_sid != "" and GameData.GEAR_SETS.has(aff_sid):
+				var aff_l := Label.new()
+				aff_l.text = "★ 套装联动：装备任意 ≥2 件套装时自动提供 +1 套装件数（优先【%s】）" % str(GameData.GEAR_SETS[aff_sid]["name"])
+				aff_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				aff_l.add_theme_font_size_override("font_size", 10)
+				aff_l.add_theme_color_override("font_color", Color(0.38, 0.96, 0.84))
+				iv.add_child(aff_l)
 			var l_stars := GameData.get_legendary_stars(lid)
 			var s3_l := Label.new()
 			s3_l.text = "%s%s" % ["✓ " if l_stars >= 3 else "· ", str(l_info.get("star3_desc", ""))]

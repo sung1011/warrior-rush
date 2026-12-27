@@ -100,10 +100,16 @@ var reflect_timer: float = 0.0
 var reflect_elapsed: float = 0.0
 var reflect_used_spell: bool = false
 var reflect_perfect_icd: float = 0.0
+var reflect_thorns_icd: float = 0.0
+var reflect_just_ended: bool = false
+var bastion_aura_timer: float = 0.0
+var bastion_aura_acc: float = 0.0
 var free_execute_timer: float = 0.0
 var recent_perfect_reflect_flash: float = 0.0
 var post_leap_grace: float = 0.0
 var leap_wind_icd: float = 0.0
+var quake_surge_timer: float = 0.0
+var leap_evade_armed: bool = false
 
 # 连环斩杀状态
 var execute_chain_window: float = 0.0
@@ -173,10 +179,16 @@ func reset_for_run(start_pos: Vector2, keep_anima: bool = false) -> void:
 	reflect_elapsed = 0.0
 	reflect_used_spell = false
 	reflect_perfect_icd = 0.0
+	reflect_thorns_icd = 0.0
+	reflect_just_ended = false
+	bastion_aura_timer = 0.0
+	bastion_aura_acc = 0.0
 	free_execute_timer = 0.0
 	recent_perfect_reflect_flash = 0.0
 	post_leap_grace = 0.0
 	leap_wind_icd = 0.0
+	quake_surge_timer = 0.0
+	leap_evade_armed = false
 	execute_chain_window = 0.0
 	execute_chain_stacks = 0
 	execute_anim_timer = 0.0
@@ -374,7 +386,8 @@ func is_reflecting() -> bool:
 
 func get_reflect_cd() -> float:
 	var base := 5.5 if spec_id == "prot" else GameData.REFLECT_CD
-	return maxf(3.2, (base - float(GameData.get_talent_rank("reflect_cd")) * 0.5) * pact_cd_mult)
+	var set_cdr := 1.5 if GameData.has_set_bonus("bulwark_set", 3) else 0.0
+	return maxf(3.0, (base - set_cdr - float(GameData.get_talent_rank("reflect_cd")) * 0.5) * pact_cd_mult)
 
 func get_reflect_duration() -> float:
 	return GameData.REFLECT_DURATION + float(GameData.get_talent_rank("shield_barrier")) * 0.25
@@ -544,11 +557,16 @@ func tick_timers(dt: float, in_combat: bool) -> void:
 	free_execute_timer = maxf(0.0, free_execute_timer - dt)
 	recent_perfect_reflect_flash = maxf(0.0, recent_perfect_reflect_flash - dt)
 	reflect_perfect_icd = maxf(0.0, reflect_perfect_icd - dt)
+	reflect_thorns_icd = maxf(0.0, reflect_thorns_icd - dt)
 	post_leap_grace = maxf(0.0, post_leap_grace - dt)
 	leap_wind_icd = maxf(0.0, leap_wind_icd - dt)
+	quake_surge_timer = maxf(0.0, quake_surge_timer - dt)
 
 	if avatar_timer > 0.0:
 		avatar_timer = maxf(0.0, avatar_timer - dt)
+
+	if bastion_aura_timer > 0.0:
+		bastion_aura_timer = maxf(0.0, bastion_aura_timer - dt)
 
 	if shield_timer > 0.0:
 		shield_timer = maxf(0.0, shield_timer - dt)
@@ -558,6 +576,8 @@ func tick_timers(dt: float, in_combat: bool) -> void:
 	if reflect_timer > 0.0:
 		reflect_timer = maxf(0.0, reflect_timer - dt)
 		reflect_elapsed += dt
+		if reflect_timer <= 0.0:
+			reflect_just_ended = true
 
 	if execute_chain_window > 0.0:
 		execute_chain_window = maxf(0.0, execute_chain_window - dt)

@@ -119,9 +119,10 @@ const LEGENDARIES := [
 		"name": "逐风者的祝福之剑",
 		"short_name": "风剑",
 		"build_tag": "群攻减速",
+		"set_affinity": "whirlwind_set",
 		"color": LEGENDARY_QUALITY_COLOR,
 		"starter": false,
-		"desc": "普攻与大风车有 28% 概率触发【连锁闪电】，弹射 3 名敌人造成 75% 电击伤害并减速。",
+		"desc": "普攻与大风车有 28% 概率触发【连锁闪电】（配焚天套风车期间提至 46%），弹射 3 敌并减速。",
 		"star3_desc": "3★ 闪电弹射增至 5 目标且必定暴击",
 		"star5_desc": "5★ 伤害提至 110% 并附加 3s 破甲感电",
 	},
@@ -131,9 +132,10 @@ const LEGENDARIES := [
 		"name": "影之哀伤",
 		"short_name": "橙斧",
 		"build_tag": "爆发回血",
+		"set_affinity": "executioner_set",
 		"color": LEGENDARY_QUALITY_COLOR,
 		"starter": false,
-		"desc": "每次暴击或击杀叠 1 层灵魂碎片，满 10 层自动引爆【暗影风暴】(280% 范围伤害 + 回 12% 血)。",
+		"desc": "暴击、击杀或【斩杀】引爆流血叠灵魂碎片，满 10 层引爆【暗影风暴】(280% 范围伤 + 回 12% 血)。",
 		"star3_desc": "3★ 仅需 8 层灵魂即可引爆暗影风暴",
 		"star5_desc": "5★ 风暴伤提至 360% · 回血 18% · 眩晕 1.2s",
 	},
@@ -143,9 +145,10 @@ const LEGENDARIES := [
 		"name": "裂地者战锤",
 		"short_name": "裂地锤",
 		"build_tag": "眩晕灼烧",
+		"set_affinity": "quake_set",
 		"color": LEGENDARY_QUALITY_COLOR,
 		"starter": false,
-		"desc": "【大跳】落地与【致死重劈】额外劈出前方熔岩裂隙，持续灼烧并眩晕路径敌人 0.8 秒。",
+		"desc": "【大跳】落地与【致死重劈】额外劈出前方熔岩裂隙（配裂地7件升级三叉裂隙），灼烧并眩晕 0.8s。",
 		"star3_desc": "3★ 熔岩裂隙直接破除铁盾正面格挡并破甲",
 		"star5_desc": "5★ 裂隙眩晕延至 1.4s · 大跳可二次引爆",
 	},
@@ -155,6 +158,7 @@ const LEGENDARIES := [
 		"name": "埃辛诺斯壁垒徽记",
 		"short_name": "蛋盾徽记",
 		"build_tag": "盾反回血",
+		"set_affinity": "bulwark_set",
 		"color": LEGENDARY_QUALITY_COLOR,
 		"starter": false,
 		"desc": "【盾反】成功立刻回复 14% 最大生命，并将附近敌人拉近嘲讽且附加破甲。",
@@ -167,6 +171,7 @@ const LEGENDARIES := [
 		"name": "死神的意志",
 		"short_name": "意志饰品",
 		"build_tag": "天神爆发",
+		"set_affinity": "whirlwind_set",
 		"color": LEGENDARY_QUALITY_COLOR,
 		"starter": false,
 		"desc": "怒气获取 +30%；【天神下凡】持续时间 +3 秒，且期间每秒向周围发射一道剑气斩。",
@@ -179,6 +184,7 @@ const LEGENDARIES := [
 		"name": "死亡之钟",
 		"short_name": "死亡之钟",
 		"build_tag": "暴击斩杀",
+		"set_affinity": "executioner_set",
 		"color": LEGENDARY_QUALITY_COLOR,
 		"starter": false,
 		"desc": "暴击率 +12%；每次【斩杀】击杀敌人时，所有技能剩余冷却立刻缩短 2.0 秒。",
@@ -243,38 +249,53 @@ const GEAR_AFFIX_POOL := [
 	{"id": "move_spd", "name": "移动速度", "base": 2.0, "per_10": 0.5, "max_val": 8.0},
 	{"id": "spin_dmg", "name": "大风车伤害", "base": 5.0, "per_10": 1.5, "max_val": 24.0},
 	{"id": "reflect_dmg", "name": "盾反伤害", "base": 8.0, "per_10": 2.2, "max_val": 32.0},
+	{"id": "leap_dmg", "name": "大跳伤害", "base": 6.0, "per_10": 1.8, "max_val": 28.0},
 ]
 
 const GEAR_SETS := {
 	"bulwark_set": {
 		"id": "bulwark_set",
 		"name": "不朽壁垒",
+		"archetype": "reflect",
 		"boss_id": "iron_lord",
 		"color": Color(0.24, 0.94, 0.78),
 		"fav_affixes": ["dr", "reflect_dmg", "haste", "rage_gain"],
-		"desc_3": "3件：盾反额外减伤 +15%，盾反与反击伤害 +35%",
-		"desc_5": "5件：精准盾反震荡 170 范围敌人附加 2.0s 破防易伤",
-		"desc_7": "7件：精准盾反立刻 +50 怒气并缩减【盾反】剩余冷却 50%",
+		"desc_3": "3件：盾反CD -1.5s、减伤 +15% · 反击伤 +45% · 盾反受击自动震出 110% 荆棘反击",
+		"desc_5": "5件：精准盾反震荡 175 范围破防 2.5s · 攻击破防/破甲目标额外附加 45% 盾猛碎甲",
+		"desc_7": "7件：精准盾反 +50 怒且冷却减半 · 展开 4.5s 壁垒光环持续脉冲 155% 必暴反伤波",
 	},
 	"whirlwind_set": {
 		"id": "whirlwind_set",
 		"name": "焚天旋风",
+		"archetype": "whirlwind",
 		"boss_id": "flame_weaver",
 		"color": Color(1.0, 0.62, 0.24),
 		"fav_affixes": ["spin_dmg", "crit", "crit_dmg", "rage_gain"],
-		"desc_3": "3件：【大风车】伤害 +30%、旋转范围 +15%",
-		"desc_5": "5件：过载大风车持续聚拢 210 范围非 Boss 敌人并留灼烧火环",
-		"desc_7": "7件：【大风车】与【天神】期间每 0.6s 发射 2 道必暴焚天剑气",
+		"desc_3": "3件：【大风车】伤害 +42%、范围 +15% · 风车期间风剑闪电触发率大幅提升",
+		"desc_5": "5件：过载大风车聚拢 210 范围敌军并留火环 · 风车结束引爆火环造成 180% 烈焰震爆",
+		"desc_7": "7件：【大风车】与【天神】每 0.55s 发射 2 道必暴焚天剑气 · 风车暴击缩减风车CD",
 	},
 	"executioner_set": {
 		"id": "executioner_set",
 		"name": "血戮处决",
+		"archetype": "execute",
 		"boss_id": "patchwerk",
 		"color": Color(1.0, 0.34, 0.44),
 		"fav_affixes": ["exec_dmg", "crit", "lifesteal", "haste"],
-		"desc_3": "3件：【斩杀】血线 +6%，【冲锋】破甲延至 6s 且增伤 +25%",
-		"desc_5": "5件：【大跳】命中立刻重置 1 层冲锋并解锁 3s 免费斩杀(10s冷却)",
-		"desc_7": "7件：【斩杀】击杀引爆 165 范围血爆(220%伤)并全技能 CD -2.0s",
+		"desc_3": "3件：【斩杀】血线 +6% · 【冲锋】破甲 6s 且增伤 +25% · 斩杀刷新重伤流血",
+		"desc_5": "5件：【大跳】或【冲锋】命中流血/破甲目标重置 1 层冲锋并解锁 3s 免费斩杀(8s冷却)",
+		"desc_7": "7件：【斩杀】击杀爆 165 范围 240% 血爆(全CD-2s)；斩杀首领未击杀也触发 150% 血色重斩",
+	},
+	"quake_set": {
+		"id": "quake_set",
+		"name": "裂地震岳",
+		"archetype": "slam",
+		"boss_id": "iron_lord",
+		"color": Color(1.0, 0.44, 0.16),
+		"fav_affixes": ["leap_dmg", "crit_dmg", "haste", "rage_gain"],
+		"desc_3": "3件：【大跳】与余震伤害 +28%、范围 +18% · 落地留 3s 灼热熔岩池持续灼烧",
+		"desc_5": "5件：【冲锋】命中自动劈出熔岩裂隙 · 大跳命中 ≥2 敌或首领立刻缩减大跳 CD 2.3s",
+		"desc_7": "7件：【大跳】触发 2 次递进必暴熔岩余震并重置 1 层冲锋 · 配裂地锤升级三叉熔岩爆裂",
 	},
 }
 
@@ -1017,8 +1038,9 @@ const BOSS_VARIANTS := [
 
 const ARCHETYPE_META := {
 	"whirlwind": {"label": "旋风割草流", "short_label": "旋风流", "color": Color(0.98, 0.72, 0.22)},
-	"slam": {"label": "裂地轰炸流", "short_label": "裂地流", "color": Color(0.95, 0.38, 0.22)},
-	"execute": {"label": "处决弹反流", "short_label": "斩杀流", "color": Color(0.88, 0.22, 0.36)},
+	"slam": {"label": "裂地轰炸流", "short_label": "裂地流", "color": Color(0.95, 0.42, 0.18)},
+	"execute": {"label": "斩杀连环流", "short_label": "斩杀流", "color": Color(0.96, 0.24, 0.36)},
+	"reflect": {"label": "盾反反伤流", "short_label": "盾反流", "color": Color(0.32, 0.86, 1.0)},
 }
 
 const ANIMA_POWERS := [
@@ -1026,17 +1048,20 @@ const ANIMA_POWERS := [
 	{"id": "vortex_pull", "name": "引力漩涡", "archetype": "whirlwind", "short": "风车持续聚怪拉扯", "desc": "大风车期间持续将外围小怪向自身拉扯聚拢。"},
 	{"id": "endless_spin", "name": "无尽狂转", "archetype": "whirlwind", "short": "风车击杀延长转时", "desc": "大风车每击杀 1 名敌人，持续时间 +0.4 秒（上限 +2.4 秒）。"},
 	{"id": "flame_blades", "name": "烈焰刀锋", "archetype": "whirlwind", "short": "过载风车留灼烧环", "desc": "大风车过载释放时在脚下留下灼烧火环，持续 3 秒。"},
-	{"id": "finale_blast", "name": "终结震爆", "archetype": "whirlwind", "short": "风车结束爆顺劈波", "desc": "大风车结束瞬间自动释放一次大范围顺劈冲击波。"},
-	{"id": "unstoppable", "name": "势不可挡", "archetype": "slam", "short": "大跳砸3怪刷新冲锋", "desc": "大跳落地命中 3 名以上敌人时，立刻重置【冲锋】冷却。"},
+	{"id": "finale_blast", "name": "终结震爆", "archetype": "whirlwind", "short": "风车结束爆顺劈波", "desc": "大风车结束瞬间自动释放一次大范围顺劈冲击波并引爆场上火环。"},
+	{"id": "unstoppable", "name": "势不可挡", "archetype": "slam", "short": "大跳砸3怪或首领刷冲锋", "desc": "大跳落地命中 3 名以上敌人或命中首领时，立刻重置【冲锋】冷却。"},
 	{"id": "searing_path", "name": "灼热路径", "archetype": "slam", "short": "冲锋留熔岩大跳引爆", "desc": "冲锋经过的地面点燃熔岩线；大跳砸中会引爆全路径。"},
-	{"id": "triple_quake", "name": "三连余震", "archetype": "slam", "short": "大跳落地追加2次地震", "desc": "大跳落地后每 0.6 秒额外触发 2 次范围递增的地震波。"},
+	{"id": "triple_quake", "name": "三连余震", "archetype": "slam", "short": "大跳落地追加2次地震", "desc": "大跳落地后每 0.55 秒额外触发 2 次范围递增的熔岩地震波。"},
 	{"id": "titan_landing", "name": "泰坦落地", "archetype": "slam", "short": "大跳落地获20%护盾", "desc": "大跳落地获得相当于最大生命值 20% 的护盾，持续 4 秒。"},
 	{"id": "meteor_drop", "name": "陨石天降", "archetype": "slam", "short": "远距大跳必暴+120%", "desc": "大跳起跳与落点距离越远伤害越高，最高 +120% 且必定暴击。"},
 	{"id": "reaper_threshold", "name": "死神降临", "archetype": "execute", "short": "斩杀血线提至35%", "desc": "【斩杀】触发血线从 20% 提高至 35%。"},
 	{"id": "bloodlust_chain", "name": "嗜血连斩", "archetype": "execute", "short": "连环斩杀叠+30%伤", "desc": "连环斩杀每连续击杀 1 次，下次斩杀伤害 +30%（最多 5 层）。"},
-	{"id": "turn_the_tables", "name": "反客为主", "archetype": "execute", "short": "精准盾反无视血线斩", "desc": "精准【盾反】成功后的 3 秒内，下次【斩杀】无视血线直接释放。"},
-	{"id": "intimidating_shout", "name": "破胆怒吼", "archetype": "execute", "short": "冲锋打断恐惧周围怪", "desc": "【冲锋】成功打断读条时，向周围发射冲击波恐惧小怪 2 秒。"},
-	{"id": "revenge_bash", "name": "复仇反击", "archetype": "execute", "short": "盾反受击自动扇形盾猛", "desc": "【盾反】持续期间每次受近战攻击，自动回敬一次扇形盾猛。"},
+	{"id": "crimson_rend", "name": "血爆裂伤", "archetype": "execute", "short": "斩杀引爆流血+回血", "desc": "【斩杀】命中流血目标立刻引爆 3 倍剩余流血伤害并回复 8% 最大生命。"},
+	{"id": "intimidating_shout", "name": "破胆怒吼", "archetype": "execute", "short": "冲锋打断恐惧周围怪", "desc": "【冲锋】成功打断读条时，向周围发射冲击波恐惧小怪 2 秒并附加破甲。"},
+	{"id": "revenge_bash", "name": "复仇反击", "archetype": "reflect", "short": "盾反受击自动扇形盾猛", "desc": "【盾反】持续期间每次受攻击，自动回敬一次 150% 扇形盾猛。"},
+	{"id": "turn_the_tables", "name": "反客为主", "archetype": "reflect", "short": "精准盾反无视血线斩", "desc": "精准【盾反】成功后的 3 秒内，下次【斩杀】无视血线直接释放。"},
+	{"id": "thorns_aegis", "name": "荆棘壁垒", "archetype": "reflect", "short": "开盾反聚怪爆荆棘波", "desc": "开启【盾反】瞬间拉扯 185 范围敌人并爆发 140% 荆棘冲击波。"},
+	{"id": "bastion_echo", "name": "壁垒震荡", "archetype": "reflect", "short": "盾反结束必暴蓝光波", "desc": "【盾反】结束瞬间向周围 165 范围引爆 190% 必暴圣蓝反击波。"},
 ]
 
 # ======================== 局外持久化状态 ========================
@@ -1745,7 +1770,7 @@ func get_average_ilvl() -> int:
 		sum_lv += maxi(1, int(it.get("ilvl", 1)))
 	return int(round(float(sum_lv) / float(GEAR_SLOTS.size())))
 
-func get_active_set_counts() -> Dictionary:
+func get_raw_set_counts() -> Dictionary:
 	_ensure_equipped_gear_ready()
 	var counts: Dictionary = {}
 	for slot in GEAR_SLOTS:
@@ -1753,6 +1778,45 @@ func get_active_set_counts() -> Dictionary:
 		var sid := str(it.get("set_id", ""))
 		if sid != "" and GEAR_SETS.has(sid):
 			counts[sid] = int(counts.get(sid, 0)) + 1
+	return counts
+
+func get_set_resonance_map() -> Dictionary:
+	# 传奇套装共鸣：每件已穿戴传奇武装（武器/饰品）为主套装（物理穿戴 ≥2 件）提供 +1 套装件数共鸣（上限 7 件）
+	# 彻底打通“双传奇 + 3/5/7 终局套装”的构筑闭环，优先共振对应亲和套装，否则共振件数最高的主套装
+	var raw := get_raw_set_counts()
+	var res_map: Dictionary = {}
+	if raw.is_empty():
+		return res_map
+	for slot: String in ["weapon", "trinket"]:
+		var eq: Dictionary = equipped_gear.get(slot, {})
+		var lid := str(eq.get("legendary_id", ""))
+		if lid == "":
+			continue
+		var l_info := get_legendary_by_id(lid)
+		var aff_set := str(l_info.get("set_affinity", ""))
+		var target_sid := ""
+		if aff_set != "" and int(raw.get(aff_set, 0)) >= 2:
+			target_sid = aff_set
+		else:
+			var best_cnt := 1
+			for sid in raw.keys():
+				var c := int(raw[sid])
+				if c > best_cnt:
+					best_cnt = c
+					target_sid = str(sid)
+		if target_sid != "":
+			res_map[target_sid] = int(res_map.get(target_sid, 0)) + 1
+	return res_map
+
+func get_set_resonance_bonus(set_id: String) -> int:
+	return int(get_set_resonance_map().get(set_id, 0))
+
+func get_active_set_counts() -> Dictionary:
+	var counts := get_raw_set_counts()
+	var res_map := get_set_resonance_map()
+	for sid in res_map.keys():
+		if counts.has(sid):
+			counts[sid] = mini(7, int(counts[sid]) + int(res_map[sid]))
 	return counts
 
 func get_set_count(set_id: String) -> int:
@@ -1777,20 +1841,17 @@ func get_total_gear_bonuses() -> Dictionary:
 		"move_spd": 0.0,
 		"spin_dmg": 0.0,
 		"reflect_dmg": 0.0,
+		"leap_dmg": 0.0,
 		"avg_ilvl": 1,
 		"set_counts": {},
 	}
 	var sum_lv := 0
-	var sets: Dictionary = {}
 	for slot in GEAR_SLOTS:
 		var it: Dictionary = equipped_gear[slot]
 		var st := compute_item_stats(it, true)
 		out["atk"] = float(out["atk"]) + float(st["atk"])
 		out["hp"] = float(out["hp"]) + float(st["hp"])
 		sum_lv += int(st["ilvl"])
-		var sid := str(it.get("set_id", ""))
-		if sid != "" and GEAR_SETS.has(sid):
-			sets[sid] = int(sets.get(sid, 0)) + 1
 		var affixes: Array = it.get("affixes", [])
 		for af in affixes:
 			if af is Dictionary:
@@ -1801,7 +1862,7 @@ func get_total_gear_bonuses() -> Dictionary:
 	out["haste"] = minf(0.55, float(out["haste"]))
 	out["move_spd"] = minf(0.35, float(out["move_spd"]))
 	out["avg_ilvl"] = int(round(float(sum_lv) / float(GEAR_SLOTS.size())))
-	out["set_counts"] = sets
+	out["set_counts"] = get_active_set_counts()
 	return out
 
 func _roll_affixes_for_item(rarity: String, ilvl: int, set_id: String = "", force_min_one: bool = false) -> Array[Dictionary]:
@@ -1849,13 +1910,12 @@ func _roll_affixes_for_item(rarity: String, ilvl: int, set_id: String = "", forc
 	return out
 
 func _pick_set_id_for_boss(boss_id: String) -> String:
-	var matching := ""
+	var matching: Array[String] = []
 	for sid in GEAR_SETS.keys():
 		if str(GEAR_SETS[sid]["boss_id"]) == boss_id:
-			matching = sid
-			break
-	if matching != "" and randf() < 0.78:
-		return matching
+			matching.append(str(sid))
+	if not matching.is_empty() and randf() < 0.72:
+		return matching[randi() % matching.size()]
 	var all_ids := GEAR_SETS.keys()
 	return str(all_ids[randi() % all_ids.size()])
 
@@ -2498,15 +2558,59 @@ static func get_affix_for_key(key_level: int) -> Dictionary:
 		"list": list,
 	}
 
-static func pick_random_anima(owned_ids: Array[String], count: int = 3) -> Array[Dictionary]:
-	var pool: Array[Dictionary] = []
+func detect_preferred_archetype() -> String:
+	# 优先按已穿戴套装推断核心构筑流派，其次传奇武器/饰品，再次当前专精
+	var sets := get_active_set_counts()
+	var best_sid := ""
+	var best_cnt := 1
+	for sid in sets.keys():
+		var c := int(sets[sid])
+		if c > best_cnt:
+			best_cnt = c
+			best_sid = str(sid)
+	if best_sid != "" and GEAR_SETS.has(best_sid):
+		return str(GEAR_SETS[best_sid].get("archetype", "execute"))
+	if equipped_weapon_id == "earthshaker":
+		return "slam"
+	if equipped_trinket_id == "bulwark_azzinoth":
+		return "reflect"
+	if equipped_weapon_id == "shadowmourne" or equipped_trinket_id == "grim_toll":
+		return "execute"
+	if equipped_weapon_id == "thunderfury" or equipped_trinket_id == "deathbringers_will":
+		return "whirlwind"
+	match selected_spec_id:
+		"fury":
+			return "whirlwind"
+		"prot":
+			return "reflect"
+		_:
+			return "execute"
+
+static func pick_random_anima(owned_ids: Array[String], count: int = 3, preferred_arch: String = "") -> Array[Dictionary]:
+	var pref_pool: Array[Dictionary] = []
+	var other_pool: Array[Dictionary] = []
 	for item in ANIMA_POWERS:
-		if not owned_ids.has(item["id"]):
-			pool.append(item)
-	pool.shuffle()
+		if owned_ids.has(item["id"]):
+			continue
+		if preferred_arch != "" and str(item.get("archetype", "")) == preferred_arch:
+			pref_pool.append(item)
+		else:
+			other_pool.append(item)
+	pref_pool.shuffle()
+	other_pool.shuffle()
 	var result: Array[Dictionary] = []
-	for i in range(mini(count, pool.size())):
-		result.append(pool[i])
+	# 保底给出 1 枚当前流派核心联动心能，其余从全池自由组合，兼顾 BD 成形与肉鸽变化
+	if not pref_pool.is_empty() and count > 0:
+		result.append(pref_pool.pop_front())
+	var rest: Array[Dictionary] = []
+	rest.append_array(pref_pool)
+	rest.append_array(other_pool)
+	rest.shuffle()
+	for item in rest:
+		if result.size() >= count:
+			break
+		result.append(item)
+	result.shuffle()
 	return result
 
 static func get_anima_by_id(anima_id: String) -> Dictionary:

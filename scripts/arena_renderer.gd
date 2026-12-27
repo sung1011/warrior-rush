@@ -1405,6 +1405,15 @@ static func draw_vfx_additive_layer(arena: CombatArena, c: CanvasItem) -> void:
 			c.draw_arc(wsp, bs_r * (0.78 + gust_p * 0.34), 0.0, TAU, 32, Color(bs_col.r, bs_col.g, bs_col.b, (1.0 - gust_p) * 0.44), 2.2 * z)
 			if w.bladestorm_overloaded and rune_tex != null:
 				_draw_tex_centered(c, rune_tex, wsp, bs_r * 2.12, -w.spin_angle * 0.25, Color(1.0, 0.48, 0.12, 0.30))
+			# M2 旋风割草联动视觉：焚天套 + 风剑触发电弧旋风外环
+			if w.weapon_id == "thunderfury" and GameData.has_set_bonus("whirlwind_set", 3):
+				for bi in range(2):
+					var ba0 := w.spin_angle * 1.45 + float(bi) * PI
+					var bp1 := wsp + Vector2(cos(ba0), sin(ba0)) * (bs_r * 0.94)
+					var bp2 := wsp + Vector2(cos(ba0 + 1.05), sin(ba0 + 1.05)) * (bs_r * 0.96)
+					var bolt := _build_jagged_bolt(bp1, bp2, 5, 8.5 * z, int(arena._torch_phase * 24.0) + bi * 19)
+					c.draw_polyline(bolt, Color(0.40, 0.94, 1.0, 0.72), 3.6 * z)
+					c.draw_polyline(bolt, Color(0.92, 0.99, 1.0, 0.94), 1.4 * z)
 
 		if w.is_reflecting():
 			var perfect := w.is_perfect_reflect()
@@ -1426,6 +1435,53 @@ static func draw_vfx_additive_layer(arena: CombatArena, c: CanvasItem) -> void:
 				c.draw_arc(wsp, dome_r * 1.14, -PI * 0.5, -PI * 0.5 + TAU * win_ratio, 32, Color(1.0, 0.98, 0.85, 0.95), 3.6 * z)
 			else:
 				c.draw_arc(wsp, dome_r, 0.0, TAU, 28, s_col, 3.0 * z)
+
+		# M2 盾反反伤流 7 件套【壁垒圣盾光环】：旋转蓝绿六角荆棘圣盾屏障
+		if w.bastion_aura_timer > 0.0:
+			var ba_fade := clampf(w.bastion_aura_timer / 0.8, 0.0, 1.0)
+			var ba_pulse := 0.92 + 0.10 * sin(arena._torch_phase * 4.5)
+			var ba_r := wr * 2.45 * ba_pulse
+			var ba_rot := -arena._torch_phase * 0.65
+			if glow_tex != null:
+				_draw_tex_centered(c, glow_tex, wsp, ba_r * 2.3, 0.0, Color(0.24, 0.96, 0.84, 0.24 * ba_fade))
+			var bhex := PackedVector2Array()
+			for bi in range(7):
+				var ha := ba_rot + float(bi) * (TAU / 6.0)
+				var vpt := wsp + Vector2(cos(ha), sin(ha)) * ba_r
+				bhex.append(vpt)
+				if bi < 6:
+					var out_d := Vector2(cos(ha), sin(ha))
+					var perp_b := Vector2(-out_d.y, out_d.x)
+					c.draw_colored_polygon(PackedVector2Array([
+						vpt + perp_b * (3.2 * z),
+						vpt + out_d * (11.5 * z),
+						vpt - perp_b * (3.2 * z),
+					]), Color(0.42, 0.98, 0.92, 0.85 * ba_fade))
+			c.draw_polyline(bhex, Color(0.28, 0.96, 0.86, 0.78 * ba_fade), 2.8 * z)
+
+		# M2 斩杀连环流视觉反馈：免费斩杀 / 连斩叠层环绕猩红血印菱晶
+		if w.free_execute_timer > 0.0 or w.execute_chain_stacks > 0:
+			var sig_cnt := maxi(2 if w.free_execute_timer > 0.0 else 0, w.execute_chain_stacks)
+			var epulse := 0.86 + 0.14 * sin(arena._torch_phase * 5.2)
+			c.draw_arc(wsp, wr * 1.56 * epulse, 0.0, TAU, 24, Color(1.0, 0.20, 0.34, 0.56), 2.2 * z)
+			for si in range(sig_cnt):
+				var sa := -arena._torch_phase * 1.35 + float(si) * (TAU / float(sig_cnt))
+				var sp_d := wsp + Vector2(cos(sa), sin(sa)) * (wr * 1.62)
+				var dr := 5.2 * z
+				c.draw_colored_polygon(PackedVector2Array([
+					sp_d + Vector2(0.0, -dr * 1.35), sp_d + Vector2(dr * 0.82, 0.0),
+					sp_d + Vector2(0.0, dr * 1.35), sp_d + Vector2(-dr * 0.82, 0.0),
+				]), Color(1.0, 0.22, 0.34, 0.92))
+				c.draw_circle(sp_d, dr * 0.36, Color(1.0, 0.90, 0.52, 0.95))
+
+		# M2 裂地轰炸流视觉反馈：裂地余威熔岩脚环与上升炽红火星
+		if w.quake_surge_timer > 0.0 and w.state != WarriorEntity.State.LEAPING:
+			var q_fade := clampf(w.quake_surge_timer / 0.8, 0.0, 1.0)
+			var q_p := 0.90 + 0.12 * sin(arena._torch_phase * 4.2)
+			var q_r := wr * 1.72 * q_p
+			c.draw_arc(wsp + Vector2(0.0, 4.0 * z), q_r, 0.0, TAU, 22, Color(1.0, 0.44, 0.12, 0.58 * q_fade), 2.8 * z)
+			if glow_tex != null:
+				_draw_tex_centered(c, glow_tex, wsp + Vector2(0.0, 4.0 * z), q_r * 2.1, 0.0, Color(1.0, 0.42, 0.10, 0.22 * q_fade))
 
 	# 6. 投射物发光光晕 + 敌方法术穿透轨迹预警线
 	for p in arena.projectiles:
