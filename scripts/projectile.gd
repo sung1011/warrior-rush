@@ -23,6 +23,7 @@ var staggers_on_reflect: bool = false
 var parry_cue_played: bool = false
 var spin_angle: float = 0.0
 var source_enemy: EnemyEntity = null
+var dmg_source: String = ""
 var hit_enemy_ids: Array[int] = []
 
 func _init(
