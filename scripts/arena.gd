@@ -191,23 +191,24 @@ func _setup_render_layers() -> void:
 func _setup_dynamic_lighting() -> void:
 	_ambient_mod = CanvasModulate.new()
 	_ambient_mod.name = "DungeonAmbientModulate"
-	_ambient_mod.color = Color(0.68, 0.70, 0.82, 1.0)
+	_ambient_mod.color = Color(0.74, 0.76, 0.86, 1.0)
 	add_child(_ambient_mod)
 
 	var light_tex := ArtAssets.tex_glow_soft
 	if light_tex == null:
 		return
 
+	# 4 盏紧凑动态 PointLight2D（WebGL2/移动端低过绘，专供法线金属高光；大范围暖火池由低开销 Additive 辉光层绘制）
 	_torch_lights.clear()
-	for i in range(8):
+	for i in range(4):
 		var pl := PointLight2D.new()
 		pl.name = "TorchLight_%d" % i
 		pl.texture = light_tex
 		pl.blend_mode = Light2D.BLEND_MODE_ADD
 		pl.color = Color(1.0, 0.62, 0.24, 1.0)
-		pl.energy = 1.24
-		pl.height = 50.0
-		pl.texture_scale = 4.25
+		pl.energy = 1.08
+		pl.height = 46.0
+		pl.texture_scale = 2.55
 		pl.range_z_min = -10
 		pl.range_z_max = 10
 		pl.enabled = false
@@ -219,9 +220,9 @@ func _setup_dynamic_lighting() -> void:
 	_warrior_light.texture = light_tex
 	_warrior_light.blend_mode = Light2D.BLEND_MODE_ADD
 	_warrior_light.color = Color(1.0, 0.90, 0.70, 1.0)
-	_warrior_light.energy = 0.76
-	_warrior_light.height = 56.0
-	_warrior_light.texture_scale = 2.85
+	_warrior_light.energy = 0.72
+	_warrior_light.height = 52.0
+	_warrior_light.texture_scale = 2.25
 	_warrior_light.range_z_min = -10
 	_warrior_light.range_z_max = 10
 	add_child(_warrior_light)
@@ -231,9 +232,9 @@ func _setup_dynamic_lighting() -> void:
 	_boss_light.texture = light_tex
 	_boss_light.blend_mode = Light2D.BLEND_MODE_ADD
 	_boss_light.color = Color(1.0, 0.30, 0.22, 1.0)
-	_boss_light.energy = 1.08
-	_boss_light.height = 60.0
-	_boss_light.texture_scale = 3.45
+	_boss_light.energy = 0.96
+	_boss_light.height = 56.0
+	_boss_light.texture_scale = 2.75
 	_boss_light.range_z_min = -10
 	_boss_light.range_z_max = 10
 	_boss_light.enabled = false
@@ -897,32 +898,32 @@ func _update_dynamic_lighting() -> void:
 
 	# 0. M2 生物群落电影级明暗对比环境光（冷石板阴影衬托暖火把光池与 Boss 殿堂氛围）
 	if _ambient_mod != null:
-		var target_amb := Color(0.68, 0.70, 0.82, 1.0)
+		var target_amb := Color(0.74, 0.76, 0.86, 1.0)
 		match current_room_type:
 			"altar":
-				target_amb = Color(0.58, 0.54, 0.84, 1.0)
+				target_amb = Color(0.64, 0.60, 0.88, 1.0)
 			"goblin":
-				target_amb = Color(0.82, 0.76, 0.62, 1.0)
+				target_amb = Color(0.86, 0.80, 0.66, 1.0)
 			"crystal":
-				target_amb = Color(0.58, 0.76, 0.68, 1.0)
+				target_amb = Color(0.64, 0.82, 0.72, 1.0)
 			"horde":
-				target_amb = Color(0.76, 0.58, 0.62, 1.0)
+				target_amb = Color(0.82, 0.64, 0.66, 1.0)
 			"elite":
-				target_amb = Color(0.78, 0.65, 0.58, 1.0)
+				target_amb = Color(0.84, 0.70, 0.62, 1.0)
 			"boss":
 				var b_id := str(GameData.get_boss_variant_for_key(key_level).get("id", "iron_lord"))
 				var ab := get_active_boss()
 				var p2 := (ab != null and ab.boss_phase2)
 				match b_id:
 					"flame_weaver":
-						target_amb = Color(0.88, 0.60, 0.46, 1.0) if p2 else Color(0.80, 0.66, 0.56, 1.0)
+						target_amb = Color(0.92, 0.66, 0.52, 1.0) if p2 else Color(0.86, 0.72, 0.62, 1.0)
 					"patchwerk":
-						target_amb = Color(0.54, 0.76, 0.56, 1.0) if p2 else Color(0.60, 0.74, 0.62, 1.0)
+						target_amb = Color(0.60, 0.82, 0.62, 1.0) if p2 else Color(0.66, 0.80, 0.68, 1.0)
 					_:
-						target_amb = Color(0.80, 0.58, 0.54, 1.0) if p2 else Color(0.70, 0.64, 0.68, 1.0)
+						target_amb = Color(0.84, 0.64, 0.60, 1.0) if p2 else Color(0.76, 0.70, 0.74, 1.0)
 		_ambient_mod.color = _ambient_mod.color.lerp(target_amb, 0.06)
 
-	# 1. 收集当前屏幕内可见的分岔房壁柱火把、未碎火盆与生物群落核心光源，分配 8 盏动态 PointLight2D
+	# 1. 收集当前屏幕内最核心的 4 盏动态 PointLight2D（紧凑半径低过绘；大范围暖火池由 Additive 辉光层绘制）
 	var candidates: Array[Dictionary] = []
 	for rm in run_rooms:
 		var r_idx: int = int(rm.get("index", 1))
@@ -942,72 +943,72 @@ func _update_dynamic_lighting() -> void:
 		for side: float in [-1.0, 1.0]:
 			for ty_off: float in [-180.0, 0.0, 180.0]:
 				var sp := _world_to_screen(Vector2(r_center.x + side * (r_hw + 2.0), r_center.y + ty_off)) + Vector2(0.0, -6.0 * z)
-				if sp.y < -160.0 or sp.y > vp.y + 160.0 or sp.x < -160.0 or sp.x > vp.x + 160.0:
+				if sp.y < -140.0 or sp.y > vp.y + 140.0 or sp.x < -140.0 or sp.x > vp.x + 140.0:
 					continue
 				candidates.append({
 					"pos": sp,
 					"dist": sp.distance_squared_to(center_screen),
 					"phase": float(r_idx) * 1.3 + ty_off * 0.017 + side * 0.7,
-					"scale": 4.25,
-					"energy": 1.24,
+					"scale": 2.55,
+					"energy": 1.08,
 					"color": t_col,
 				})
 		# 特殊房与 Boss 圣坛中央氛围聚光灯
 		if r_type == "altar" and not bool(rm.get("altar_used", false)):
 			var ap := _world_to_screen(r_center + Vector2(0.0, -24.0))
-			if ap.y > -140.0 and ap.y < vp.y + 140.0:
+			if ap.y > -120.0 and ap.y < vp.y + 120.0:
 				candidates.append({
 					"pos": ap,
 					"dist": 0.0,
 					"phase": 2.4,
-					"scale": 4.60,
-					"energy": 1.48,
+					"scale": 2.95,
+					"energy": 1.24,
 					"color": Color(0.80, 0.44, 1.0),
 				})
 		elif r_type == "goblin":
 			var gp := _world_to_screen(r_center)
-			if gp.y > -140.0 and gp.y < vp.y + 140.0:
+			if gp.y > -120.0 and gp.y < vp.y + 120.0:
 				candidates.append({
 					"pos": gp,
 					"dist": 0.0,
 					"phase": 1.1,
-					"scale": 4.60,
-					"energy": 1.34,
+					"scale": 2.95,
+					"energy": 1.15,
 					"color": Color(1.0, 0.84, 0.28),
 				})
 		elif r_type == "crystal":
 			var cp := _world_to_screen(r_center + Vector2(0.0, -80.0))
-			if cp.y > -140.0 and cp.y < vp.y + 140.0:
+			if cp.y > -120.0 and cp.y < vp.y + 120.0:
 				candidates.append({
 					"pos": cp,
 					"dist": 0.0,
 					"phase": 1.5,
-					"scale": 4.40,
-					"energy": 1.28,
+					"scale": 2.85,
+					"energy": 1.12,
 					"color": Color(0.28, 0.96, 0.54),
 				})
 		elif r_type == "elite":
 			var ep := _world_to_screen(r_center)
-			if ep.y > -140.0 and ep.y < vp.y + 140.0:
+			if ep.y > -120.0 and ep.y < vp.y + 120.0:
 				candidates.append({
 					"pos": ep,
 					"dist": 0.0,
 					"phase": 1.8,
-					"scale": 4.30,
-					"energy": 1.24,
+					"scale": 2.85,
+					"energy": 1.08,
 					"color": Color(1.0, 0.48, 0.16),
 				})
 		elif r_type == "boss":
 			var dp := _world_to_screen(r_center + Vector2(0.0, -80.0))
-			if dp.y > -180.0 and dp.y < vp.y + 180.0:
+			if dp.y > -160.0 and dp.y < vp.y + 160.0:
 				var ab := get_active_boss()
 				var p2 := (ab != null and ab.boss_phase2)
 				candidates.append({
 					"pos": dp,
 					"dist": 0.0,
 					"phase": 2.9,
-					"scale": 4.95 if p2 else 4.35,
-					"energy": 1.50 if p2 else 1.18,
+					"scale": 3.10 if p2 else 2.80,
+					"energy": 1.28 if p2 else 1.04,
 					"color": t_col,
 				})
 	for d in destructibles:
@@ -1019,8 +1020,8 @@ func _update_dynamic_lighting() -> void:
 				"pos": bp,
 				"dist": bp.distance_squared_to(center_screen) * 0.65,
 				"phase": d.pos.x * 0.03 + d.pos.y * 0.01,
-				"scale": 3.25,
-				"energy": 1.10,
+				"scale": 2.15,
+				"energy": 0.96,
 				"color": Color(1.0, 0.58, 0.20),
 			})
 
@@ -1034,9 +1035,9 @@ func _update_dynamic_lighting() -> void:
 			pl.enabled = true
 			pl.position = item["pos"]
 			pl.color = item.get("color", Color(1.0, 0.62, 0.24))
-			pl.texture_scale = float(item["scale"]) * z * (0.94 + 0.07 * fl)
+			pl.texture_scale = float(item["scale"]) * z * (0.95 + 0.05 * fl)
 			pl.energy = float(item["energy"]) * fl
-			pl.height = 50.0 * z
+			pl.height = 46.0 * z
 		else:
 			pl.enabled = false
 
@@ -1048,41 +1049,41 @@ func _update_dynamic_lighting() -> void:
 			_warrior_light.enabled = true
 			_warrior_light.position = _world_to_screen(warrior.pos + warrior.lunge_offset) + Vector2(0.0, -warrior.leap_height * z)
 			var w_col := Color(1.0, 0.90, 0.72, 1.0)
-			var w_energy := 0.78
-			var w_scale := 2.85
+			var w_energy := 0.72
+			var w_scale := 2.25
 			if warrior.state == WarriorEntity.State.BLADESTORM:
 				w_col = Color(1.0, 0.50, 0.14, 1.0) if warrior.bladestorm_overloaded else Color(1.0, 0.80, 0.36, 1.0)
-				w_energy = 1.56 if warrior.bladestorm_overloaded else 1.32
-				w_scale = 3.85
+				w_energy = 1.38 if warrior.bladestorm_overloaded else 1.18
+				w_scale = 2.85
 			elif warrior.is_avatar_active():
 				w_col = Color(1.0, 0.76, 0.24, 1.0)
-				w_energy = 1.38 + 0.16 * sin(_torch_phase * 2.2)
-				w_scale = 3.55
+				w_energy = 1.24 + 0.14 * sin(_torch_phase * 2.2)
+				w_scale = 2.75
 			elif warrior.is_reflecting() or warrior.recent_perfect_reflect_flash > 0.0:
 				w_col = Color(0.36, 0.94, 1.0, 1.0)
-				w_energy = 1.48
-				w_scale = 3.25
+				w_energy = 1.32
+				w_scale = 2.60
 			elif warrior.state == WarriorEntity.State.EXECUTING:
 				w_col = Color(1.0, 0.22, 0.26, 1.0)
-				w_energy = 1.48
-				w_scale = 3.15
+				w_energy = 1.32
+				w_scale = 2.55
 			elif warrior.state == WarriorEntity.State.CHARGING:
 				w_col = Color(1.0, 0.68, 0.22, 1.0)
-				w_energy = 1.24
-				w_scale = 2.95
+				w_energy = 1.12
+				w_scale = 2.45
 			elif warrior.weapon_id == "thunderfury":
 				w_col = Color(0.72, 0.94, 1.0, 1.0)
-				w_energy = 0.88
+				w_energy = 0.80
 			elif warrior.weapon_id == "shadowmourne":
 				w_col = Color(0.86, 0.62, 1.0, 1.0)
-				w_energy = 0.88
+				w_energy = 0.80
 			elif warrior.weapon_id == "earthshaker":
 				w_col = Color(1.0, 0.72, 0.36, 1.0)
-				w_energy = 0.90
+				w_energy = 0.82
 			_warrior_light.color = w_col
 			_warrior_light.energy = w_energy
 			_warrior_light.texture_scale = w_scale * z
-			_warrior_light.height = (56.0 + warrior.leap_height * 0.6) * z
+			_warrior_light.height = (52.0 + warrior.leap_height * 0.6) * z
 
 	# 3. 守关 Boss 动态压迫光源（二阶段狂暴化作熔岩怒焰）
 	if _boss_light != null:
@@ -1095,8 +1096,8 @@ func _update_dynamic_lighting() -> void:
 				var pulse := 0.92 + 0.14 * sin(_torch_phase * 2.0)
 				if boss.boss_phase2:
 					_boss_light.color = Color(0.46, 1.0, 0.34, 1.0) if boss.boss_variant == "patchwerk" else Color(1.0, 0.28, 0.12, 1.0)
-					_boss_light.energy = 1.56 * pulse
-					_boss_light.texture_scale = 3.95 * z
+					_boss_light.energy = 1.38 * pulse
+					_boss_light.texture_scale = 3.10 * z
 				else:
 					match boss.boss_variant:
 						"flame_weaver":
@@ -1105,9 +1106,9 @@ func _update_dynamic_lighting() -> void:
 							_boss_light.color = Color(0.45, 0.96, 0.34, 1.0)
 						_:
 							_boss_light.color = Color(1.0, 0.34, 0.24, 1.0)
-					_boss_light.energy = 1.06 * pulse
-					_boss_light.texture_scale = 3.30 * z
-				_boss_light.height = 60.0 * z
+					_boss_light.energy = 0.96 * pulse
+					_boss_light.texture_scale = 2.75 * z
+				_boss_light.height = 56.0 * z
 			else:
 				_boss_light.enabled = false
 		else:

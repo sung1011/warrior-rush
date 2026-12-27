@@ -1717,14 +1717,19 @@ static func _draw_legendary_weapon_aura(arena: CombatArena, c: CanvasItem, wsp: 
 # ======================== M2 生物群落地面细节与 Boss 圣坛多层建筑辅助 ========================
 
 static func _draw_vanguard_floor_details(arena: CombatArena, c: CanvasItem, cx: float, cy: float, r_hw: float, y_top: float, y_bot: float, center_s: Vector2, z: float, r_idx: int) -> void:
-	# 1. 战损暗红军团长地毯（居中铺设，低饱和压暗以确保技能红圈与单位高对比弹出）
-	var rug_tl := arena._world_to_screen(Vector2(cx - 46.0, y_top + 64.0))
-	var rug_br := arena._world_to_screen(Vector2(cx + 46.0, y_bot - 58.0))
+	# 1. 战损暗红军团长地毯（居中铺设 + 织金流苏边缘，低饱和压暗以确保技能红圈与单位高对比弹出）
+	var rug_tl := arena._world_to_screen(Vector2(cx - 46.0, y_top + 68.0))
+	var rug_br := arena._world_to_screen(Vector2(cx + 46.0, y_bot - 64.0))
 	var rug_r := Rect2(rug_tl, rug_br - rug_tl)
 	c.draw_rect(Rect2(rug_r.position + Vector2(-3.0, 3.0), rug_r.size + Vector2(6.0, 3.0)), Color(0.015, 0.01, 0.025, 0.48))
 	c.draw_rect(rug_r, Color(0.24, 0.075, 0.095, 0.72))
-	c.draw_rect(rug_r.grow(-5.0 * z), Color(0.68, 0.50, 0.24, 0.34), false, 1.8 * z)
+	c.draw_rect(rug_r.grow(-5.0 * z), Color(0.72, 0.54, 0.26, 0.36), false, 1.8 * z)
 	c.draw_rect(rug_r.grow(-9.0 * z), Color(0.16, 0.045, 0.060, 0.50), false, 1.2 * z)
+	# 上下织金流苏边
+	for fi in range(9):
+		var fx := lerpf(rug_r.position.x + 5.0 * z, rug_r.end.x - 5.0 * z, float(fi) / 8.0)
+		c.draw_line(Vector2(fx, rug_r.position.y), Vector2(fx, rug_r.position.y - 6.0 * z), Color(0.76, 0.58, 0.28, 0.52), 1.6 * z)
+		c.draw_line(Vector2(fx, rug_r.end.y), Vector2(fx, rug_r.end.y + 6.0 * z), Color(0.76, 0.58, 0.28, 0.52), 1.6 * z)
 	# 地毯战损裂口与缝线细节
 	var tear_p := arena._world_to_screen(Vector2(cx + 18.0, cy + 56.0))
 	c.draw_colored_polygon(PackedVector2Array([
@@ -1820,7 +1825,7 @@ static func _draw_boss_sanctuary_layers(arena: CombatArena, c: CanvasItem, cx: f
 			var anchor_p := arena._world_to_screen(anchor_w)
 			var to_dais := (boss_ring - anchor_p).normalized()
 			var chain_end := boss_ring - to_dais * (138.0 * z)
-			_draw_iron_chain(c, anchor_p, chain_end, z, 13.0, chain_tint)
+			_draw_iron_chain(c, anchor_p, chain_end, z, 18.0, chain_tint)
 			c.draw_circle(anchor_p + Vector2(0.0, 4.0 * z), 15.0 * z, Color(0.02, 0.015, 0.03, 0.65))
 			c.draw_circle(anchor_p, 14.0 * z, Color(0.16, 0.14, 0.20, 0.96))
 			c.draw_arc(anchor_p, 14.0 * z, 0.0, TAU, 14, dais_rim, 2.2 * z)
@@ -1948,26 +1953,24 @@ static func _draw_iron_grate(c: CanvasItem, center: Vector2, w: float, h: float,
 		for ry: float in [r.position.y + 4.0 * z, r.end.y - 4.0 * z]:
 			c.draw_circle(Vector2(rx, ry), 2.1 * z, Color(0.68, 0.64, 0.56, 0.85))
 
-static func _draw_iron_chain(c: CanvasItem, p1: Vector2, p2: Vector2, z: float, link_step: float = 13.0, rust_tint: Color = Color(0.46, 0.42, 0.48)) -> void:
+static func _draw_iron_chain(c: CanvasItem, p1: Vector2, p2: Vector2, z: float, link_step: float = 18.0, rust_tint: Color = Color(0.46, 0.42, 0.48)) -> void:
 	var dist := p1.distance_to(p2)
 	if dist < 6.0:
 		return
 	var dir := (p2 - p1) / dist
-	var perp := Vector2(-dir.y, dir.x)
-	var step := maxf(6.0, link_step * z)
+	var step := maxf(8.0, link_step * z)
 	var count := int(floorf(dist / step))
-	# 链条贴地暗影
-	c.draw_line(p1 + Vector2(0.0, 3.0 * z), p2 + Vector2(0.0, 3.0 * z), Color(0.015, 0.012, 0.025, 0.55), 5.0 * z)
+	# 链条贴地暗影与底链
+	c.draw_line(p1 + Vector2(0.0, 3.0 * z), p2 + Vector2(0.0, 3.0 * z), Color(0.015, 0.012, 0.025, 0.55), 5.2 * z)
+	c.draw_line(p1, p2, rust_tint.darkened(0.38), 4.2 * z)
 	for i in range(count + 1):
 		var t := float(i) / float(maxi(1, count))
 		var lp := p1.lerp(p2, t)
 		if i % 2 == 0:
-			c.draw_line(lp - dir * (4.2 * z), lp + dir * (4.2 * z), rust_tint.darkened(0.28), 5.2 * z)
-			c.draw_line(lp - dir * (3.2 * z), lp + dir * (3.2 * z), rust_tint.lightened(0.18), 2.0 * z)
+			c.draw_line(lp - dir * (4.4 * z), lp + dir * (4.4 * z), rust_tint.lightened(0.18), 2.2 * z)
 		else:
-			c.draw_circle(lp, 3.6 * z, Color(0.05, 0.04, 0.07, 0.92))
-			c.draw_arc(lp, 3.3 * z, 0.0, TAU, 10, rust_tint, 1.8 * z)
-			c.draw_line(lp - perp * (1.2 * z), lp + perp * (1.2 * z), rust_tint.lightened(0.24), 1.1 * z)
+			c.draw_circle(lp, 3.2 * z, rust_tint)
+			c.draw_circle(lp, 1.4 * z, Color(0.05, 0.04, 0.07, 0.92))
 
 static func _draw_bone_cluster(c: CanvasItem, pos: Vector2, z: float, seed_val: int) -> void:
 	var bone_col := Color(0.66, 0.62, 0.54, 0.54)
