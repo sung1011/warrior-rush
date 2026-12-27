@@ -2255,7 +2255,7 @@ func reset_all_player_data() -> void:
 	total_boss_kills = 0
 	next_gear_uid = 1
 	unseen_gear_uids.clear()
-	valor_points = 30
+	valor_points = 45
 	highest_key_cleared = 0
 	current_key_level = 1
 	max_key_unlocked = 1
