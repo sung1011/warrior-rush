@@ -1,7 +1,7 @@
 class_name WarriorEntity
 extends RefCounted
 
-## 战士核心状态机：三系专精 + 2格传奇装备 + 12节点天赋树(2层冲锋/猝死/破釜沉舟) + 双资源
+## 战士核心状态机：三系专精 + 8槽装备 + 39节点经典魔兽三系天赋树 + 怒气与天神下凡
 
 enum State {
 	AUTO_ADVANCE,
@@ -24,6 +24,7 @@ var weapon_id: String = ""
 var trinket_id: String = ""
 var shadowmourne_stacks: int = 0
 var avatar_wave_acc: float = 0.0
+var talent_wave_acc: float = 0.0
 var gear_bonuses: Dictionary = {}
 var exec_set5_icd: float = 0.0
 var ww_set7_acc: float = 0.0
@@ -67,10 +68,11 @@ var leap_cd: float = 0.0
 var reflect_cd: float = 0.0
 var victory_rush_icd: float = 0.0
 
-# 天赋派生状态（腾跃步伐加速 / 破釜沉舟免死）
+# 天赋派生状态（腾跃步伐加速 / 破釜沉舟免死 / 战神狂怒风车叠层）
 var leap_haste_timer: float = 0.0
 var last_stand_used: bool = false
 var last_stand_just_triggered: bool = false
+var titan_fury_spin_stacks: int = 0
 
 # 冲锋状态
 var charge_target: EnemyEntity = null
@@ -133,11 +135,12 @@ func reset_for_run(start_pos: Vector2, keep_anima: bool = false) -> void:
 	shield_hp = 0.0
 	shield_timer = 0.0
 	var war_ready_rank := GameData.get_talent_rank("war_ready")
-	rage = clampf(GameData.RAGE_START_BASE + float(war_ready_rank) * 25.0, 0.0, GameData.MAX_RAGE - 1.0)
+	rage = clampf(GameData.RAGE_START_BASE + float(war_ready_rank) * 12.0, 0.0, GameData.MAX_RAGE - 1.0)
 	combat_idle_timer = 0.0
 	avatar_timer = 0.0
 	avatar_just_triggered = false
 	avatar_wave_acc = 0.0
+	talent_wave_acc = 0.0
 	shadowmourne_stacks = 0
 	exec_set5_icd = 0.0
 	ww_set7_acc = 0.0
@@ -163,6 +166,7 @@ func reset_for_run(start_pos: Vector2, keep_anima: bool = false) -> void:
 	leap_haste_timer = 0.0
 	last_stand_used = false
 	last_stand_just_triggered = false
+	titan_fury_spin_stacks = 0
 	bladestorm_timer = 0.0
 	reflect_timer = 0.0
 	reflect_elapsed = 0.0
@@ -182,7 +186,7 @@ func reset_for_run(start_pos: Vector2, keep_anima: bool = false) -> void:
 func sync_starting_talents() -> void:
 	apply_loadout(GameData.selected_spec_id, GameData.equipped_weapon_id, GameData.equipped_trinket_id, true)
 	var war_ready_rank := GameData.get_talent_rank("war_ready")
-	rage = clampf(GameData.RAGE_START_BASE + float(war_ready_rank) * 25.0, 0.0, GameData.MAX_RAGE - 1.0)
+	rage = clampf(GameData.RAGE_START_BASE + float(war_ready_rank) * 12.0, 0.0, GameData.MAX_RAGE - 1.0)
 	charge_charges = get_max_charge_charges()
 	charge_cd = 0.0
 
@@ -232,8 +236,8 @@ func apply_loadout(p_spec_id: String, p_weapon_id: String, p_trinket_id: String,
 	# 初始全身 8 件装等 1 白装提供 +160 生命 / +22 攻击，与固有底数(1040/36)相加恰好等于 BASE_MAX_HP(1200) 与 BASE_ATK(58)
 	var base_hp := 1040.0 + float(gear_bonuses.get("hp", 0.0))
 	var base_atk := 36.0 + float(gear_bonuses.get("atk", 0.0))
-	var hp_mult := (1.0 + float(GameData.get_talent_rank("toughness")) * 0.15) * GameData.get_paragon_hp_mult()
-	var atk_mult := (1.0 + float(GameData.get_talent_rank("mortal_mastery")) * 0.10) * (1.0 + float(battle_blessing_stacks) * 0.12) * pact_atk_mult * GameData.get_paragon_atk_mult()
+	var hp_mult := (1.0 + float(GameData.get_talent_rank("toughness")) * 0.07) * GameData.get_paragon_hp_mult()
+	var atk_mult := (1.0 + float(GameData.get_talent_rank("mortal_mastery")) * 0.04) * (1.0 + float(battle_blessing_stacks) * 0.12) * pact_atk_mult * GameData.get_paragon_atk_mult()
 	match spec_id:
 		"arms":
 			max_hp = base_hp * hp_mult
@@ -293,39 +297,60 @@ func apply_dark_pact(pact_id: String) -> Dictionary:
 func get_max_charge_charges() -> int:
 	return 2 if GameData.get_talent_rank("double_time") > 0 else 1
 
+func get_charge_cd_base() -> float:
+	return maxf(3.2, (GameData.CHARGE_CD - float(GameData.get_talent_rank("charge_haste")) * 0.6) * pact_cd_mult)
+
 func can_charge() -> bool:
 	return charge_charges > 0
 
 func consume_charge() -> void:
 	charge_charges = maxi(0, charge_charges - 1)
 	if charge_cd <= 0.0:
-		charge_cd = GameData.CHARGE_CD * pact_cd_mult
+		charge_cd = get_charge_cd_base()
 
 func reset_charge() -> void:
 	charge_charges = get_max_charge_charges()
 	charge_cd = 0.0
 
-func refund_charge_cd_half() -> void:
+func refund_charge_cd_ratio(ratio: float) -> void:
+	if ratio <= 0.0:
+		return
 	if charge_charges < get_max_charge_charges():
-		charge_cd *= 0.5
+		charge_cd *= maxf(0.0, 1.0 - ratio)
 		if charge_cd <= 0.15:
 			charge_charges += 1
-			charge_cd = GameData.CHARGE_CD * pact_cd_mult if charge_charges < get_max_charge_charges() else 0.0
+			charge_cd = get_charge_cd_base() if charge_charges < get_max_charge_charges() else 0.0
+
+func refund_charge_cd_half() -> void:
+	refund_charge_cd_ratio(0.5)
+
+func can_overload_bladestorm() -> bool:
+	return GameData.has_talent("whirlwind_overload")
+
+func get_bladestorm_duration() -> float:
+	return GameData.BLADESTORM_DURATION + float(GameData.get_talent_rank("whirlwind_duration")) * 0.35
 
 func get_bladestorm_cd_base() -> float:
-	return maxf(4.2, (GameData.BLADESTORM_CD - float(GameData.get_talent_rank("whirlwind_fury")) * 1.2) * pact_cd_mult)
+	return maxf(4.0, (GameData.BLADESTORM_CD - float(GameData.get_talent_rank("whirlwind_fury")) * 0.9) * pact_cd_mult)
 
 func get_leap_cd_base() -> float:
-	return maxf(5.0, (GameData.LEAP_CD - float(GameData.get_talent_rank("bounding_stride")) * 1.5) * pact_cd_mult)
+	return maxf(4.5, (GameData.LEAP_CD - float(GameData.get_talent_rank("leap_cooldown")) * 1.0) * pact_cd_mult)
+
+func can_victory_rush() -> bool:
+	return GameData.has_talent("enraged_regen")
 
 func get_victory_rush_heal_pct() -> float:
-	return GameData.VICTORY_RUSH_HEAL_PCT + float(GameData.get_talent_rank("enraged_regen")) * 0.05
+	var r := GameData.get_talent_rank("enraged_regen")
+	if r <= 0:
+		return 0.0
+	return 0.02 + float(r) * 0.06 # 8% / 14% / 20%
 
 func get_victory_rush_icd() -> float:
-	return maxf(1.2, GameData.VICTORY_RUSH_ICD - float(GameData.get_talent_rank("enraged_regen")) * 0.75)
+	var r := GameData.get_talent_rank("enraged_regen")
+	return maxf(1.2, 4.5 - float(r) * 1.0) # 3.5s / 2.5s / 1.5s
 
 func get_crit_mult() -> float:
-	var mult := 2.15 if GameData.get_talent_rank("bloodbath") > 0 else GameData.BASE_CRIT_MULT
+	var mult := GameData.BASE_CRIT_MULT + float(GameData.get_talent_rank("bloodbath")) * 0.12
 	if trinket_id == "grim_toll" and GameData.get_legendary_stars("grim_toll") >= 5:
 		mult += 0.15
 	mult += GameData.get_paragon_crit_mult_bonus()
@@ -347,14 +372,22 @@ func is_reflecting() -> bool:
 
 func get_reflect_cd() -> float:
 	var base := 5.5 if spec_id == "prot" else GameData.REFLECT_CD
-	return maxf(4.0, base * pact_cd_mult)
+	return maxf(3.2, (base - float(GameData.get_talent_rank("reflect_cd")) * 0.5) * pact_cd_mult)
+
+func get_reflect_duration() -> float:
+	return GameData.REFLECT_DURATION + float(GameData.get_talent_rank("shield_barrier")) * 0.25
+
+func has_perfect_reflect_unlocked() -> bool:
+	return GameData.has_talent("reflect_perfect")
 
 func get_reflect_perfect_window() -> float:
-	var base := 0.65 if spec_id == "prot" else GameData.REFLECT_PERFECT_WINDOW
-	return base + float(GameData.get_talent_rank("spell_mastery")) * 0.15
+	if not has_perfect_reflect_unlocked():
+		return 0.0
+	var base := 0.55 if spec_id == "prot" else 0.45
+	return base + float(GameData.get_talent_rank("spell_mastery")) * 0.10
 
 func is_perfect_reflect() -> bool:
-	return reflect_timer > 0.0 and reflect_elapsed <= get_reflect_perfect_window()
+	return reflect_timer > 0.0 and has_perfect_reflect_unlocked() and reflect_elapsed <= get_reflect_perfect_window()
 
 func is_airborne_invulnerable() -> bool:
 	return state == State.LEAPING
@@ -373,6 +406,7 @@ func get_bladestorm_radius() -> float:
 		r *= GameData.BLADESTORM_OVERLOAD_RADIUS_MULT
 	if GameData.has_set_bonus("whirlwind_set", 3):
 		r *= 1.15
+	r *= (1.0 + float(GameData.get_talent_rank("whirlwind_power")) * 0.04)
 	r *= pact_ww_radius_mult
 	return r
 
@@ -381,11 +415,12 @@ func get_move_speed() -> float:
 	if spec_id == "fury":
 		spd *= 1.08
 	if state == State.BLADESTORM:
-		spd *= 0.92 * (1.0 + float(GameData.get_talent_rank("whirlwind_fury")) * 0.15)
+		spd *= 0.92 * (1.0 + float(GameData.get_talent_rank("whirlwind_fury")) * 0.12)
 		if GameData.has_glyph("bs_bloodspin"):
 			spd *= 1.15
 	if leap_haste_timer > 0.0:
-		spd *= 1.35
+		var bs_rank := maxi(1, GameData.get_talent_rank("bounding_stride"))
+		spd *= (1.15 + float(bs_rank) * 0.10) # +25% / +35% / +45%
 	if is_avatar_active():
 		spd *= GameData.AVATAR_HASTE_MULT
 	spd *= (1.0 + get_gear_bonus("move_spd"))
@@ -393,18 +428,22 @@ func get_move_speed() -> float:
 
 func get_attack_interval() -> float:
 	var interval := GameData.BASE_ATTACK_INTERVAL
+	var flurry_rank := GameData.get_talent_rank("flurry")
+	if flurry_rank > 0:
+		interval /= (1.0 + float(flurry_rank) * 0.05)
 	if spec_id == "fury":
 		var missing_steps := floorf((1.0 - clampf(hp / max_hp, 0.0, 1.0)) * 10.0)
 		var fury_haste := 1.45 + missing_steps * 0.04
 		interval /= fury_haste
 	if is_avatar_active():
 		interval /= GameData.AVATAR_HASTE_MULT
-	return maxf(0.18, interval)
+	return maxf(0.16, interval)
 
 func get_crit_chance() -> float:
 	var eff_rage := GameData.MAX_RAGE if is_avatar_active() else rage
 	var steps := floorf(eff_rage / 10.0)
 	var crit := GameData.BASE_CRIT_CHANCE + steps * GameData.RAGE_CRIT_PER_10
+	crit += float(GameData.get_talent_rank("cruelty")) * 0.02
 	if spec_id == "fury":
 		var missing_steps := floorf((1.0 - clampf(hp / max_hp, 0.0, 1.0)) * 10.0)
 		crit += missing_steps * 0.03
@@ -421,24 +460,31 @@ func get_crit_chance() -> float:
 
 func get_execute_threshold() -> float:
 	var base := 0.35 if has_anima("reaper_threshold") else GameData.EXECUTE_BASE_THRESHOLD
+	base += float(GameData.get_talent_rank("execute_threshold")) * 0.04
 	if trinket_id == "grim_toll" and GameData.get_legendary_stars("grim_toll") >= 5:
 		base += 0.05
 	if GameData.has_set_bonus("executioner_set", 3):
 		base += 0.06
-	return base
+	return clampf(base, 0.20, 0.55)
+
+func get_execute_range() -> float:
+	return GameData.EXECUTE_RANGE + float(GameData.get_talent_rank("execute_power")) * 20.0
 
 func trigger_avatar() -> void:
 	rage = 0.0
 	combat_idle_timer = 0.0
-	avatar_max_duration = GameData.AVATAR_DURATION + float(GameData.get_talent_rank("avatar_extend")) * 1.5 + (3.0 if trinket_id == "deathbringers_will" else 0.0)
+	avatar_max_duration = GameData.AVATAR_DURATION + float(GameData.get_talent_rank("avatar_extend")) * 1.2 + (3.0 if trinket_id == "deathbringers_will" else 0.0)
 	avatar_timer = avatar_max_duration
 	avatar_wave_acc = 0.0
+	talent_wave_acc = 0.0
 	avatar_just_triggered = true
+	if GameData.has_talent("titan_fury"):
+		bladestorm_cd = 0.0
 
 func add_rage(amount: float, allow_avatar: bool = true) -> bool:
 	if is_avatar_active():
 		return false
-	var mult := 1.0 + float(GameData.get_talent_rank("avatar_extend")) * 0.15 + GameData.get_paragon_rage_bonus() + get_gear_bonus("rage_gain")
+	var mult := 1.0 + float(GameData.get_talent_rank("anger_management")) * 0.08 + GameData.get_paragon_rage_bonus() + get_gear_bonus("rage_gain")
 	if spec_id == "fury":
 		mult += 0.20
 	if trinket_id == "deathbringers_will":
@@ -456,19 +502,20 @@ func reduce_all_cooldowns(sec: float) -> void:
 		charge_cd = maxf(0.0, charge_cd - sec)
 		if charge_cd <= 0.0:
 			charge_charges += 1
-			charge_cd = GameData.CHARGE_CD if charge_charges < get_max_charge_charges() else 0.0
+			charge_cd = get_charge_cd_base() if charge_charges < get_max_charge_charges() else 0.0
 	bladestorm_cd = maxf(0.0, bladestorm_cd - sec)
 	leap_cd = maxf(0.0, leap_cd - sec)
 	reflect_cd = maxf(0.0, reflect_cd - sec)
 
 func tick_timers(dt: float, in_combat: bool) -> void:
-	var cdr_mult := (GameData.AVATAR_CDR_MULT if is_avatar_active() else 1.0) * GameData.get_paragon_cdr_mult() * (1.0 + get_gear_bonus("haste"))
+	var av_cdr := (GameData.AVATAR_CDR_MULT + float(GameData.get_talent_rank("avatar_extend")) * 0.15) if is_avatar_active() else 1.0
+	var cdr_mult := av_cdr * GameData.get_paragon_cdr_mult() * (1.0 + get_gear_bonus("haste"))
 	var max_chg := get_max_charge_charges()
 	if charge_charges < max_chg:
 		charge_cd = maxf(0.0, charge_cd - dt * cdr_mult)
 		if charge_cd <= 0.0:
 			charge_charges += 1
-			charge_cd = GameData.CHARGE_CD if charge_charges < max_chg else 0.0
+			charge_cd = get_charge_cd_base() if charge_charges < max_chg else 0.0
 	else:
 		charge_cd = 0.0
 
@@ -518,7 +565,8 @@ func tick_timers(dt: float, in_combat: bool) -> void:
 	else:
 		combat_idle_timer += dt
 		if combat_idle_timer >= GameData.RAGE_DECAY_DELAY:
-			rage = maxf(0.0, rage - GameData.RAGE_DECAY_PER_SEC * dt)
+			var decay_mult := 0.5 if GameData.has_talent("anger_management") else 1.0
+			rage = maxf(0.0, rage - GameData.RAGE_DECAY_PER_SEC * decay_mult * dt)
 
 func _update_cape_trail(dt: float) -> void:
 	if cape_trail.size() < 4:
@@ -557,12 +605,16 @@ func apply_damage(raw_amount: float) -> float:
 	var dmg := raw_amount
 	if spec_id == "prot":
 		dmg *= 0.82
+	var iron_wall_rank := GameData.get_talent_rank("iron_wall")
+	if iron_wall_rank > 0:
+		dmg *= (1.0 - float(iron_wall_rank) * 0.03)
 	var gear_dr := get_gear_bonus("dr")
 	if gear_dr > 0.0:
 		dmg *= (1.0 - minf(0.42, gear_dr))
 	if is_reflecting():
-		var ref_dr := GameData.REFLECT_DMG_REDUCTION + (0.15 if GameData.has_set_bonus("bulwark_set", 3) else 0.0)
-		dmg *= (1.0 - minf(0.85, ref_dr))
+		var sb_rank := GameData.get_talent_rank("shield_barrier")
+		var ref_dr := GameData.REFLECT_DMG_REDUCTION + float(sb_rank) * 0.08 + (0.15 if GameData.has_set_bonus("bulwark_set", 3) else 0.0)
+		dmg *= (1.0 - minf(0.88, ref_dr))
 	var absorbed := minf(shield_hp, dmg)
 	shield_hp -= absorbed
 	dmg -= absorbed

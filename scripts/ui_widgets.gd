@@ -256,20 +256,18 @@ class TactileBar extends Control:
 			draw_string(f, Vector2(0.0, ty), text, HORIZONTAL_ALIGNMENT_CENTER, size.x, font_size, Color(0.99, 0.98, 0.95))
 
 class TalentTreeCanvas extends Control:
-	## 魔兽 × 暗黑 3 列锻铁天赋树底板：绘制分支氛围背景、阶级分割线与点亮连线导管
-	var col_centers: Array[float] = [88.0, 236.0, 384.0]
-	var row_centers: Array[float] = [88.0, 184.0, 280.0, 378.0]
-	var branch_ids: Array[String] = ["arms", "fury", "prot"]
-	var branch_colors: Array[Color] = [
-		Color(0.98, 0.72, 0.22),
-		Color(0.96, 0.36, 0.22),
-		Color(0.36, 0.80, 1.0),
-	]
-	var branch_labels: Array[String] = ["武器", "狂暴", "防护"]
-	var branch_points: Array[int] = [0, 0, 0]
-	var branch_max_points: Array[int] = [7, 7, 7]
-	# node_ranks[col][row] = current rank
-	var node_ranks: Array = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
+	## 经典魔兽单系 4 列 × 6 阶锻铁天赋树底板：绘制职业氛围底纹、阶级点数门槛、解锁分隔线与父子前置箭头导管
+	var tree_id: String = "arms"
+	var tree_label: String = "武器系"
+	var tree_subtitle: String = "冲锋战术 · 致死重伤 · 连环斩杀"
+	var accent_color: Color = Color(0.98, 0.72, 0.22)
+	var spent_points: int = 0
+	var max_points: int = 40
+	var col_centers: Array[float] = [92.0, 198.0, 304.0, 410.0]
+	var row_centers: Array[float] = [62.0, 152.0, 242.0, 332.0, 422.0, 514.0]
+	var tier_req_points: Array[int] = [0, 3, 7, 12, 17, 22]
+	# links: Array of {from_pos: Vector2, to_pos: Vector2, from_rank: int, to_rank: int, unlocked: bool}
+	var links: Array = []
 	var font_ref: Font = null
 
 	func _init() -> void:
@@ -279,88 +277,91 @@ class TalentTreeCanvas extends Control:
 		var w := size.x
 		var h := size.y
 		var f := font_ref if font_ref != null else ThemeDB.fallback_font
+		var col := accent_color
 
-		# 1. 深石板暗黑凹槽底板 + 细锻铁边框
-		draw_rect(Rect2(Vector2.ZERO, size), Color(0.055, 0.050, 0.082, 0.96))
-		draw_rect(Rect2(Vector2(1, 1), size - Vector2(2, 2)), Color(0.30, 0.25, 0.36, 0.85), false, 1.5)
+		# 1. 深石板暗黑凹槽底板 + 细锻铁边框 + 流派氛围光柱
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.052, 0.048, 0.080, 0.96))
+		draw_rect(Rect2(Vector2(44.0, 4.0), Vector2(w - 50.0, h - 8.0)), Color(col.r, col.g, col.b, 0.042))
+		# 顶部流派标题微光带
+		draw_rect(Rect2(Vector2(2.0, 2.0), Vector2(w - 4.0, 24.0)), Color(col.r, col.g, col.b, 0.11))
+		draw_line(Vector2(8.0, 26.0), Vector2(w - 8.0, 26.0), Color(col.r, col.g, col.b, 0.52), 1.4)
+		if f != null:
+			draw_string(f, Vector2(12.0, 19.0), "%s · %s" % [tree_label, tree_subtitle], HORIZONTAL_ALIGNMENT_LEFT, w - 90.0, 11, col.lightened(0.24))
+			draw_string(f, Vector2(w - 84.0, 19.0), "本系 %d/%d" % [spent_points, max_points], HORIZONTAL_ALIGNMENT_RIGHT, 74.0, 11, Color(0.98, 0.92, 0.72))
 
-		# 2. 三大分支竖向微光氛围柱（武器金 / 狂暴赤 / 防护冰蓝）
-		var col_w := (w - 34.0) / 3.0
-		for ci in range(3):
-			var cx := col_centers[ci]
-			var col := branch_colors[ci]
-			var x0 := cx - col_w * 0.46
-			draw_rect(Rect2(Vector2(x0, 6.0), Vector2(col_w * 0.92, h - 12.0)), Color(col.r, col.g, col.b, 0.045))
-			# 顶部流派铭牌条 + 暗金下划线
-			draw_rect(Rect2(Vector2(x0, 6.0), Vector2(col_w * 0.92, 34.0)), Color(col.r, col.g, col.b, 0.12))
-			draw_line(Vector2(x0 + 6.0, 40.0), Vector2(x0 + col_w * 0.92 - 6.0, 40.0), Color(col.r, col.g, col.b, 0.75), 2.0)
+		draw_rect(Rect2(Vector2(1, 1), size - Vector2(2, 2)), Color(col.r * 0.45, col.g * 0.45, col.b * 0.45, 0.80), false, 1.5)
 
-			var spec_tex := ArtAssets.get_warrior_sprite(branch_ids[ci])
-			if spec_tex != null:
-				draw_texture_rect(spec_tex, Rect2(Vector2(x0 + 6.0, 10.0), Vector2(26.0, 26.0)), false, Color.WHITE)
-			if f != null:
-				draw_string_outline(f, Vector2(x0 + 34.0, 29.0), branch_labels[ci], HORIZONTAL_ALIGNMENT_LEFT, 54.0, 14, 3, Color(0.03, 0.02, 0.05))
-				draw_string(f, Vector2(x0 + 34.0, 29.0), branch_labels[ci], HORIZONTAL_ALIGNMENT_LEFT, 54.0, 14, col.lightened(0.18))
-				var pt_txt := "%d/%d" % [branch_points[ci], branch_max_points[ci]]
-				var pt_col := col.lightened(0.25) if branch_points[ci] > 0 else Color(0.62, 0.60, 0.70)
-				draw_string(f, Vector2(x0 + col_w * 0.92 - 44.0, 28.0), pt_txt, HORIZONTAL_ALIGNMENT_RIGHT, 38.0, 12, pt_col)
+		# 2. 左侧 6 阶门槛竖条 & 每阶横线（未解锁阶层叠微弱暗幕 + 点数门槛标示）
+		var tier_tags := ["I", "II", "III", "IV", "V", "★"]
+		draw_rect(Rect2(Vector2(2.0, 27.0), Vector2(40.0, h - 29.0)), Color(0.036, 0.032, 0.056, 0.85))
+		draw_line(Vector2(42.0, 27.0), Vector2(42.0, h - 3.0), Color(0.32, 0.28, 0.42, 0.65), 1.2)
 
-		# 3. 左侧微弱阶级分割横线与罗马数字标记 (I / II / III / ★)
-		var tier_tags := ["I", "II", "III", "★"]
-		for ri in range(4):
+		for ri in range(row_centers.size()):
 			var ry := row_centers[ri]
+			var req_p: int = int(tier_req_points[ri]) if ri < tier_req_points.size() else 0
+			var tier_open := (spent_points >= req_p)
+			var is_cap := (ri == row_centers.size() - 1)
+			var band_top := (28.0 if ri == 0 else (row_centers[ri - 1] + ry) * 0.5 + 4.0)
+			var band_bot := (h - 4.0 if ri == row_centers.size() - 1 else (ry + row_centers[ri + 1]) * 0.5 + 4.0)
+			if not tier_open:
+				draw_rect(Rect2(Vector2(43.0, band_top), Vector2(w - 46.0, band_bot - band_top)), Color(0.02, 0.02, 0.04, 0.36))
+			elif is_cap:
+				draw_rect(Rect2(Vector2(43.0, band_top), Vector2(w - 46.0, band_bot - band_top)), Color(col.r, col.g, col.b, 0.07))
 			if ri > 0:
-				var div_y := (row_centers[ri - 1] + ry) * 0.5 + 8.0
-				var is_cap_div := (ri == 3)
-				var div_col := Color(0.86, 0.66, 0.28, 0.26) if is_cap_div else Color(0.45, 0.42, 0.56, 0.14)
-				draw_line(Vector2(24.0, div_y), Vector2(w - 12.0, div_y), div_col, 1.4 if is_cap_div else 1.0)
+				var div_col := Color(col.r, col.g, col.b, 0.36) if (is_cap and tier_open) else (Color(0.50, 0.46, 0.62, 0.22) if tier_open else Color(0.30, 0.28, 0.38, 0.20))
+				draw_line(Vector2(44.0, band_top), Vector2(w - 10.0, band_top), div_col, 1.5 if is_cap else 1.0)
 			if f != null:
-				var tc := Color(1.0, 0.82, 0.30, 0.85) if ri == 3 else Color(0.55, 0.52, 0.66, 0.65)
-				draw_string(f, Vector2(2.0, ry + 4.0), tier_tags[ri], HORIZONTAL_ALIGNMENT_CENTER, 20.0, 12, tc)
+				var t_col := Color(1.0, 0.86, 0.34) if (is_cap and tier_open) else (col.lightened(0.18) if tier_open else Color(0.46, 0.44, 0.54))
+				draw_string(f, Vector2(3.0, ry + 1.0), tier_tags[ri], HORIZONTAL_ALIGNMENT_CENTER, 38.0, 12, t_col)
+				var req_txt := "初始" if req_p == 0 else ("%d点" % req_p)
+				var req_col := Color(0.56, 0.94, 0.64, 0.88) if tier_open else Color(0.62, 0.56, 0.64, 0.85)
+				draw_string(f, Vector2(3.0, ry + 16.0), req_txt, HORIZONTAL_ALIGNMENT_CENTER, 38.0, 9, req_col)
 
-		# 4. 锻铁能量连接导管（随相邻节点点亮状态发光！）
-		for ci in range(3):
-			var cx := col_centers[ci]
-			var col := branch_colors[ci]
-			for ri in range(3):
-				var y1 := row_centers[ri] + 44.0
-				var y2 := row_centers[ri + 1] - 29.0
-				var r_top: int = int(node_ranks[ci][ri])
-				var r_bot: int = int(node_ranks[ci][ri + 1])
-				var both_lit := (r_top > 0 and r_bot > 0)
-				var half_lit := (r_top > 0 or r_bot > 0)
+		# 3. 4 列微弱竖向引导轴线
+		for cx in col_centers:
+			draw_line(Vector2(cx, 32.0), Vector2(cx, h - 10.0), Color(col.r, col.g, col.b, 0.055), 1.0)
 
-				# 凹槽铁轨外框
-				draw_line(Vector2(cx, y1), Vector2(cx, y2), Color(0.03, 0.025, 0.05, 0.96), 8.0)
-				draw_line(Vector2(cx, y1), Vector2(cx, y2), Color(0.24, 0.22, 0.32, 0.90), 4.6)
+		# 4. 父子前置能量连接导管 + 箭簇
+		for lk in links:
+			var p1: Vector2 = lk["from_pos"] + Vector2(0.0, 46.0)
+			var p2: Vector2 = lk["to_pos"] - Vector2(0.0, 29.0)
+			var r_from: int = int(lk["from_rank"])
+			var r_to: int = int(lk["to_rank"])
+			var both_lit := (r_from > 0 and r_to > 0)
+			var half_lit := (r_from > 0 and r_to == 0)
 
-				if both_lit:
-					draw_line(Vector2(cx, y1), Vector2(cx, y2), Color(col.r, col.g, col.b, 0.45), 9.5)
-					draw_line(Vector2(cx, y1), Vector2(cx, y2), col.lightened(0.18), 3.4)
-					draw_line(Vector2(cx, y1), Vector2(cx, y2), Color(1.0, 0.98, 0.88, 0.85), 1.4)
-				elif half_lit:
-					draw_line(Vector2(cx, y1), Vector2(cx, y2), Color(col.r, col.g, col.b, 0.62), 2.8)
+			# 凹槽锻铁底管
+			draw_line(p1, p2, Color(0.03, 0.025, 0.05, 0.96), 8.0)
+			draw_line(p1, p2, Color(0.24, 0.22, 0.32, 0.90), 4.2)
+			if both_lit:
+				draw_line(p1, p2, Color(col.r, col.g, col.b, 0.46), 9.0)
+				draw_line(p1, p2, col.lightened(0.20), 3.4)
+				draw_line(p1, p2, Color(1.0, 0.98, 0.88, 0.85), 1.4)
+			elif half_lit:
+				draw_line(p1, p2, Color(col.r, col.g, col.b, 0.68), 2.8)
 
-				# 导管中点小菱形铆钉 / 能量箭簇
-				var my := (y1 + y2) * 0.5
-				var dia := PackedVector2Array([
-					Vector2(cx, my - 4.5),
-					Vector2(cx + 4.0, my),
-					Vector2(cx, my + 4.5),
-					Vector2(cx - 4.0, my),
-				])
-				draw_colored_polygon(dia, col.lightened(0.28) if both_lit else (col if half_lit else Color(0.32, 0.30, 0.40)))
+			# 指向子节点的实心箭簇
+			var arrow_col := col.lightened(0.28) if both_lit else (col if half_lit else Color(0.36, 0.34, 0.46))
+			var tip := p2 + Vector2(0.0, 2.0)
+			var arrow := PackedVector2Array([
+				tip,
+				tip + Vector2(-5.5, -8.5),
+				tip + Vector2(5.5, -8.5),
+			])
+			draw_colored_polygon(arrow, arrow_col)
 
 class TalentNodeButton extends Button:
-	## 单个暗黑锻铁图标天赋节点：厚涂图标 + 金属倒角边框 + 角标等级 + 可升金点 + 底部极简名
+	## 单个经典魔兽暗黑锻铁图标天赋节点：厚涂图标 + 金属倒角框 + 技能解锁/基石饰钉 + 锁定暗幕 + 角标(0/5) + 极简名
 	var talent_id: String = ""
 	var talent_name: String = ""
 	var icon_tex: Texture2D = null
 	var accent_color: Color = Color(0.98, 0.72, 0.22)
 	var rank: int = 0
-	var max_rank: int = 2
+	var max_rank: int = 5
 	var can_buy: bool = false
+	var is_locked: bool = false
 	var is_selected: bool = false
+	var is_unlock: bool = false
 	var is_capstone: bool = false
 	var font_ref: Font = null
 	var _pulse_t: float = 0.0
@@ -376,19 +377,21 @@ class TalentNodeButton extends Button:
 		add_theme_stylebox_override("disabled", empty)
 		add_theme_stylebox_override("focus", empty)
 
-	func configure(p_id: String, p_name: String, p_icon: Texture2D, p_accent: Color, p_max_rank: int, p_capstone: bool, p_font: Font) -> void:
+	func configure(p_id: String, p_name: String, p_icon: Texture2D, p_accent: Color, p_max_rank: int, p_capstone: bool, p_font: Font, p_unlock: bool = false) -> void:
 		talent_id = p_id
 		talent_name = p_name
 		icon_tex = p_icon
 		accent_color = p_accent
 		max_rank = p_max_rank
 		is_capstone = p_capstone
+		is_unlock = p_unlock
 		font_ref = p_font
 
-	func set_node_state(p_rank: int, p_can_buy: bool, p_selected: bool) -> void:
+	func set_node_state(p_rank: int, p_can_buy: bool, p_selected: bool, p_locked: bool = false) -> void:
 		rank = p_rank
 		can_buy = p_can_buy
 		is_selected = p_selected
+		is_locked = p_locked
 		queue_redraw()
 
 	func tick_pulse(dt: float) -> void:
@@ -399,84 +402,104 @@ class TalentNodeButton extends Button:
 	func _draw() -> void:
 		var maxed := (rank >= max_rank)
 		var learned := (rank > 0)
-		var box_sz := 64.0 if is_capstone else 58.0
+		var box_sz := 60.0 if is_capstone else (56.0 if is_unlock else 54.0)
 		var bx := (size.x - box_sz) * 0.5
 		var by := 4.0 if is_capstone else 6.0
 		var box := Rect2(Vector2(bx, by), Vector2(box_sz, box_sz))
 		var pulse := 0.5 + 0.5 * sin(_pulse_t * 1.4)
 
-		# 1. 底部阴影 + 满级/可升光晕
-		draw_rect(Rect2(box.position + Vector2(0, 4.0), box.size), Color(0.01, 0.01, 0.03, 0.72))
+		# 1. 底部阴影 + 满级/选中/可升脉冲光晕
+		draw_rect(Rect2(box.position + Vector2(0, 3.5), box.size), Color(0.01, 0.01, 0.03, 0.72))
 		if maxed:
-			draw_rect(box.grow(5.0), Color(accent_color.r, accent_color.g, accent_color.b, 0.24 + 0.10 * pulse))
+			draw_rect(box.grow(4.5), Color(accent_color.r, accent_color.g, accent_color.b, 0.26 + 0.10 * pulse))
 		elif is_selected:
-			draw_rect(box.grow(4.5), Color(1.0, 0.90, 0.45, 0.22 + 0.12 * pulse))
+			draw_rect(box.grow(4.0), Color(1.0, 0.90, 0.45, 0.22 + 0.12 * pulse))
 		elif can_buy:
-			draw_rect(box.grow(3.5), Color(accent_color.r, accent_color.g, accent_color.b, 0.14 + 0.12 * pulse))
+			draw_rect(box.grow(3.2), Color(accent_color.r, accent_color.g, accent_color.b, 0.16 + 0.12 * pulse))
 
 		# 2. 锻铁深色凹底
 		draw_rect(box, Color(0.06, 0.05, 0.09, 0.98))
 
-		# 3. 专属暗黑厚涂天赋图标（未点且买不起时微暗沉，点亮/可升全彩高亮！）
-		var icon_rect := box.grow(-3.5)
+		# 3. 专属暗黑厚涂天赋图标
+		var icon_rect := box.grow(-3.0)
 		if icon_tex != null:
-			var tint := Color.WHITE if (learned or can_buy) else Color(0.50, 0.52, 0.58, 0.88)
+			var tint := Color.WHITE if (learned or can_buy) else (Color(0.36, 0.37, 0.42, 0.85) if is_locked else Color(0.56, 0.58, 0.64, 0.90))
 			draw_texture_rect(icon_tex, icon_rect, false, tint)
-			if not learned and not can_buy:
-				draw_rect(icon_rect, Color(0.04, 0.04, 0.08, 0.28))
+			if is_locked:
+				draw_rect(icon_rect, Color(0.03, 0.03, 0.06, 0.44))
+			elif not learned and not can_buy:
+				draw_rect(icon_rect, Color(0.04, 0.04, 0.08, 0.24))
 
-		# 4. 金属倒角多层次外框
-		var rim_col := accent_color.lightened(0.22) if maxed else (accent_color if learned else (accent_color.lerp(Color(0.96, 0.86, 0.46), 0.35 + 0.30 * pulse) if can_buy else Color(0.36, 0.34, 0.44)))
-		draw_rect(box.grow(1.2), Color(0.03, 0.02, 0.05, 0.98), false, 2.8)
-		draw_rect(box, rim_col, false, 2.6 if (maxed or is_capstone) else 2.0)
-		# 顶部细金属反光
-		draw_line(Vector2(box.position.x + 3.0, box.position.y + 2.0), Vector2(box.end.x - 3.0, box.position.y + 2.0), Color(1.0, 0.97, 0.88, 0.38 if (learned or can_buy) else 0.14), 1.4)
+		# 4. 金属倒角外框（特效解锁节点用星银/金色加粗，基石加四角菱钻）
+		var rim_col: Color
+		if maxed:
+			rim_col = accent_color.lightened(0.24)
+		elif learned:
+			rim_col = accent_color
+		elif can_buy:
+			rim_col = accent_color.lerp(Color(0.98, 0.88, 0.46), 0.38 + 0.30 * pulse)
+		elif is_locked:
+			rim_col = Color(0.24, 0.23, 0.30)
+		else:
+			rim_col = Color(0.42, 0.40, 0.50)
 
-		# 终极基石（Tier 4）四角暗金菱形装饰
-		if is_capstone:
+		draw_rect(box.grow(1.1), Color(0.03, 0.02, 0.05, 0.98), false, 2.6)
+		draw_rect(box, rim_col, false, 2.5 if (maxed or is_capstone or is_unlock) else 1.9)
+		draw_line(Vector2(box.position.x + 3.0, box.position.y + 2.0), Vector2(box.end.x - 3.0, box.position.y + 2.0), Color(1.0, 0.97, 0.88, 0.38 if (learned or can_buy) else 0.12), 1.3)
+
+		if is_capstone or is_unlock:
+			var d_sz := 4.4 if is_capstone else 3.2
 			for corner: Vector2 in [box.position, Vector2(box.end.x, box.position.y), box.end, Vector2(box.position.x, box.end.y)]:
 				var cd := PackedVector2Array([
-					corner + Vector2(0, -4.5),
-					corner + Vector2(4.5, 0),
-					corner + Vector2(0, 4.5),
-					corner + Vector2(-4.5, 0),
+					corner + Vector2(0, -d_sz),
+					corner + Vector2(d_sz, 0),
+					corner + Vector2(0, d_sz),
+					corner + Vector2(-d_sz, 0),
 				])
-				draw_colored_polygon(cd, rim_col.lightened(0.18))
+				draw_colored_polygon(cd, rim_col.lightened(0.22))
 
-		# 5. 选中高亮四角定位括弧（清晰标识当前检视节点）
+		# 5. 选中四角定位括弧
 		if is_selected:
-			var sel := box.grow(4.0)
-			var arm := 11.0
+			var sel := box.grow(3.6)
+			var arm := 10.0
 			var sc := Color(1.0, 0.95, 0.65, 0.96)
-			draw_polyline(PackedVector2Array([sel.position + Vector2(0, arm), sel.position, sel.position + Vector2(arm, 0)]), sc, 2.4)
-			draw_polyline(PackedVector2Array([Vector2(sel.end.x - arm, sel.position.y), Vector2(sel.end.x, sel.position.y), Vector2(sel.end.x, sel.position.y + arm)]), sc, 2.4)
-			draw_polyline(PackedVector2Array([Vector2(sel.position.x, sel.end.y - arm), Vector2(sel.position.x, sel.end.y), Vector2(sel.position.x + arm, sel.end.y)]), sc, 2.4)
-			draw_polyline(PackedVector2Array([Vector2(sel.end.x - arm, sel.end.y), sel.end, Vector2(sel.end.x, sel.end.y - arm)]), sc, 2.4)
+			draw_polyline(PackedVector2Array([sel.position + Vector2(0, arm), sel.position, sel.position + Vector2(arm, 0)]), sc, 2.2)
+			draw_polyline(PackedVector2Array([Vector2(sel.end.x - arm, sel.position.y), Vector2(sel.end.x, sel.position.y), Vector2(sel.end.x, sel.position.y + arm)]), sc, 2.2)
+			draw_polyline(PackedVector2Array([Vector2(sel.position.x, sel.end.y - arm), Vector2(sel.position.x, sel.end.y), Vector2(sel.position.x + arm, sel.end.y)]), sc, 2.2)
+			draw_polyline(PackedVector2Array([Vector2(sel.end.x - arm, sel.end.y), sel.end, Vector2(sel.end.x, sel.end.y - arm)]), sc, 2.2)
 
-		# 6. 右上角可升级脉冲金点（+）
 		var f := font_ref if font_ref != null else ThemeDB.fallback_font
-		if can_buy:
-			var dot_p := Vector2(box.end.x - 2.0, box.position.y + 2.0)
-			draw_circle(dot_p, 8.2, Color(0.05, 0.04, 0.07, 0.95))
-			draw_circle(dot_p, 6.4, Color(1.0, 0.78, 0.18).lightened(0.15 * pulse))
-			if f != null:
-				draw_string(f, dot_p + Vector2(-5.5, 4.5), "+", HORIZONTAL_ALIGNMENT_CENTER, 11.0, 12, Color(0.08, 0.04, 0.02))
 
-		# 7. 右下角精致暗黑等级角标 (0/2, 1/2, 2/2, ★)
-		var pill_w := 26.0 if not (is_capstone and maxed) else 22.0
-		var pill_h := 16.0
+		# 6. 左上角关键技能特效解锁标识（「技」小金徽）
+		if (is_unlock or is_capstone) and f != null:
+			var tag_r := Rect2(Vector2(box.position.x - 2.0, box.position.y - 2.0), Vector2(16.0, 14.0))
+			draw_rect(tag_r, Color(0.06, 0.04, 0.09, 0.96))
+			draw_rect(tag_r, Color(1.0, 0.82, 0.28) if is_capstone else accent_color, false, 1.2)
+			draw_string(f, Vector2(tag_r.position.x, tag_r.position.y + 11.0), "★" if is_capstone else "技", HORIZONTAL_ALIGNMENT_CENTER, 16.0, 9, Color(1.0, 0.90, 0.36) if is_capstone else accent_color.lightened(0.24))
+
+		# 7. 右上角可升级脉冲金点（+）
+		if can_buy:
+			var dot_p := Vector2(box.end.x - 1.5, box.position.y + 1.5)
+			draw_circle(dot_p, 7.6, Color(0.05, 0.04, 0.07, 0.95))
+			draw_circle(dot_p, 5.8, Color(1.0, 0.78, 0.18).lightened(0.15 * pulse))
+			if f != null:
+				draw_string(f, dot_p + Vector2(-5.0, 4.0), "+", HORIZONTAL_ALIGNMENT_CENTER, 10.0, 11, Color(0.08, 0.04, 0.02))
+
+		# 8. 右下角暗黑等级角标 (0/5 .. 5/5, 或 1 点满级 ★)
+		var pill_w := 26.0 if not ((is_capstone or is_unlock) and maxed) else 20.0
+		var pill_h := 15.0
 		var pill_rect := Rect2(Vector2(box.end.x - pill_w + 3.0, box.end.y - pill_h + 3.0), Vector2(pill_w, pill_h))
 		draw_rect(pill_rect, Color(0.05, 0.04, 0.08, 0.96))
-		draw_rect(pill_rect, rim_col, false, 1.4)
+		draw_rect(pill_rect, rim_col, false, 1.3)
 		if f != null:
-			var r_txt := "★" if (is_capstone and maxed) else ("%d/%d" % [rank, max_rank])
-			var r_col := Color(1.0, 0.90, 0.36) if maxed else (Color(0.54, 0.98, 0.62) if learned else (Color(0.95, 0.94, 0.90) if can_buy else Color(0.62, 0.62, 0.70)))
-			draw_string(f, Vector2(pill_rect.position.x, pill_rect.position.y + 12.5), r_txt, HORIZONTAL_ALIGNMENT_CENTER, pill_w, 10, r_col)
+			var r_txt := "★" if ((is_capstone or is_unlock) and maxed) else ("%d/%d" % [rank, max_rank])
+			var r_col := Color(1.0, 0.90, 0.36) if maxed else (Color(0.54, 0.98, 0.62) if learned else (Color(0.95, 0.94, 0.90) if can_buy else Color(0.54, 0.54, 0.62)))
+			draw_string(f, Vector2(pill_rect.position.x, pill_rect.position.y + 11.8), r_txt, HORIZONTAL_ALIGNMENT_CENTER, pill_w, 10, r_col)
 
-		# 8. 图标下方极简 4 字天赋名（不再堆叠任何说明大段文字！）
+		# 9. 图标下方极简 4 字天赋名
 		if f != null:
-			var ny := box.end.y + 15.0
-			var n_col := Color(1.0, 0.92, 0.56) if maxed else (Color(0.98, 0.96, 0.92) if (learned or can_buy or is_selected) else Color(0.68, 0.68, 0.76))
+			var ny := box.end.y + 14.0
+			var n_col := Color(1.0, 0.92, 0.56) if maxed else (Color(0.98, 0.96, 0.92) if (learned or can_buy or is_selected) else (Color(0.50, 0.50, 0.58) if is_locked else Color(0.72, 0.72, 0.80)))
 			draw_string_outline(f, Vector2(0.0, ny), talent_name, HORIZONTAL_ALIGNMENT_CENTER, size.x, 11, 3, Color(0.03, 0.02, 0.05, 0.95))
 			draw_string(f, Vector2(0.0, ny), talent_name, HORIZONTAL_ALIGNMENT_CENTER, size.x, 11, n_col)
 

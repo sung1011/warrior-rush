@@ -278,132 +278,557 @@ const GEAR_SETS := {
 	},
 }
 
-# ======================== v0.4 经典缩略版 12 节点战士天赋树 ========================
+# ======================== v0.13 经典魔兽三系 39 节点战士天赋树（最高 5 点/阶段 · 全副技能特效接入） ========================
+
+const TALENT_SCHEMA_VERSION := 2
+const PARAGON_UNLOCK_POINTS := 40
+const TALENT_TREE_ORDER := ["arms", "fury", "prot"]
+const TALENT_TIER_REQ_POINTS := [0, 3, 7, 12, 17, 22] # Tier 1..6 需在本系累计投入点数
+
+const LEGACY_TALENT_COSTS := {
+	"war_ready": [20, 35],
+	"mortal_mastery": [30, 50],
+	"sudden_death": [35, 55],
+	"double_time": [45],
+	"enraged_regen": [25, 40],
+	"whirlwind_fury": [30, 50],
+	"avatar_extend": [35, 55],
+	"bloodbath": [50],
+	"toughness": [20, 35],
+	"bounding_stride": [30, 50],
+	"spell_mastery": [30, 50],
+	"last_stand": [60],
+}
 
 const TALENT_TREES := {
-	"arms": {"label": "武器系", "color": Color(0.98, 0.72, 0.22)},
-	"fury": {"label": "狂暴系", "color": Color(0.96, 0.36, 0.22)},
-	"prot": {"label": "防护系", "color": Color(0.36, 0.80, 1.0)},
+	"arms": {
+		"label": "武器系",
+		"short": "武器",
+		"subtitle": "冲锋战术 · 致死重伤 · 连环斩杀",
+		"color": Color(0.98, 0.72, 0.22),
+	},
+	"fury": {
+		"label": "狂暴系",
+		"short": "狂暴",
+		"subtitle": "暴击攻速 · 过载风车 · 天神下凡",
+		"color": Color(0.96, 0.36, 0.22),
+	},
+	"prot": {
+		"label": "防护系",
+		"short": "防护",
+		"subtitle": "铁壁减伤 · 震荡大跳 · 精准盾反",
+		"color": Color(0.36, 0.80, 1.0),
+	},
 }
 
 const TALENTS := [
-	# 武器系（左列：Tier 1 -> Tier 4 终极基石）
+	# -------------------- 武器系 ARMS（13 节点 · 40 点） --------------------
+	{
+		"id": "mortal_mastery",
+		"tree": "arms",
+		"tier": 1,
+		"col": 0,
+		"name": "武器专精",
+		"skill_tag": "核心",
+		"max_rank": 5,
+		"costs": [8, 10, 12, 15, 18],
+		"desc": "锤炼双手武器技艺，永久提升基础攻击力。",
+		"rank_lines": ["攻击力 +4%", "攻击力 +8%", "攻击力 +12%", "攻击力 +16%", "攻击力 +20%"],
+	},
 	{
 		"id": "war_ready",
 		"tree": "arms",
 		"tier": 1,
+		"col": 1,
 		"name": "怒意初燃",
-		"max_rank": 2,
-		"costs": [20, 35],
-		"desc": "开局自带 +25 / +50 初始怒气，更快进入过载与天神下凡。",
+		"skill_tag": "核心",
+		"max_rank": 5,
+		"costs": [8, 10, 12, 15, 18],
+		"desc": "开局立刻获得额外初始怒气，更快启动高暴击与天神下凡。",
+		"rank_lines": ["初始怒气 +12", "初始怒气 +24", "初始怒气 +36", "初始怒气 +48", "初始怒气 +60"],
 	},
 	{
-		"id": "mortal_mastery",
+		"id": "charge_haste",
+		"tree": "arms",
+		"tier": 1,
+		"col": 2,
+		"name": "疾行冲锋",
+		"skill_tag": "冲锋",
+		"max_rank": 3,
+		"costs": [10, 14, 18],
+		"desc": "缩短【冲锋】冷却时间，并提高冲锋命中时的怒气获取。",
+		"rank_lines": ["冲锋CD -0.6s · 额外 +3 怒", "冲锋CD -1.2s · 额外 +6 怒", "冲锋CD -1.8s · 额外 +9 怒"],
+	},
+	{
+		"id": "deep_wounds",
 		"tree": "arms",
 		"tier": 2,
-		"name": "致死专精",
-		"max_rank": 2,
-		"costs": [30, 50],
-		"desc": "基础攻击力 +10% / +20%，流血伤害额外强化。",
+		"col": 0,
+		"req_id": "mortal_mastery",
+		"name": "重伤流血",
+		"skill_tag": "核心",
+		"max_rank": 5,
+		"costs": [12, 15, 19, 23, 28],
+		"desc": "开启【致死重劈】撕裂流血效果！命中施加 3 秒持续流血伤害。",
+		"rank_lines": ["解锁流血（22% 攻击/3s）", "流血提至 32% 攻击/3s", "流血提至 42% 攻击/3s", "流血提至 52% 攻击/3s", "流血提至 62% 攻击/3s"],
+	},
+	{
+		"id": "charge_interrupt",
+		"tree": "arms",
+		"tier": 2,
+		"col": 1,
+		"is_unlock": true,
+		"name": "拳击冲撞",
+		"skill_tag": "冲锋",
+		"max_rank": 1,
+		"costs": [18],
+		"desc": "★ 开启【冲锋】打断读条能力！撞击可打断施法并眩晕 1.5s，且冲锋自动优先索敌读条怪。",
+		"rank_lines": ["开启冲锋打断（眩晕 1.5s + 优先索敌读条）"],
+	},
+	{
+		"id": "charge_sunder",
+		"tree": "arms",
+		"tier": 2,
+		"col": 2,
+		"req_id": "charge_haste",
+		"name": "破甲突袭",
+		"skill_tag": "冲锋",
+		"max_rank": 3,
+		"costs": [14, 19, 25],
+		"desc": "开启【冲锋】定身与破甲效果！命中定身目标并使其受到伤害 +25%。",
+		"rank_lines": ["定身 0.8s · 破甲 2.5s", "定身 1.1s · 破甲 4.0s", "定身 1.4s · 破甲 5.5s"],
+	},
+	{
+		"id": "charge_interrupt_mastery",
+		"tree": "arms",
+		"tier": 3,
+		"col": 1,
+		"req_id": "charge_interrupt",
+		"name": "战术反制",
+		"skill_tag": "冲锋",
+		"max_rank": 3,
+		"costs": [18, 24, 30],
+		"desc": "强化【冲锋】成功打断读条的收益：额外产怒、延长眩晕并返还剩余冷却。",
+		"rank_lines": ["打断 +8 怒 · 眩晕 +0.3s · 返25%CD", "打断 +16 怒 · 眩晕 +0.6s · 返40%CD", "打断 +24 怒 · 眩晕 +0.9s · 返55%CD"],
+	},
+	{
+		"id": "charge_shield_break",
+		"tree": "arms",
+		"tier": 3,
+		"col": 2,
+		"req_id": "charge_sunder",
+		"is_unlock": true,
+		"name": "碎盾冲锋",
+		"skill_tag": "冲锋",
+		"max_rank": 1,
+		"costs": [24],
+		"desc": "★ 开启【冲锋】破盾能力！撞击铁盾兵立刻击碎正面格挡并使其破防眩晕 2.2s（易伤 +40%）。",
+		"rank_lines": ["开启冲锋破盾（破防眩晕 2.2s · 易伤 +40%）"],
+	},
+	{
+		"id": "execute_power",
+		"tree": "arms",
+		"tier": 3,
+		"col": 3,
+		"name": "处决精通",
+		"skill_tag": "斩杀",
+		"max_rank": 5,
+		"costs": [16, 21, 26, 32, 38],
+		"desc": "强化【斩杀】伤害倍率与瞬移突袭距离。",
+		"rank_lines": ["斩杀伤 +10% · 距离 +20", "斩杀伤 +20% · 距离 +40", "斩杀伤 +30% · 距离 +60", "斩杀伤 +40% · 距离 +80", "斩杀伤 +50% · 距离 +100"],
 	},
 	{
 		"id": "sudden_death",
 		"tree": "arms",
-		"tier": 3,
+		"tier": 4,
+		"col": 0,
+		"req_id": "deep_wounds",
 		"name": "猝死",
+		"skill_tag": "斩杀",
+		"max_rank": 3,
+		"costs": [24, 32, 42],
+		"desc": "普攻命中时有概率立刻解锁 1 次无视血线的免费【斩杀】（持续 3.5s）。",
+		"rank_lines": ["普攻 6% 触发免费斩杀", "普攻 12% 触发免费斩杀", "普攻 18% 触发免费斩杀"],
+	},
+	{
+		"id": "execute_threshold",
+		"tree": "arms",
+		"tier": 4,
+		"col": 3,
+		"req_id": "execute_power",
+		"name": "死神镰刀",
+		"skill_tag": "斩杀",
+		"max_rank": 3,
+		"costs": [24, 32, 42],
+		"desc": "提高【斩杀】触发血线，且 1 级即开启【斩杀】直接拆解引爆中的自爆尸！",
+		"rank_lines": ["开启斩杀拆弹 · 血线 +4%", "血线 +8%（基础 28%）", "血线 +12%（基础 32%）"],
+	},
+	{
+		"id": "execute_chain_cdr",
+		"tree": "arms",
+		"tier": 5,
+		"col": 3,
+		"req_id": "execute_threshold",
+		"name": "杀戮节奏",
+		"skill_tag": "斩杀",
 		"max_rank": 2,
-		"costs": [35, 55],
-		"desc": "普攻命中时 8% / 16% 概率立刻解锁一次无视血线的【斩杀】。",
+		"costs": [32, 46],
+		"desc": "【斩杀】成功击杀目标时，立刻缩短全技能冷却并额外获取怒气。",
+		"rank_lines": ["斩杀击杀全CD -0.8s · +8 怒", "斩杀击杀全CD -1.6s · +16 怒"],
 	},
 	{
 		"id": "double_time",
 		"tree": "arms",
-		"tier": 4,
+		"tier": 6,
+		"col": 2,
+		"req_id": "charge_shield_break",
 		"is_capstone": true,
 		"name": "再度冲锋",
+		"skill_tag": "冲锋",
 		"max_rank": 1,
-		"costs": [45],
-		"desc": "【冲锋】获得 2 层充能，连续打断与跨图赶路神器！",
+		"costs": [55],
+		"desc": "★ 武器系基石：【冲锋】获得 2 层充能，且冲锋伤害 +45%、必然暴击！",
+		"rank_lines": ["冲锋 2 层充能 · 冲锋必暴 +45% 伤害"],
 	},
-	# 狂暴系（中列：Tier 1 -> Tier 4 终极基石）
+
+	# -------------------- 狂暴系 FURY（13 节点 · 42 点） --------------------
+	{
+		"id": "cruelty",
+		"tree": "fury",
+		"tier": 1,
+		"col": 0,
+		"name": "残忍本能",
+		"skill_tag": "核心",
+		"max_rank": 5,
+		"costs": [8, 10, 12, 15, 18],
+		"desc": "经典狂暴战起手天赋，永久提高全技能与普攻暴击率。",
+		"rank_lines": ["暴击率 +2%", "暴击率 +4%", "暴击率 +6%", "暴击率 +8%", "暴击率 +10%"],
+	},
+	{
+		"id": "flurry",
+		"tree": "fury",
+		"tier": 1,
+		"col": 1,
+		"name": "乱舞疾攻",
+		"skill_tag": "核心",
+		"max_rank": 5,
+		"costs": [8, 10, 12, 15, 18],
+		"desc": "永久提高普攻挥砍速度，更频繁触发三连致死重劈与产怒。",
+		"rank_lines": ["普攻攻速 +5%", "普攻攻速 +10%", "普攻攻速 +15%", "普攻攻速 +20%", "普攻攻速 +25%"],
+	},
 	{
 		"id": "enraged_regen",
 		"tree": "fury",
 		"tier": 1,
-		"name": "狂怒回复",
-		"max_rank": 2,
-		"costs": [25, 40],
-		"desc": "乘胜追击回血提至 15% / 20%，触发冷却缩短 0.8s / 1.5s。",
+		"col": 3,
+		"name": "乘胜追击",
+		"skill_tag": "核心",
+		"max_rank": 3,
+		"costs": [10, 14, 18],
+		"desc": "开启击杀回复【乘胜追击】！击杀敌人立刻恢复生命并随等级缩短触发冷却。",
+		"rank_lines": ["解锁击杀回血 8%（3.5s 冷却）", "击杀回血 14%（2.5s 冷却）", "击杀回血 20%（1.5s 冷却）"],
+	},
+	{
+		"id": "whirlwind_power",
+		"tree": "fury",
+		"tier": 2,
+		"col": 0,
+		"req_id": "cruelty",
+		"name": "旋风利刃",
+		"skill_tag": "大风车",
+		"max_rank": 5,
+		"costs": [12, 15, 19, 23, 28],
+		"desc": "强化【大风车】每段旋转伤害，并同步扩大旋风覆盖半径。",
+		"rank_lines": ["风车伤 +8% · 范围 +4%", "风车伤 +16% · 范围 +8%", "风车伤 +24% · 范围 +12%", "风车伤 +32% · 范围 +16%", "风车伤 +40% · 范围 +20%"],
+	},
+	{
+		"id": "whirlwind_overload",
+		"tree": "fury",
+		"tier": 2,
+		"col": 2,
+		"is_unlock": true,
+		"name": "过载风暴",
+		"skill_tag": "大风车",
+		"max_rank": 1,
+		"costs": [18],
+		"desc": "★ 开启【大风车】过载机制！怒气 ≥80 或天神下凡期间释放，范围 +25%、伤害 +18% 且命中附加灼裂流血！",
+		"rank_lines": ["开启 80 怒过载大风车（范围+25% · 伤+18% · 流血）"],
 	},
 	{
 		"id": "whirlwind_fury",
 		"tree": "fury",
 		"tier": 2,
-		"name": "旋风狂怒",
-		"max_rank": 2,
-		"costs": [30, 50],
-		"desc": "【大风车】冷却缩短 1.2s / 2.4s，旋转期间移速 +15% / +30%。",
+		"col": 3,
+		"name": "旋风疾步",
+		"skill_tag": "大风车",
+		"max_rank": 3,
+		"costs": [14, 19, 25],
+		"desc": "缩短【大风车】冷却时间，并大幅提升旋转割草期间的追击移速。",
+		"rank_lines": ["风车CD -0.9s · 移速 +12%", "风车CD -1.8s · 移速 +24%", "风车CD -2.7s · 移速 +36%"],
 	},
 	{
-		"id": "avatar_extend",
+		"id": "anger_management",
 		"tree": "fury",
 		"tier": 3,
-		"name": "天神延绵",
-		"max_rank": 2,
-		"costs": [35, 55],
-		"desc": "【天神下凡】持续 +1.5s / +3.0s，怒气获取 +15% / +30%。",
+		"col": 1,
+		"name": "怒气掌控",
+		"skill_tag": "天神",
+		"max_rank": 5,
+		"costs": [16, 21, 26, 32, 38],
+		"desc": "提升全来源怒气获取效率，且脱战期间怒气衰减速度减半。",
+		"rank_lines": ["怒气获取 +8% · 衰减减半", "怒气获取 +16% · 衰减减半", "怒气获取 +24% · 衰减减半", "怒气获取 +32% · 衰减减半", "怒气获取 +40% · 衰减减半"],
+	},
+	{
+		"id": "whirlwind_leap_cdr",
+		"tree": "fury",
+		"tier": 3,
+		"col": 2,
+		"req_id": "whirlwind_overload",
+		"name": "狂风蓄势",
+		"skill_tag": "大风车",
+		"max_rank": 3,
+		"costs": [18, 24, 30],
+		"desc": "开启【大风车】暴击联动！大风车每次暴击缩短【大跳】冷却并额外回复怒气。",
+		"rank_lines": ["风车暴击大跳 -0.15s · +1 怒", "风车暴击大跳 -0.30s · +2 怒", "风车暴击大跳 -0.45s · +3 怒"],
+	},
+	{
+		"id": "whirlwind_duration",
+		"tree": "fury",
+		"tier": 3,
+		"col": 3,
+		"req_id": "whirlwind_fury",
+		"name": "不息旋风",
+		"skill_tag": "大风车",
+		"max_rank": 3,
+		"costs": [18, 24, 30],
+		"desc": "延长【大风车】旋转持续时间，且每次旋转命中按最大生命吸血。",
+		"rank_lines": ["风车时长 +0.35s · 命中吸0.4%血", "风车时长 +0.70s · 命中吸0.8%血", "风车时长 +1.05s · 命中吸1.2%血"],
 	},
 	{
 		"id": "bloodbath",
 		"tree": "fury",
 		"tier": 4,
-		"is_capstone": true,
+		"col": 0,
+		"req_id": "whirlwind_power",
 		"name": "浴血奋战",
-		"max_rank": 1,
-		"costs": [50],
-		"desc": "全技能与普攻暴击伤害倍率从 185% 提高至 215%。",
+		"skill_tag": "核心",
+		"max_rank": 3,
+		"costs": [24, 32, 42],
+		"desc": "全面强化暴击爆发，大幅提升全技能与普攻暴击伤害倍率。",
+		"rank_lines": ["暴击伤害 +12%（197%）", "暴击伤害 +24%（209%）", "暴击伤害 +36%（221%）"],
 	},
-	# 防护系（右列：Tier 1 -> Tier 4 终极基石）
+	{
+		"id": "avatar_extend",
+		"tree": "fury",
+		"tier": 4,
+		"col": 1,
+		"req_id": "anger_management",
+		"name": "天神延绵",
+		"skill_tag": "天神",
+		"max_rank": 3,
+		"costs": [24, 32, 42],
+		"desc": "延长【天神下凡】变身持续时间，并额外强化变身期间的技能冷却加速。",
+		"rank_lines": ["天神 +1.2s · 冷却加速 +15%", "天神 +2.4s · 冷却加速 +30%", "天神 +3.6s · 冷却加速 +45%"],
+	},
+	{
+		"id": "avatar_waves",
+		"tree": "fury",
+		"tier": 5,
+		"col": 1,
+		"req_id": "avatar_extend",
+		"name": "泰坦剑气",
+		"skill_tag": "天神",
+		"max_rank": 2,
+		"costs": [32, 46],
+		"desc": "开启【天神下凡】远程剑气波！变身期间周期性向前劈出穿透金光剑气。",
+		"rank_lines": ["每 1.6s 劈出 120% 穿透剑气", "每 1.1s 劈出 165% 穿透剑气"],
+	},
+	{
+		"id": "titan_fury",
+		"tree": "fury",
+		"tier": 6,
+		"col": 0,
+		"req_id": "bloodbath",
+		"is_capstone": true,
+		"name": "战神狂怒",
+		"skill_tag": "大风车",
+		"max_rank": 1,
+		"costs": [55],
+		"desc": "★ 狂暴系基石：大风车暴击叠 +4% 伤害至本轮结束（最高 +40%），且触发【天神下凡】瞬间立刻重置大风车冷却！",
+		"rank_lines": ["风车暴击叠伤至 +40% · 天神秒刷新大风车"],
+	},
+
+	# -------------------- 防护系 PROT（13 节点 · 40 点） --------------------
 	{
 		"id": "toughness",
 		"tree": "prot",
 		"tier": 1,
+		"col": 0,
 		"name": "钢铁之躯",
-		"max_rank": 2,
-		"costs": [20, 35],
-		"desc": "最大生命值永久 +15% / +30%。",
+		"skill_tag": "核心",
+		"max_rank": 5,
+		"costs": [8, 10, 12, 15, 18],
+		"desc": "百炼体魄，永久提高战士最大生命值。",
+		"rank_lines": ["最大生命 +7%", "最大生命 +14%", "最大生命 +21%", "最大生命 +28%", "最大生命 +35%"],
+	},
+	{
+		"id": "iron_wall",
+		"tree": "prot",
+		"tier": 1,
+		"col": 1,
+		"name": "铁壁护甲",
+		"skill_tag": "核心",
+		"max_rank": 5,
+		"costs": [8, 10, 12, 15, 18],
+		"desc": "厚重板甲常驻生效，降低受到的所有伤害。",
+		"rank_lines": ["常驻减伤 3%", "常驻减伤 6%", "常驻减伤 9%", "常驻减伤 12%", "常驻减伤 15%"],
+	},
+	{
+		"id": "leap_cooldown",
+		"tree": "prot",
+		"tier": 1,
+		"col": 3,
+		"name": "轻盈跃步",
+		"skill_tag": "大跳",
+		"max_rank": 3,
+		"costs": [10, 14, 18],
+		"desc": "缩短【大跳】冷却时间，并提高大跳落地时的怒气获取。",
+		"rank_lines": ["大跳CD -1.0s · 额外 +4 怒", "大跳CD -2.0s · 额外 +8 怒", "大跳CD -3.0s · 额外 +12 怒"],
+	},
+	{
+		"id": "reflect_perfect",
+		"tree": "prot",
+		"tier": 2,
+		"col": 0,
+		"is_unlock": true,
+		"name": "精准弹反",
+		"skill_tag": "盾反",
+		"max_rank": 1,
+		"costs": [18],
+		"desc": "★ 开启【盾反】0.45s 精准弹反窗口！可反弹整轮法术齐射、弹反近战与红圈，触发 +20 怒并强化下次【致死重劈】。",
+		"rank_lines": ["开启 0.45s 精准弹反（反弹齐射/近战/红圈 +20怒）"],
+	},
+	{
+		"id": "leap_impact",
+		"tree": "prot",
+		"tier": 2,
+		"col": 2,
+		"name": "震荡践踏",
+		"skill_tag": "大跳",
+		"max_rank": 5,
+		"costs": [12, 15, 19, 23, 28],
+		"desc": "开启【大跳】落地击退，并大幅强化大跳落地伤害与冲击波范围。",
+		"rank_lines": ["解锁击退 · 伤 +10% · 范围 +5%", "伤 +20% · 范围 +10%", "伤 +30% · 范围 +15%", "伤 +40% · 范围 +20%", "伤 +50% · 范围 +25%"],
 	},
 	{
 		"id": "bounding_stride",
 		"tree": "prot",
 		"tier": 2,
+		"col": 3,
+		"req_id": "leap_cooldown",
 		"name": "腾跃步伐",
-		"max_rank": 2,
-		"costs": [30, 50],
-		"desc": "【大跳】冷却缩短 1.5s / 3.0s，落地获得 2 秒 +35% 移速爆发。",
+		"skill_tag": "大跳",
+		"max_rank": 3,
+		"costs": [14, 19, 25],
+		"desc": "开启【大跳】落地爆发移速（2s）与吸收护盾（3s）。",
+		"rank_lines": ["落地加速 +25% · 6% 生命护盾", "落地加速 +35% · 12% 生命护盾", "落地加速 +45% · 18% 生命护盾"],
+	},
+	{
+		"id": "reflect_stagger",
+		"tree": "prot",
+		"tier": 3,
+		"col": 0,
+		"req_id": "reflect_perfect",
+		"is_unlock": true,
+		"name": "盾反破防",
+		"skill_tag": "盾反",
+		"max_rank": 1,
+		"costs": [24],
+		"desc": "★ 开启【盾反】破防与拆爆！精准弹反重劈或高危法术使敌人破防眩晕 2.5s（易伤 +40%），弹反自爆尸可反炸清场。",
+		"rank_lines": ["开启盾反破防（2.5s 眩晕+40%易伤）与弹反自爆清场"],
+	},
+	{
+		"id": "shield_barrier",
+		"tree": "prot",
+		"tier": 3,
+		"col": 1,
+		"req_id": "iron_wall",
+		"name": "不屈盾墙",
+		"skill_tag": "盾反",
+		"max_rank": 3,
+		"costs": [18, 24, 30],
+		"desc": "提高【盾反】开启期间的减伤比例，并延长盾反持续时间。",
+		"rank_lines": ["盾反减伤 58% · 持续 +0.25s", "盾反减伤 66% · 持续 +0.50s", "盾反减伤 74% · 持续 +0.75s"],
+	},
+	{
+		"id": "leap_stun",
+		"tree": "prot",
+		"tier": 3,
+		"col": 2,
+		"req_id": "leap_impact",
+		"name": "裂地震晕",
+		"skill_tag": "大跳",
+		"max_rank": 3,
+		"costs": [18, 24, 30],
+		"desc": "开启【大跳】落地震晕！眩晕范围内非 Boss 敌人并施加 3s 破甲易伤。",
+		"rank_lines": ["落地眩晕 0.8s · 破甲 3s", "落地眩晕 1.3s · 破甲 3s", "落地眩晕 1.8s · 破甲 3s"],
 	},
 	{
 		"id": "spell_mastery",
 		"tree": "prot",
-		"tier": 3,
+		"tier": 4,
+		"col": 0,
+		"req_id": "reflect_stagger",
 		"name": "反射大师",
+		"skill_tag": "盾反",
+		"max_rank": 3,
+		"costs": [24, 32, 42],
+		"desc": "延长精准【盾反】判定窗口，且每次精准弹反立刻回复最大生命值。",
+		"rank_lines": ["精准窗口 +0.10s · 弹反回血 6%", "精准窗口 +0.20s · 弹反回血 12%", "精准窗口 +0.30s · 弹反回血 18%"],
+	},
+	{
+		"id": "reflect_cd",
+		"tree": "prot",
+		"tier": 4,
+		"col": 1,
+		"req_id": "shield_barrier",
+		"name": "壁垒戒备",
+		"skill_tag": "盾反",
+		"max_rank": 5,
+		"costs": [20, 26, 33, 40, 48],
+		"desc": "缩短【盾反】冷却时间，并大幅强化反弹法术与反击伤害。",
+		"rank_lines": ["盾反CD -0.5s · 反弹伤 +15%", "盾反CD -1.0s · 反弹伤 +30%", "盾反CD -1.5s · 反弹伤 +45%", "盾反CD -2.0s · 反弹伤 +60%", "盾反CD -2.5s · 反弹伤 +75%"],
+	},
+	{
+		"id": "reflect_thorns",
+		"tree": "prot",
+		"tier": 5,
+		"col": 0,
+		"req_id": "spell_mastery",
+		"name": "复仇盾猛",
+		"skill_tag": "盾反",
 		"max_rank": 2,
-		"costs": [30, 50],
-		"desc": "精准盾反窗口 +0.15s / +0.30s，精准弹反额外回血 8% / 16%。",
+		"costs": [32, 46],
+		"desc": "精准【盾反】自动爆发 140 范围震荡冲击波，并立刻返还盾反冷却。",
+		"rank_lines": ["精准弹反爆 120% 冲击波 · 盾反CD -1.2s", "精准弹反爆 180% 冲击波 · 盾反CD -2.4s"],
 	},
 	{
 		"id": "last_stand",
 		"tree": "prot",
-		"tier": 4,
+		"tier": 6,
+		"col": 1,
+		"req_id": "reflect_cd",
 		"is_capstone": true,
 		"name": "破釜沉舟",
+		"skill_tag": "核心",
 		"max_rank": 1,
-		"costs": [60],
-		"desc": "每局 1 次免死：受致命伤锁血并立刻回复 35% 生命 + 3 秒护盾 + 满怒天神下凡！",
+		"costs": [55],
+		"desc": "★ 防护系基石：每局 1 次免死：受致命伤锁血并立刻回复 35% 生命 + 3 秒护盾 + 满怒天神下凡！",
+		"rank_lines": ["每局 1 次免死锁血 · 35% 回血 · 护盾 + 天神下凡"],
 	},
 ]
 
-# ======================== v0.5 无限巅峰等级（21/21 天赋满级后解锁） ========================
+# ======================== v0.5 无限巅峰等级（累计投入 40 点天赋解锁） ========================
 
 const PARAGON_STATS := [
 	{
@@ -632,7 +1057,7 @@ var auto_salvage_rank: int = 0 # 0=关, 1=自动拆白装, 2=自动拆白/绿, 3
 var total_boss_kills: int = 0
 var next_gear_uid: int = 1
 var unseen_gear_uids: Array[String] = []
-var valor_points: int = 30 # 开局赠送 30 勇气点，方便立即可点第 1 个天赋体验！
+var valor_points: int = 45 # 开局赠送 45 勇气点，立刻可点满 T1 前置并解锁首个核心技能特效（如冲锋打断）！
 var highest_key_cleared: int = 0
 var current_key_level: int = 1
 var max_key_unlocked: int = 1
@@ -661,10 +1086,13 @@ func _ready() -> void:
 func get_talent_rank(talent_id: String) -> int:
 	return int(talent_ranks.get(talent_id, 0))
 
+func has_talent(talent_id: String) -> bool:
+	return get_talent_rank(talent_id) > 0
+
 func get_spent_talent_points() -> int:
 	var total := 0
-	for v in talent_ranks.values():
-		total += int(v)
+	for t in TALENTS:
+		total += get_talent_rank(str(t["id"]))
 	return total
 
 func get_max_talent_points() -> int:
@@ -673,40 +1101,130 @@ func get_max_talent_points() -> int:
 		total += int(t["max_rank"])
 	return total
 
+func get_tree_spent_points(tree_id: String) -> int:
+	var total := 0
+	for t in TALENTS:
+		if str(t["tree"]) == tree_id:
+			total += get_talent_rank(str(t["id"]))
+	return total
+
+func get_tree_max_points(tree_id: String) -> int:
+	var total := 0
+	for t in TALENTS:
+		if str(t["tree"]) == tree_id:
+			total += int(t["max_rank"])
+	return total
+
+static func get_talents_in_tree(tree_id: String) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for t in TALENTS:
+		if str(t["tree"]) == tree_id:
+			out.append(t)
+	return out
+
+static func get_tier_required_points(tier: int) -> int:
+	var idx := clampi(tier - 1, 0, TALENT_TIER_REQ_POINTS.size() - 1)
+	return int(TALENT_TIER_REQ_POINTS[idx])
+
+func is_talent_unlocked(talent_id: String) -> bool:
+	var t := get_talent_by_id(talent_id)
+	if t.is_empty():
+		return false
+	var tree_id := str(t["tree"])
+	var req_pts := get_tier_required_points(int(t.get("tier", 1)))
+	if get_tree_spent_points(tree_id) < req_pts:
+		return false
+	var req_id := str(t.get("req_id", ""))
+	if req_id != "":
+		var req_r := maxi(1, int(t.get("req_rank", 1)))
+		if get_talent_rank(req_id) < req_r:
+			return false
+	return true
+
+func get_talent_lock_reason(talent_id: String) -> String:
+	var t := get_talent_by_id(talent_id)
+	if t.is_empty():
+		return ""
+	var tree_id := str(t["tree"])
+	var tree_lbl := str(TALENT_TREES[tree_id]["label"])
+	var req_pts := get_tier_required_points(int(t.get("tier", 1)))
+	var spent := get_tree_spent_points(tree_id)
+	if spent < req_pts:
+		return "需在%s累计投入 %d 点（当前 %d/%d）" % [tree_lbl, req_pts, spent, req_pts]
+	var req_id := str(t.get("req_id", ""))
+	if req_id != "":
+		var req_r := maxi(1, int(t.get("req_rank", 1)))
+		if get_talent_rank(req_id) < req_r:
+			var pt := get_talent_by_id(req_id)
+			var pname := str(pt.get("name", req_id))
+			return "需先点亮前置天赋【%s】" % pname
+	return ""
+
 func are_all_talents_maxed() -> bool:
 	return get_spent_talent_points() >= get_max_talent_points()
+
+func is_paragon_unlocked() -> bool:
+	return get_spent_talent_points() >= PARAGON_UNLOCK_POINTS
 
 func get_talent_next_cost(talent_id: String) -> int:
 	var t := get_talent_by_id(talent_id)
 	if t.is_empty():
 		return -1
 	var rank := get_talent_rank(talent_id)
-	var max_r: int = t["max_rank"]
+	var max_r: int = int(t["max_rank"])
 	if rank >= max_r:
 		return -1
 	var costs: Array = t["costs"]
 	return int(costs[rank])
 
+func can_upgrade_talent(talent_id: String) -> bool:
+	if not is_talent_unlocked(talent_id):
+		return false
+	var cost := get_talent_next_cost(talent_id)
+	return cost > 0 and valor_points >= cost
+
 func can_upgrade_any_talent() -> bool:
 	for t in TALENTS:
-		var cost := get_talent_next_cost(t["id"])
-		if cost > 0 and valor_points >= cost:
+		if can_upgrade_talent(str(t["id"])):
+			return true
+	return false
+
+func can_upgrade_any_talent_in_tree(tree_id: String) -> bool:
+	for t in TALENTS:
+		if str(t["tree"]) == tree_id and can_upgrade_talent(str(t["id"])):
 			return true
 	return false
 
 func try_upgrade_talent(talent_id: String) -> bool:
-	var cost := get_talent_next_cost(talent_id)
-	if cost <= 0 or valor_points < cost:
+	if not can_upgrade_talent(talent_id):
 		return false
+	var cost := get_talent_next_cost(talent_id)
 	valor_points -= cost
 	talent_ranks[talent_id] = get_talent_rank(talent_id) + 1
 	save_progress()
 	return true
 
+func refund_tree_talents(tree_id: String) -> int:
+	var refunded := 0
+	for t in TALENTS:
+		if str(t["tree"]) != tree_id:
+			continue
+		var tid: String = str(t["id"])
+		var rank := get_talent_rank(tid)
+		var costs: Array = t["costs"]
+		for r in range(rank):
+			if r < costs.size():
+				refunded += int(costs[r])
+		talent_ranks.erase(tid)
+	if refunded > 0:
+		valor_points += refunded
+		save_progress()
+	return refunded
+
 func refund_all_talents() -> int:
 	var refunded := 0
 	for t in TALENTS:
-		var tid: String = t["id"]
+		var tid: String = str(t["id"])
 		var rank := get_talent_rank(tid)
 		var costs: Array = t["costs"]
 		for r in range(rank):
@@ -730,10 +1248,10 @@ func get_paragon_next_cost() -> int:
 	return 40 + get_paragon_total_level() * 12
 
 func can_upgrade_paragon() -> bool:
-	return are_all_talents_maxed() and valor_points >= get_paragon_next_cost()
+	return is_paragon_unlocked() and valor_points >= get_paragon_next_cost()
 
 func try_upgrade_paragon(stat_id: String) -> bool:
-	if not are_all_talents_maxed():
+	if not is_paragon_unlocked():
 		return false
 	var valid := false
 	for s in PARAGON_STATS:
@@ -1705,6 +2223,7 @@ func save_progress() -> void:
 		"audio_mode": audio_mode,
 		"left_handed": left_handed,
 		"best_times": best_times,
+		"talent_schema_version": TALENT_SCHEMA_VERSION,
 		"talent_ranks": talent_ranks,
 		"paragon_ranks": paragon_ranks,
 		"spec_boss_scores": spec_boss_scores,
@@ -1777,8 +2296,25 @@ func load_progress() -> void:
 	left_handed = bool(data.get("left_handed", left_handed))
 	if data.has("best_times") and data["best_times"] is Dictionary:
 		best_times = data["best_times"]
+	var saved_t_ver := int(data.get("talent_schema_version", 1))
 	if data.has("talent_ranks") and data["talent_ranks"] is Dictionary:
-		talent_ranks = data["talent_ranks"]
+		if saved_t_ver < TALENT_SCHEMA_VERSION:
+			# 旧版 12 节点天赋树无损迁移：100% 返还已投入勇气，供玩家自由体验全新 39 节点魔兽天赋树
+			var legacy_refund := 0
+			var old_ranks: Dictionary = data["talent_ranks"]
+			for old_id in old_ranks.keys():
+				var r := int(old_ranks.get(old_id, 0))
+				if LEGACY_TALENT_COSTS.has(old_id):
+					var c_arr: Array = LEGACY_TALENT_COSTS[old_id]
+					for i in range(r):
+						if i < c_arr.size():
+							legacy_refund += int(c_arr[i])
+			valor_points += legacy_refund
+			if highest_key_cleared == 0 and valor_points < 45:
+				valor_points = 45
+			talent_ranks.clear()
+		else:
+			talent_ranks = data["talent_ranks"]
 	if data.has("paragon_ranks") and data["paragon_ranks"] is Dictionary:
 		paragon_ranks = data["paragon_ranks"]
 	if data.has("spec_boss_scores") and data["spec_boss_scores"] is Dictionary:

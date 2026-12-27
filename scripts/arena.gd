@@ -1296,7 +1296,8 @@ func _check_warrior_procs() -> void:
 		vfx_items.append(VfxItem.make_shockwave(warrior.pos, 24.0, 198.0, Color(1.0, 0.78, 0.22), 0.48, 11.0))
 		vfx_items.append(VfxItem.make_light_burst(warrior.pos, 180.0, Color(1.0, 0.82, 0.30), 0.36))
 		_spawn_sparks(warrior.pos, 24, Color(1.0, 0.85, 0.30))
-		_spawn_floating_text(warrior.pos + Vector2(0, -64), "★ 满怒 · 天神下凡! ★", Color(1.0, 0.88, 0.25), 27, 1.4, 1.65, true)
+		var av_txt := "★ 天神下凡 · 风车重置! ★" if GameData.has_talent("titan_fury") else "★ 满怒 · 天神下凡! ★"
+		_spawn_floating_text(warrior.pos + Vector2(0, -64), av_txt, Color(1.0, 0.88, 0.25), 27, 1.4, 1.65, true)
 
 func _queue_action(action_name: String) -> void:
 	buffered_action = action_name
@@ -1324,11 +1325,18 @@ func _consume_buffered_action() -> void:
 
 func _check_contextual_tips(alive_enemies: Array[EnemyEntity]) -> void:
 	if not _seen_tips.has("parry_flash") and is_reflect_window_optimal():
-		_emit_tip("parry_flash", "头顶【◆ 盾反!】闪星时按【盾反】，弹反并破防易伤+40%！")
+		if warrior.has_perfect_reflect_unlocked():
+			var stag_tip := "并破防易伤+40%" if GameData.has_talent("reflect_stagger") else "触发精准反击+20怒"
+			_emit_tip("parry_flash", "头顶【◆ 盾反!】闪星时按【盾反】，弹反%s！" % stag_tip)
+		else:
+			_emit_tip("parry_flash", "高危攻击来袭！按【盾反】减伤反弹法术（防护天赋【精准弹反】可弹近战与齐射）")
 	if not _seen_tips.has("interrupt"):
 		for e in alive_enemies:
 			if e.is_casting and e.cast_interruptible:
-				_emit_tip("interrupt", "金色读条可打断！点【冲锋】立刻打断 +30怒并减半CD")
+				if GameData.has_talent("charge_interrupt"):
+					_emit_tip("interrupt", "金色读条可打断！点【冲锋】立刻打断并眩晕敌人")
+				else:
+					_emit_tip("interrupt", "敌方金色读条！点武器系【拳击冲撞】天赋可开启冲锋打断")
 				break
 	if not _seen_tips.has("priest"):
 		for e in alive_enemies:
@@ -1338,12 +1346,15 @@ func _check_contextual_tips(alive_enemies: Array[EnemyEntity]) -> void:
 	if not _seen_tips.has("leap_red"):
 		for e in alive_enemies:
 			if e.is_telegraphing:
-				_emit_tip("leap_red", "地面红圈蓄力！拖拽【大跳】躲避，或引爆前按【盾反】硬弹")
+				_emit_tip("leap_red", "地面红圈蓄力！拖拽【大跳】滞空躲避" + ("，或引爆前精准【盾反】硬弹" if warrior.has_perfect_reflect_unlocked() else ""))
 				break
 	if not _seen_tips.has("overload") and warrior.rage >= GameData.RAGE_OVERLOAD_THRESHOLD:
-		_emit_tip("overload", "怒气已达 80！点【大风车】触发过载（满 100 变身天神）")
+		if warrior.can_overload_bladestorm():
+			_emit_tip("overload", "怒气已达 80！点【大风车】触发过载风暴（满 100 变身天神）")
+		else:
+			_emit_tip("overload", "怒气满 100 触发天神下凡！狂暴天赋【过载风暴】可解锁 80 怒过载风车")
 	if not _seen_tips.has("execute") and find_execute_target() != null:
-		_emit_tip("execute", "敌人进入斩杀线！点上方红色【处决!】连环斩杀（可拆自爆）")
+		_emit_tip("execute", "敌人进入斩杀线！点上方红色【处决!】强力斩杀" + ("（已解锁拆自爆）" if GameData.has_talent("execute_threshold") else ""))
 
 func _emit_tip(tip_id: String, msg: String) -> void:
 	if _seen_tips.has(tip_id):
@@ -1406,6 +1417,15 @@ func _update_warrior(dt: float, alive_enemies: Array[EnemyEntity]) -> void:
 			warrior.avatar_wave_acc -= wave_interval
 			_fire_avatar_sword_wave(alive_enemies, dw_stars)
 
+	# 狂暴系天赋【泰坦剑气】：天神下凡期间周期性向前劈出穿透金光剑气
+	var aw_rank := GameData.get_talent_rank("avatar_waves")
+	if warrior.is_avatar_active() and aw_rank > 0:
+		var tw_interval := 1.1 if aw_rank >= 2 else 1.6
+		warrior.talent_wave_acc += dt
+		if warrior.talent_wave_acc >= tw_interval:
+			warrior.talent_wave_acc -= tw_interval
+			_fire_talent_avatar_wave(alive_enemies, aw_rank)
+
 	# v0.6 焚天旋风 7 件套：大风车与天神下凡期间每 0.6s 发射 2 道必暴焚天剑气
 	if GameData.has_set_bonus("whirlwind_set", 7) and (warrior.state == WarriorEntity.State.BLADESTORM or warrior.is_avatar_active()):
 		warrior.ww_set7_acc += dt
@@ -1447,6 +1467,18 @@ func _fire_avatar_sword_wave(alive_enemies: Array[EnemyEntity], dw_stars: int = 
 		wave.life = 1.0
 		projectiles.append(wave)
 	SfxManager.play("cleave", 0.08, -2.0)
+
+func _fire_talent_avatar_wave(alive_enemies: Array[EnemyEntity], aw_rank: int) -> void:
+	var target := _find_nearest_enemy(warrior.pos, alive_enemies)
+	var dir := (target.pos - warrior.pos).normalized() if target != null else Vector2(cos(warrior.facing_angle), sin(warrior.facing_angle))
+	if dir.length_squared() < 0.01:
+		dir = Vector2.UP
+	var dmg_mult := 1.65 if aw_rank >= 2 else 1.20
+	var wave := ProjectileEntity.new(ProjectileEntity.OwnerTeam.PLAYER, warrior.pos, dir * 510.0, warrior.atk * dmg_mult, 15.0, Color(1.0, 0.90, 0.36))
+	wave.piercing = true
+	wave.life = 1.0
+	projectiles.append(wave)
+	SfxManager.play("cleave", 0.10, -2.5)
 
 func _fire_whirlwind_set7_waves(alive_enemies: Array[EnemyEntity]) -> void:
 	var target := _find_nearest_enemy(warrior.pos, alive_enemies)
@@ -1526,6 +1558,7 @@ func _perform_auto_swing(primary: EnemyEntity) -> void:
 	var any_crit := false
 	var total_dealt := 0.0
 	var thunderfury_procced := false
+	var dw_rank := GameData.get_talent_rank("deep_wounds")
 	for e in _get_alive_enemies():
 		var to_e := e.pos - warrior.pos
 		if to_e.length() > arc_radius + e.radius:
@@ -1536,8 +1569,8 @@ func _perform_auto_swing(primary: EnemyEntity) -> void:
 			var res := _deal_warrior_damage(e, warrior.atk * mult, false, is_mortal)
 			total_dealt += float(res["damage"])
 			if is_mortal:
-				var bleed_mult := 1.0 + float(GameData.get_talent_rank("mortal_mastery")) * 0.35
-				e.apply_bleed(warrior.atk * 0.35 * bleed_mult, 3.0)
+				if dw_rank > 0:
+					e.apply_bleed(warrior.atk * (0.12 + float(dw_rank) * 0.10), 3.0)
 				_apply_micro_knockback(e, warrior.pos, 20.0)
 			else:
 				_apply_micro_knockback(e, warrior.pos, 6.0)
@@ -1551,9 +1584,9 @@ func _perform_auto_swing(primary: EnemyEntity) -> void:
 				_gain_rage(3.0)
 			hit_any = true
 
-	# v0.4 天赋【猝死】：普攻命中概率触发无视血线斩杀
+	# 武器系天赋【猝死】：普攻命中 6%/12%/18% 概率触发无视血线斩杀
 	var sd_rank := GameData.get_talent_rank("sudden_death")
-	if hit_any and sd_rank > 0 and warrior.free_execute_timer <= 0.0 and randf() < float(sd_rank) * 0.08:
+	if hit_any and sd_rank > 0 and warrior.free_execute_timer <= 0.0 and randf() < float(sd_rank) * 0.06:
 		warrior.free_execute_timer = 3.5
 		_spawn_floating_text(warrior.pos + Vector2(0, -60), "★ 猝死! 无视血线斩杀! ★", Color(1.0, 0.24, 0.34), 21, 1.05, 1.45)
 
@@ -1703,18 +1736,20 @@ func _find_best_charge_target() -> EnemyEntity:
 	var best_tactical_dist := INF
 	var best_any: EnemyEntity = null
 	var best_any_dist := INF
+	var can_int := GameData.has_talent("charge_interrupt")
+	var can_brk := GameData.has_talent("charge_shield_break")
 
 	for e in _get_alive_enemies():
 		var d := warrior.pos.distance_to(e.pos)
 		if d > GameData.CHARGE_RANGE + 140.0:
 			continue
-		if e.is_casting and e.cast_interruptible and d < best_caster_dist:
+		if can_int and e.is_casting and e.cast_interruptible and d < best_caster_dist:
 			best_caster = e
 			best_caster_dist = d
 		if (e.archetype == EnemyEntity.Archetype.GOBLIN or e.archetype == EnemyEntity.Archetype.CRYSTAL) and d < best_objective_dist:
 			best_objective = e
 			best_objective_dist = d
-		if (e.archetype == EnemyEntity.Archetype.PRIEST or e.has_frontal_shield()) and d < best_tactical_dist:
+		if (e.archetype == EnemyEntity.Archetype.PRIEST or (can_brk and e.has_frontal_shield())) and d < best_tactical_dist:
 			best_tactical = e
 			best_tactical_dist = d
 		if d < best_any_dist:
@@ -1756,7 +1791,9 @@ func _on_charge_impact() -> void:
 	warrior.state = WarriorEntity.State.AUTO_ATTACK
 	warrior.attack_timer = 0.08
 	warrior.apply_squash(1.26, 0.78)
-	_gain_rage(GameData.CHARGE_RAGE_GAIN)
+	var chg_haste_r := GameData.get_talent_rank("charge_haste")
+	var base_rage := GameData.CHARGE_RAGE_GAIN + float(chg_haste_r) * 3.0
+	_gain_rage(base_rage)
 
 	var charge_dir := (warrior.pos - warrior.charge_start).normalized()
 	if charge_dir.length_squared() < 0.01:
@@ -1768,24 +1805,44 @@ func _on_charge_impact() -> void:
 
 	var interrupted := false
 	var broke_shield := false
+	var applied_sunder := false
+	var int_mastery_r := GameData.get_talent_rank("charge_interrupt_mastery")
+	var sunder_r := GameData.get_talent_rank("charge_sunder")
+	var can_interrupt := GameData.has_talent("charge_interrupt")
+	var can_shield_break := GameData.has_talent("charge_shield_break")
+	var has_double_time := GameData.has_talent("double_time")
 	var target := warrior.charge_target
 	if target != null and target.is_alive():
 		var exec_set3 := GameData.has_set_bonus("executioner_set", 3)
-		target.root_timer = maxf(target.root_timer, GameData.CHARGE_ROOT_TIME)
-		target.sunder_timer = maxf(target.sunder_timer, 6.0 if exec_set3 else GameData.CHARGE_SUNDER_TIME)
+		if sunder_r > 0:
+			target.root_timer = maxf(target.root_timer, 0.5 + float(sunder_r) * 0.3)
+			target.sunder_timer = maxf(target.sunder_timer, maxf(6.0 if exec_set3 else 0.0, 1.0 + float(sunder_r) * 1.5))
+			applied_sunder = true
+		elif exec_set3:
+			target.sunder_timer = maxf(target.sunder_timer, 6.0)
+			applied_sunder = true
 		if target.archetype == EnemyEntity.Archetype.GOBLIN:
 			target.stun_timer = maxf(target.stun_timer, 1.35)
 			for _gi in range(2):
 				loot_orbs.append(LootOrb.new(LootOrb.Kind.GOLD, target.pos, float(8 + key_level * 3)))
 			_spawn_floating_text(target.pos + Vector2(0, -40), "★ 拦截爆金!", Color(1.0, 0.88, 0.24), 18, 0.9, 1.3)
 		if target.has_frontal_shield():
-			broke_shield = true
-			_stagger_enemy(target, 2.2, "冲锋破盾!")
-			_record_career_feat("interrupts_and_breaks", 1)
-			_record_career_feat("tactical_counters", 1)
-		interrupted = target.interrupt_cast(GameData.CHARGE_INTERRUPT_STUN)
-		var chg_mult := GameData.CHARGE_DMG_MULT * (1.25 if exec_set3 else 1.0)
-		_deal_warrior_damage(target, warrior.atk * chg_mult, false, true, false, false, false, true)
+			if can_shield_break:
+				broke_shield = true
+				_stagger_enemy(target, 2.2, "冲锋破盾!")
+				_record_career_feat("interrupts_and_breaks", 1)
+				_record_career_feat("tactical_counters", 1)
+			else:
+				_emit_tip("need_shield_break", "正面格挡！点武器系【碎盾冲锋】天赋可冲锋破盾")
+		if target.is_casting and target.cast_interruptible:
+			if can_interrupt:
+				var stun_dur := 1.5 + float(int_mastery_r) * 0.3
+				interrupted = target.interrupt_cast(stun_dur)
+			else:
+				_emit_tip("need_charge_int", "敌方读条！点武器系【拳击冲撞】天赋即可冲锋打断")
+				_spawn_floating_text(target.pos + Vector2(0, -46), "未开[拳击冲撞]打断", Color(0.86, 0.78, 0.56), 14, 0.85, 1.15)
+		var chg_mult := GameData.CHARGE_DMG_MULT * (1.25 if exec_set3 else 1.0) * (1.45 if has_double_time else 1.0)
+		_deal_warrior_damage(target, warrior.atk * chg_mult, has_double_time, true, false, false, false, can_shield_break)
 		_apply_micro_knockback(target, warrior.charge_start, 28.0)
 		_spawn_sparks(target.pos, 14, Color(1.0, 0.72, 0.22))
 		vfx_items.append(VfxItem.make_hit_star(target.pos, 52.0, Color(1.0, 0.84, 0.34), 0.18))
@@ -1821,8 +1878,13 @@ func _on_charge_impact() -> void:
 		_record_career_feat("interrupts_and_breaks", 1)
 		_record_career_feat("tactical_counters", 1)
 		add_combo_hit(2, 18.0)
-		_gain_rage(GameData.CHARGE_INTERRUPT_BONUS_RAGE)
-		warrior.refund_charge_cd_half()
+		var bonus_rage := float(int_mastery_r) * 8.0
+		if bonus_rage > 0.0:
+			_gain_rage(bonus_rage)
+		var cd_refund_table := [0.0, 0.25, 0.40, 0.55]
+		var cd_ratio := float(cd_refund_table[clampi(int_mastery_r, 0, 3)])
+		if cd_ratio > 0.0:
+			warrior.refund_charge_cd_ratio(cd_ratio)
 		SfxManager.play("interrupt", 0.03, 2.5)
 		_trigger_hitstop(0.062)
 		_add_shake(13.5)
@@ -1832,7 +1894,8 @@ func _on_charge_impact() -> void:
 		vfx_items.append(VfxItem.make_light_burst(warrior.pos, 130.0, Color(1.0, 0.92, 0.42), 0.28))
 		vfx_items.append(VfxItem.make_hit_star(warrior.pos, 82.0, Color(1.0, 0.96, 0.55), 0.24))
 		_spawn_sparks(warrior.pos, 18, Color(1.0, 0.92, 0.35))
-		_spawn_floating_text(warrior.pos + Vector2(0, -48), "★ 完美打断! +30怒", Color(1.0, 0.92, 0.28), 24, 1.15, 1.60, true)
+		var int_lbl := "★ 冲锋打断! +%d怒" % int(round(base_rage + bonus_rage))
+		_spawn_floating_text(warrior.pos + Vector2(0, -48), int_lbl, Color(1.0, 0.92, 0.28), 24, 1.15, 1.60, true)
 		if warrior.has_anima("intimidating_shout"):
 			vfx_items.append(VfxItem.make_shockwave(warrior.pos, 24.0, 175.0, Color(0.95, 0.28, 0.35), 0.36, 7.0))
 			for e in _get_alive_enemies():
@@ -1844,7 +1907,8 @@ func _on_charge_impact() -> void:
 		_trigger_hitstop(0.04)
 		_add_shake(8.5)
 		if not broke_shield:
-			_spawn_floating_text(warrior.pos + Vector2(0, -34), "+12怒 · 破甲", Color(1.0, 0.72, 0.28), 16, 0.8, 1.2)
+			var chg_tag := "+%d怒%s" % [int(round(base_rage)), " · 破甲" if applied_sunder else ""]
+			_spawn_floating_text(warrior.pos + Vector2(0, -34), chg_tag, Color(1.0, 0.72, 0.28), 16, 0.8, 1.2)
 
 	# v0.5 铭文【势能回流】：打断或破盾立刻缩短大风车与大跳 CD 2.0s
 	if (interrupted or broke_shield) and GameData.has_glyph("charge_momentum"):
@@ -1868,16 +1932,17 @@ func try_bladestorm(allow_buffer: bool = true) -> bool:
 			_queue_action("bladestorm")
 		return false
 
-	var overloaded := (warrior.rage >= GameData.RAGE_OVERLOAD_THRESHOLD) or warrior.is_avatar_active()
+	var overloaded := warrior.can_overload_bladestorm() and ((warrior.rage >= GameData.RAGE_OVERLOAD_THRESHOLD) or warrior.is_avatar_active())
 	_gain_rage(10.0 if overloaded else 6.0)
 
 	warrior.bladestorm_cd = warrior.get_bladestorm_cd_base()
 	warrior.state = WarriorEntity.State.BLADESTORM
 	warrior.bladestorm_overloaded = overloaded
-	warrior.bladestorm_timer = GameData.BLADESTORM_DURATION
+	warrior.bladestorm_timer = warrior.get_bladestorm_duration()
 	warrior.bladestorm_bonus_time = 0.0
 	warrior.bladestorm_tick_acc = 0.0
 	warrior.bladestorm_axe_acc = 0.0
+	warrior.titan_fury_spin_stacks = 0
 
 	if overloaded:
 		_record_career_feat("overloaded_spins", 1)
@@ -1923,6 +1988,7 @@ func _tick_bladestorm(dt: float, alive_enemies: Array[EnemyEntity]) -> void:
 
 	if warrior.bladestorm_timer <= 0.0:
 		warrior.state = WarriorEntity.State.AUTO_ADVANCE
+		warrior.titan_fury_spin_stacks = 0
 		if warrior.has_anima("finale_blast"):
 			var r := 155.0
 			vfx_items.append(VfxItem.make_shockwave(warrior.pos, 32.0, r, Color(1.0, 0.78, 0.20), 0.35, 9.0))
@@ -1948,12 +2014,17 @@ func _do_bladestorm_tick() -> void:
 	var lightning_procced := false
 	var bs_sunder := GameData.has_glyph("bs_sunder")
 	var bs_bloodspin := GameData.has_glyph("bs_bloodspin")
-	var spin_mult := 1.0 + warrior.get_gear_bonus("spin_dmg") + (0.30 if GameData.has_set_bonus("whirlwind_set", 3) else 0.0)
+	var ww_pow_r := GameData.get_talent_rank("whirlwind_power")
+	var ww_leap_r := GameData.get_talent_rank("whirlwind_leap_cdr")
+	var ww_dur_r := GameData.get_talent_rank("whirlwind_duration")
+	var has_titan_fury := GameData.has_talent("titan_fury")
+	var titan_mult := (1.0 + float(warrior.titan_fury_spin_stacks) * 0.04) if has_titan_fury else 1.0
+	var spin_mult := (1.0 + warrior.get_gear_bonus("spin_dmg") + float(ww_pow_r) * 0.08 + (0.30 if GameData.has_set_bonus("whirlwind_set", 3) else 0.0)) * titan_mult
 	var bs_hits := 0
 	for e in _get_alive_enemies():
 		if warrior.pos.distance_to(e.pos) <= r + e.radius:
 			bs_hits += 1
-			var dmg := warrior.atk * GameData.BLADESTORM_DMG_MULT * (1.15 if warrior.bladestorm_overloaded else 1.0) * spin_mult
+			var dmg := warrior.atk * GameData.BLADESTORM_DMG_MULT * (1.18 if warrior.bladestorm_overloaded else 1.0) * spin_mult
 			var res := _deal_warrior_damage(e, dmg, false, false, false, false, true, bs_sunder)
 			if warrior.bladestorm_overloaded:
 				e.apply_bleed(warrior.atk * 0.40, 3.0)
@@ -1963,14 +2034,23 @@ func _do_bladestorm_tick() -> void:
 				lightning_procced = true
 				_trigger_chain_lightning(e)
 			if res["crit"]:
-				warrior.leap_cd = maxf(0.0, warrior.leap_cd - GameData.BLADESTORM_CRIT_LEAP_CDR)
-				_gain_rage(2.0)
+				if has_titan_fury:
+					warrior.titan_fury_spin_stacks = mini(10, warrior.titan_fury_spin_stacks + 1)
+				if ww_leap_r > 0:
+					warrior.leap_cd = maxf(0.0, warrior.leap_cd - float(ww_leap_r) * 0.15)
+					_gain_rage(float(ww_leap_r) * 1.0)
 			if res["killed"] and warrior.has_anima("endless_spin") and warrior.bladestorm_bonus_time < 2.4:
 				warrior.bladestorm_timer += 0.4
 				warrior.bladestorm_bonus_time += 0.4
 				_spawn_floating_text(warrior.pos + Vector2(0, -40), "+0.4s 狂转", Color(1.0, 0.85, 0.28), 15, 0.65, 1.15)
-	if bs_bloodspin and bs_hits > 0:
-		warrior.heal(warrior.max_hp * minf(0.048, float(bs_hits) * 0.012))
+	if bs_hits > 0:
+		var leech_pct := 0.0
+		if bs_bloodspin:
+			leech_pct += minf(0.048, float(bs_hits) * 0.012)
+		if ww_dur_r > 0:
+			leech_pct += minf(0.048, float(bs_hits) * float(ww_dur_r) * 0.004)
+		if leech_pct > 0.0:
+			warrior.heal(warrior.max_hp * minf(0.075, leech_pct))
 
 func _spawn_flying_axes(alive_enemies: Array[EnemyEntity]) -> void:
 	if alive_enemies.is_empty():
@@ -2134,17 +2214,23 @@ func _on_leap_land() -> void:
 	warrior.state = WarriorEntity.State.AUTO_ADVANCE
 	warrior.post_leap_grace = 0.60
 	warrior.apply_squash(1.34, 0.68)
-	_gain_rage(GameData.LEAP_RAGE_GAIN)
+	var lc_rank := GameData.get_talent_rank("leap_cooldown")
+	_gain_rage(GameData.LEAP_RAGE_GAIN + float(lc_rank) * 4.0)
 
-	if GameData.get_talent_rank("bounding_stride") > 0:
+	var bs_rank := GameData.get_talent_rank("bounding_stride")
+	if bs_rank > 0:
 		warrior.leap_haste_timer = 2.0
+		warrior.shield_hp = maxf(warrior.shield_hp, warrior.max_hp * float(bs_rank) * 0.06)
+		warrior.shield_timer = maxf(warrior.shield_timer, 3.0)
 
 	var leap_quake := GameData.has_glyph("leap_quake")
-	var leap_r := GameData.LEAP_RADIUS * (1.18 if leap_quake else 1.0)
+	var li_rank := GameData.get_talent_rank("leap_impact")
+	var ls_rank := GameData.get_talent_rank("leap_stun")
+	var leap_r := GameData.LEAP_RADIUS * (1.18 if leap_quake else 1.0) * (1.0 + float(li_rank) * 0.05)
 	var jump_dist := warrior.leap_start.distance_to(warrior.leap_dest)
 	var meteor := warrior.has_anima("meteor_drop")
 	var dist_bonus := (clampf(jump_dist / GameData.LEAP_MAX_RANGE, 0.0, 1.0) * 1.2) if meteor else 0.0
-	var dmg := warrior.atk * GameData.LEAP_DMG_MULT * (1.0 + dist_bonus)
+	var dmg := warrior.atk * GameData.LEAP_DMG_MULT * (1.0 + float(li_rank) * 0.10) * (1.0 + dist_bonus)
 
 	SfxManager.play("leap_land", 0.05, 2.5)
 	_trigger_hitstop(0.050)
@@ -2171,10 +2257,14 @@ func _on_leap_land() -> void:
 		var d := warrior.pos.distance_to(e.pos)
 		if d <= leap_r + e.radius:
 			hits += 1
+			if ls_rank > 0:
+				e.sunder_timer = maxf(e.sunder_timer, 3.0)
+				if e.archetype != EnemyEntity.Archetype.BOSS:
+					e.stun_timer = maxf(e.stun_timer, 0.3 + float(ls_rank) * 0.5)
 			if leap_quake and e.archetype != EnemyEntity.Archetype.BOSS:
 				e.stun_timer = maxf(e.stun_timer, 1.5)
 			_deal_warrior_damage(e, dmg, meteor, true, false, false, false, true)
-			if e.archetype == EnemyEntity.Archetype.MELEE or e.archetype == EnemyEntity.Archetype.CASTER or e.archetype == EnemyEntity.Archetype.PRIEST or e.archetype == EnemyEntity.Archetype.BOMBER:
+			if li_rank > 0 and (e.archetype == EnemyEntity.Archetype.MELEE or e.archetype == EnemyEntity.Archetype.CASTER or e.archetype == EnemyEntity.Archetype.PRIEST or e.archetype == EnemyEntity.Archetype.BOMBER):
 				_apply_micro_knockback(e, warrior.pos, 34.0)
 	if hits > 0:
 		_record_career_feat("leap_hits", hits)
@@ -2237,7 +2327,7 @@ func _detonate_lava_line(h: HazardEntity) -> void:
 # ======================== 技能 4：法术反射（盾反） ========================
 
 func _get_reflect_dmg_mult() -> float:
-	return 1.0 + warrior.get_gear_bonus("reflect_dmg") + (0.35 if GameData.has_set_bonus("bulwark_set", 3) else 0.0)
+	return 1.0 + warrior.get_gear_bonus("reflect_dmg") + float(GameData.get_talent_rank("reflect_cd")) * 0.15 + (0.35 if GameData.has_set_bonus("bulwark_set", 3) else 0.0)
 
 func try_reflect(allow_buffer: bool = true) -> bool:
 	if phase == RunPhase.TRANSITIONING and allow_buffer and warrior.state != WarriorEntity.State.DEAD:
@@ -2252,7 +2342,7 @@ func try_reflect(allow_buffer: bool = true) -> bool:
 		return false
 
 	warrior.reflect_cd = warrior.get_reflect_cd()
-	warrior.reflect_timer = GameData.REFLECT_DURATION
+	warrior.reflect_timer = warrior.get_reflect_duration()
 	warrior.reflect_elapsed = 0.0
 	warrior.reflect_used_spell = false
 	warrior.reflect_perfect_icd = 0.0
@@ -2285,11 +2375,20 @@ func _trigger_perfect_reflect_bonus(is_high_threat: bool = false) -> void:
 	_spawn_floating_text(warrior.pos + Vector2(0, -56), "★ 完美盾反! +20怒", Color(0.45, 0.94, 1.0), 24, 1.1, 1.60, true)
 	var sm_rank := GameData.get_talent_rank("spell_mastery")
 	if sm_rank > 0:
-		var healed := warrior.heal(warrior.max_hp * float(sm_rank) * 0.08)
+		var healed := warrior.heal(warrior.max_hp * float(sm_rank) * 0.06)
 		if healed > 1.0:
 			_spawn_floating_text(warrior.pos + Vector2(22, -26), "+%d" % int(round(healed)), Color(0.35, 0.96, 0.56), 16, 0.8, 1.2)
 	_apply_bulwark_trinket_proc()
 	var ref_mult := _get_reflect_dmg_mult()
+	var rt_rank := GameData.get_talent_rank("reflect_thorns")
+	if rt_rank > 0:
+		warrior.reflect_cd = maxf(0.0, warrior.reflect_cd - float(rt_rank) * 1.2)
+		vfx_items.append(VfxItem.make_shockwave(warrior.pos, 20.0, 140.0, Color(0.48, 0.96, 1.0), 0.34, 8.0))
+		var rt_mult := 0.60 + float(rt_rank) * 0.60 # 120% / 180%
+		for e in _get_alive_enemies():
+			if warrior.pos.distance_to(e.pos) <= 140.0 + e.radius:
+				_deal_warrior_damage(e, warrior.atk * rt_mult * ref_mult, false, true, false, false, false, true)
+		_spawn_floating_text(warrior.pos + Vector2(0, -74), "复仇盾猛! 盾反-%.1fs" % (float(rt_rank) * 1.2), Color(0.46, 0.96, 1.0), 17, 0.85, 1.25)
 	if GameData.has_glyph("reflect_shock"):
 		vfx_items.append(VfxItem.make_shockwave(warrior.pos, 24.0, 155.0, Color(0.42, 0.94, 1.0), 0.36, 9.0))
 		for e in _get_alive_enemies():
@@ -2353,19 +2452,21 @@ func find_execute_target() -> EnemyEntity:
 	if phase != RunPhase.FIGHTING or warrior.state == WarriorEntity.State.DEAD:
 		return null
 	var threshold := warrior.get_execute_threshold()
+	var exec_range := warrior.get_execute_range()
+	var can_defuse := GameData.has_talent("execute_threshold")
 	var free_any := warrior.free_execute_timer > 0.0
 	var best: EnemyEntity = null
 	var best_score := -INF
 	for e in _get_alive_enemies():
 		var d := warrior.pos.distance_to(e.pos)
-		if d > GameData.EXECUTE_RANGE:
+		if d > exec_range:
 			continue
-		var exec_ready := e.is_executable(threshold) or (e.archetype == EnemyEntity.Archetype.BOMBER and e.is_bomb_fusing)
+		var exec_ready := e.is_executable(threshold) or (can_defuse and e.archetype == EnemyEntity.Archetype.BOMBER and e.is_bomb_fusing)
 		if not free_any and not exec_ready:
 			continue
 		# 优先斩杀引爆中的自爆尸拆弹，其次残血连斩，再优先 Boss/祭司/精英
 		var score := -d
-		if e.archetype == EnemyEntity.Archetype.BOMBER and e.is_bomb_fusing:
+		if can_defuse and e.archetype == EnemyEntity.Archetype.BOMBER and e.is_bomb_fusing:
 			score += 720.0
 		elif exec_ready:
 			score += 600.0
@@ -2408,9 +2509,10 @@ func try_execute(allow_buffer: bool = true) -> bool:
 	warrior.execute_anim_timer = 0.18
 
 	var arms_exec_mult := 1.25 if warrior.spec_id == "arms" else 1.0
+	var exec_pow_mult := 1.0 + float(GameData.get_talent_rank("execute_power")) * 0.10
 	var stack_bonus := float(warrior.execute_chain_stacks) * 0.30 if warrior.has_anima("bloodlust_chain") else 0.0
 	var exec_gear_mult := 1.0 + warrior.get_gear_bonus("exec_dmg")
-	var dmg := warrior.atk * GameData.EXECUTE_DMG_MULT * arms_exec_mult * (1.0 + stack_bonus) * exec_gear_mult
+	var dmg := warrior.atk * GameData.EXECUTE_DMG_MULT * arms_exec_mult * exec_pow_mult * (1.0 + stack_bonus) * exec_gear_mult
 
 	stat_executes += 1
 	SfxManager.play("execute", 0.04, 3.5)
@@ -2443,6 +2545,10 @@ func try_execute(allow_buffer: bool = true) -> bool:
 		warrior.execute_chain_window = GameData.EXECUTE_CHAIN_WINDOW
 		if warrior.has_anima("bloodlust_chain"):
 			warrior.execute_chain_stacks = mini(5, warrior.execute_chain_stacks + 1)
+		var ecc_r := GameData.get_talent_rank("execute_chain_cdr")
+		if ecc_r > 0:
+			warrior.reduce_all_cooldowns(float(ecc_r) * 0.8)
+			_gain_rage(float(ecc_r) * 8.0)
 		if warrior.trinket_id == "grim_toll":
 			var gt_cdr := 3.0 if GameData.get_legendary_stars("grim_toll") >= 3 else 2.0
 			warrior.reduce_all_cooldowns(gt_cdr)
@@ -2456,7 +2562,9 @@ func try_execute(allow_buffer: bool = true) -> bool:
 				if other.id != target.id and target.pos.distance_to(other.pos) <= 165.0 + other.radius:
 					_deal_warrior_damage(other, warrior.atk * 2.2, true, true, false, false, false, true)
 			_spawn_floating_text(warrior.pos + Vector2(0, -98), "★ 血戮血爆! 全CD-2s!", Color(1.0, 0.28, 0.40), 20, 1.05, 1.45, true)
-		var kill_lbl := "★ 处决拆弹! +15怒" if was_fusing_bomber else "★ 连环斩杀! +15怒"
+		var rage_tot := int(round(GameData.EXECUTE_RAGE_GAIN + float(ecc_r) * 8.0))
+		var cdr_note := (" 全CD-%.1fs" % (float(ecc_r) * 0.8)) if ecc_r > 0 else ""
+		var kill_lbl := ("★ 处决拆弹! +%d怒%s" % [rage_tot, cdr_note]) if was_fusing_bomber else ("★ 连环斩杀! +%d怒%s" % [rage_tot, cdr_note])
 		_spawn_floating_text(warrior.pos + Vector2(0, -56), kill_lbl, Color(1.0, 0.22, 0.30), 23, 0.95, 1.55, true)
 	return true
 
@@ -2558,7 +2666,7 @@ func _on_enemy_killed(e: EnemyEntity, suppress_shadowmourne: bool = false) -> vo
 	if not suppress_shadowmourne:
 		_add_shadowmourne_stack()
 
-	if warrior.victory_rush_icd <= 0.0 and warrior.hp < warrior.max_hp:
+	if warrior.can_victory_rush() and warrior.victory_rush_icd <= 0.0 and warrior.hp < warrior.max_hp:
 		warrior.victory_rush_icd = warrior.get_victory_rush_icd()
 		var healed := warrior.heal(warrior.max_hp * warrior.get_victory_rush_heal_pct())
 		if healed > 1.0:
@@ -3124,7 +3232,7 @@ func _complete_enemy_telegraph(e: EnemyEntity) -> void:
 		elif warrior.is_perfect_reflect():
 			_trigger_perfect_reflect_bonus(true)
 			var ref_mult := _get_reflect_dmg_mult()
-			if was_bomb:
+			if was_bomb and GameData.has_talent("reflect_stagger"):
 				parried_bomb = true
 				vfx_items.append(VfxItem.make_shockwave(e.telegraph_pos, 24.0, 155.0, Color(0.48, 0.98, 1.0), 0.40, 10.0))
 				_spawn_floating_text(warrior.pos + Vector2(0, -76), "★ 弹反引爆清场!", Color(0.48, 0.98, 1.0), 22, 1.1, 1.5, true)
@@ -3158,7 +3266,7 @@ func _enemy_melee_hit_warrior(e: EnemyEntity, raw_dmg: float, is_heavy: bool = f
 	if perfect:
 		_trigger_perfect_reflect_bonus(is_heavy or e.archetype == EnemyEntity.Archetype.BOSS or e.archetype == EnemyEntity.Archetype.ELITE)
 		_deal_warrior_damage(e, raw_dmg * GameData.REFLECT_PERFECT_MULT * ref_mult, true, true, false, false, false, true)
-		if is_heavy and e.is_alive():
+		if is_heavy and e.is_alive() and GameData.has_talent("reflect_stagger"):
 			_stagger_enemy(e, 2.5, "弹反破防!")
 	else:
 		var taken := warrior.apply_damage(raw_dmg)
@@ -3239,7 +3347,7 @@ func _update_projectiles(dt: float) -> void:
 				if e.pos.distance_to(p.pos) <= e.radius + p.radius:
 					p.hit_enemy_ids.append(e.id)
 					_deal_warrior_damage(e, p.damage, p.is_reflected or p.force_crit, p.is_reflected or p.force_crit, false, false, false, true)
-					if p.is_reflected and p.staggers_on_reflect and e.is_alive() and (e == p.source_enemy or e.archetype == EnemyEntity.Archetype.BOSS):
+					if p.is_reflected and p.staggers_on_reflect and GameData.has_talent("reflect_stagger") and e.is_alive() and (e == p.source_enemy or e.archetype == EnemyEntity.Archetype.BOSS):
 						_stagger_enemy(e, 2.5, "弹反破防!")
 					_spawn_sparks(p.pos, 8, p.color)
 					if not p.piercing:
