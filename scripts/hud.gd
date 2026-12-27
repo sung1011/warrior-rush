@@ -1532,8 +1532,9 @@ func _build_result_modal() -> void:
 
 func _build_gm_modal() -> void:
 	_gm_panel = PanelContainer.new()
-	_gm_panel.position = Vector2(36, 300)
-	_gm_panel.size = Vector2(468, 304)
+	_gm_panel.custom_minimum_size = Vector2(468, 0)
+	_gm_panel.position = Vector2(36, 320)
+	_gm_panel.size = Vector2(468, 296)
 	_gm_panel.visible = false
 	var sb := _make_box_style(Color(0.10, 0.09, 0.16, 0.98), Color(0.78, 0.54, 1.0, 0.95), 16)
 	sb.content_margin_left = 18
@@ -1564,7 +1565,6 @@ func _build_gm_modal() -> void:
 	vbox.add_child(sub)
 
 	var cmd_list := VBoxContainer.new()
-	cmd_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	cmd_list.add_theme_constant_override("separation", 10)
 	vbox.add_child(cmd_list)
 
@@ -1584,6 +1584,7 @@ func _build_gm_modal() -> void:
 
 	var r_desc := Label.new()
 	r_desc.text = "清空装备、金币、强化、勇气、天赋、铭文、传奇与层数，\n恢复为 M+1 · 平均装等 1 全身白装开局（保留音效/手型）。"
+	r_desc.custom_minimum_size = Vector2(400, 0)
 	r_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	r_desc.add_theme_font_size_override("font_size", 12)
 	r_desc.add_theme_color_override("font_color", Color(0.88, 0.84, 0.90))
@@ -1641,6 +1642,8 @@ func open_gm_modal() -> void:
 	if _anima_panel != null:
 		_anima_panel.visible = false
 	_modal_backdrop.visible = true
+	var min_sz := _gm_panel.get_combined_minimum_size()
+	_gm_panel.size = Vector2(468.0, maxf(280.0, min_sz.y))
 	var vp_h := _get_vp_h()
 	_gm_panel.position = Vector2(36.0, maxf(80.0 + _safe_top_inset, (vp_h - _gm_panel.size.y) * 0.5))
 	_pop_modal(_gm_panel)
