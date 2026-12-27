@@ -54,6 +54,7 @@ static var icon_leap: Texture2D
 static var icon_reflect: Texture2D
 static var icon_execute: Texture2D
 static var talent_icons: Dictionary = {}
+static var gear_icons: Dictionary = {}
 
 # WebGL2 兼容着色器与混合材质
 static var shader_vignette: Shader
@@ -256,4 +257,12 @@ static func get_talent_icon(talent_id: String) -> Texture2D:
 		if ResourceLoader.exists(p):
 			talent_icons[talent_id] = load(p) as Texture2D
 	return talent_icons.get(talent_id, null) as Texture2D
+
+static func get_gear_icon(slot_id: String) -> Texture2D:
+	ensure_loaded()
+	if not gear_icons.has(slot_id):
+		var p := "res://assets/icons/gear_%s.png" % slot_id
+		if ResourceLoader.exists(p):
+			gear_icons[slot_id] = load(p) as Texture2D
+	return gear_icons.get(slot_id, null) as Texture2D
 

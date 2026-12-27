@@ -2153,5 +2153,420 @@ class CostGemBadge extends Control:
 				draw_string(f, Vector2(0.0, cy + 4.5), cost_text, HORIZONTAL_ALIGNMENT_CENTER, size.x, 12, col)
 
 
+class GearSlotButton extends Button:
+	## 纸娃娃 8 槽锻铁装备卡 (P0 统一视觉): 厚涂专属图标 + 品质发光金属框 + 强化/升星角标 + 绿色提升提示
+	var slot_label: String = "武器"
+	var sub_label: String = "装1 · 普通"
+	var icon_tex: Texture2D = null
+	var rarity_color: Color = Color(0.84, 0.86, 0.90)
+	var rarity_rank: int = 0
+	var enhance_lv: int = 0
+	var legendary_stars: int = 0
+	var is_selected: bool = false
+	var has_upgrade: bool = false
+	var font_ref: Font = null
+	var _t: float = 0.0
+
+	func _init() -> void:
+		flat = true
+		focus_mode = Control.FOCUS_NONE
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		var empty := StyleBoxEmpty.new()
+		add_theme_stylebox_override("normal", empty)
+		add_theme_stylebox_override("hover", empty)
+		add_theme_stylebox_override("pressed", empty)
+		add_theme_stylebox_override("disabled", empty)
+		add_theme_stylebox_override("focus", empty)
+
+	func configure(p_slot_label: String, p_sub: String, p_icon: Texture2D, p_rarity_col: Color, p_rarity_rank: int, p_enh: int, p_stars: int, p_selected: bool, p_has_upg: bool, p_font: Font) -> void:
+		slot_label = p_slot_label
+		sub_label = p_sub
+		icon_tex = p_icon
+		rarity_color = p_rarity_col
+		rarity_rank = p_rarity_rank
+		enhance_lv = p_enh
+		legendary_stars = p_stars
+		is_selected = p_selected
+		has_upgrade = p_has_upg
+		font_ref = p_font
+		queue_redraw()
+
+	func tick(dt: float) -> void:
+		if is_selected or has_upgrade or rarity_rank >= 4:
+			_t += dt * 4.5
+			queue_redraw()
+
+	func _draw() -> void:
+		var w := size.x
+		var h := size.y
+		var rect := Rect2(Vector2(1.0, 1.5), Vector2(w - 2.0, h - 3.0))
+		var pulse := 0.5 + 0.5 * sin(_t * 1.4)
+
+		# 1. 底部投影 + 暗黑锻铁卡片本体
+		draw_rect(Rect2(rect.position + Vector2(0.0, 2.5), rect.size), Color(0.01, 0.01, 0.02, 0.62))
+		var bg := Color(0.18, 0.145, 0.105, 0.98) if is_selected else (Color(0.14, 0.135, 0.185, 0.97) if is_hovered() else Color(0.088, 0.092, 0.130, 0.97))
+		draw_rect(rect, bg)
+		draw_rect(Rect2(rect.position + Vector2(1.0, 1.0), Vector2(rect.size.x - 2.0, rect.size.y * 0.38)), Color(1.0, 0.94, 0.80, 0.09 if is_selected else 0.04))
+
+		# 左侧品质能量竖条
+		var stripe_col := Color(1.0, 0.86, 0.34) if is_selected else rarity_color
+		draw_rect(Rect2(rect.position + Vector2(1.0, 2.0), Vector2(3.5, rect.size.y - 4.0)), stripe_col)
+
+		# 双层锻铁边框
+		var rim := Color(1.0, 0.84, 0.34, 0.96) if is_selected else (rarity_color.lerp(Color(0.60, 0.54, 0.42), 0.35) if rarity_rank >= 1 else Color(0.32, 0.33, 0.40, 0.92))
+		draw_rect(rect, Color(0.02, 0.02, 0.03, 0.96), false, 2.4)
+		draw_rect(rect.grow(-1.0), rim, false, 1.8 if is_selected else 1.3)
+
+		# 2. 左侧 42x42 品质发光图标框（保留厚涂原画质地，以光晕+金属框+四角菱钻区分品质）
+		var ibox := Rect2(Vector2(8.0, (h - 42.0) * 0.5), Vector2(42.0, 42.0))
+		if rarity_rank >= 2:
+			var glow_a := (0.14 + 0.08 * pulse) if rarity_rank >= 4 else 0.12
+			draw_rect(ibox.grow(2.2), Color(rarity_color.r, rarity_color.g, rarity_color.b, glow_a))
+		draw_rect(ibox, Color(0.04, 0.04, 0.06, 0.98))
+		if icon_tex != null:
+			var tint := Color.WHITE if (rarity_rank == 0 or legendary_stars > 0) else Color.WHITE.lerp(rarity_color.lightened(0.42), 0.12)
+			draw_texture_rect(icon_tex, ibox.grow(-2.2), false, tint)
+		draw_rect(ibox.grow(0.8), Color(0.02, 0.02, 0.04, 0.96), false, 2.0)
+		draw_rect(ibox, rarity_color.lightened(0.12) if rarity_rank >= 3 else rarity_color, false, 2.1 if rarity_rank >= 4 else 1.6)
+		if rarity_rank >= 4:
+			for cpos: Vector2 in [ibox.position, Vector2(ibox.end.x, ibox.position.y), ibox.end, Vector2(ibox.position.x, ibox.end.y)]:
+				draw_colored_polygon(PackedVector2Array([
+					cpos + Vector2(0.0, -2.6), cpos + Vector2(2.6, 0.0), cpos + Vector2(0.0, 2.6), cpos + Vector2(-2.6, 0.0)
+				]), rarity_color.lightened(0.26))
+
+		var f := font_ref if font_ref != null else ThemeDB.fallback_font
+		# 图标右下角强化 (+N) 小暗底角标
+		if enhance_lv > 0 and f != null:
+			var ep_txt := "+%d" % enhance_lv
+			var ep_w := maxf(20.0, f.get_string_size(ep_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x + 6.0)
+			var ep_r := Rect2(Vector2(ibox.end.x - ep_w + 1.5, ibox.end.y - 12.5), Vector2(ep_w, 13.0))
+			draw_rect(ep_r, Color(0.05, 0.04, 0.07, 0.96))
+			draw_rect(ep_r, Color(1.0, 0.82, 0.30, 0.92), false, 1.0)
+			draw_string(f, Vector2(ep_r.position.x, ep_r.position.y + 10.0), ep_txt, HORIZONTAL_ALIGNMENT_CENTER, ep_w, 9, Color(1.0, 0.88, 0.36))
+
+		# 3. 右侧文字（极简 2 行：部位名 + 装等品质）
+		var tx := ibox.end.x + 7.0
+		var tw := maxf(30.0, w - tx - 6.0)
+		if f != null:
+			var title_col := Color(1.0, 0.94, 0.74) if is_selected else Color(0.95, 0.94, 0.92)
+			draw_string_outline(f, Vector2(tx, h * 0.5 - 3.0), slot_label, HORIZONTAL_ALIGNMENT_LEFT, tw - (14.0 if has_upgrade else 0.0), 13, 2, Color(0.02, 0.02, 0.04, 0.95))
+			draw_string(f, Vector2(tx, h * 0.5 - 3.0), slot_label, HORIZONTAL_ALIGNMENT_LEFT, tw - (14.0 if has_upgrade else 0.0), 13, title_col)
+
+			# 品质微圆点 + 装等品质
+			draw_circle(Vector2(tx + 3.2, h * 0.5 + 10.0), 2.8, rarity_color)
+			draw_string(f, Vector2(tx + 9.0, h * 0.5 + 14.0), sub_label, HORIZONTAL_ALIGNMENT_LEFT, tw - 9.0, 10, rarity_color.lightened(0.14))
+
+		# 右上角绿色可提升三角提示
+		if has_upgrade:
+			var ux := w - 11.0
+			var uy := 13.0
+			draw_circle(Vector2(ux, uy), 6.2 + pulse * 1.2, Color(0.24, 0.96, 0.46, 0.22 + 0.14 * pulse))
+			draw_colored_polygon(PackedVector2Array([
+				Vector2(ux, uy - 5.0), Vector2(ux + 5.0, uy + 4.0), Vector2(ux - 5.0, uy + 4.0)
+			]), Color(0.36, 1.0, 0.54))
+
+
+class HeroPedestalCard extends Control:
+	## 纸娃娃中央战士锻铁神龛台座 (P0): 四角描金饰角 + 暖火光晕 + 2.5D 战士立绘 + 装备总加成与套装胶囊
+	var warrior_tex: Texture2D = null
+	var spec_color: Color = Color(0.98, 0.72, 0.22)
+	var atk_bonus: int = 0
+	var hp_bonus: int = 0
+	var set_lines: Array[Dictionary] = [] # [{text: String, color: Color}]
+	var font_ref: Font = null
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func configure(p_tex: Texture2D, p_spec_col: Color, p_atk: int, p_hp: int, p_sets: Array[Dictionary], p_font: Font) -> void:
+		warrior_tex = p_tex
+		spec_color = p_spec_col
+		atk_bonus = p_atk
+		hp_bonus = p_hp
+		set_lines = p_sets
+		font_ref = p_font
+		queue_redraw()
+
+	func _draw_corner(origin: Vector2, sx: float, sy: float, gold: Color) -> void:
+		draw_polyline(PackedVector2Array([
+			origin + Vector2(0.0, 14.0 * sy), origin, origin + Vector2(14.0 * sx, 0.0)
+		]), gold, 1.8)
+		var d := origin + Vector2(6.5 * sx, 6.5 * sy)
+		draw_colored_polygon(PackedVector2Array([
+			d + Vector2(0.0, -2.2), d + Vector2(2.2, 0.0), d + Vector2(0.0, 2.2), d + Vector2(-2.2, 0.0)
+		]), gold.lightened(0.16))
+
+	func _draw() -> void:
+		var w := size.x
+		var h := size.y
+		var rect := Rect2(Vector2(1.0, 1.5), Vector2(w - 2.0, h - 3.0))
+		var bronze := Color(0.68, 0.54, 0.30, 0.90)
+
+		# 深石板神龛背景 + 双层锻铁边框 + 四角描金
+		draw_rect(rect, Color(0.055, 0.058, 0.084, 0.98))
+		draw_rect(rect, Color(0.02, 0.02, 0.03, 0.98), false, 2.6)
+		draw_rect(rect.grow(-1.2), Color(bronze.r, bronze.g, bronze.b, 0.68), false, 1.4)
+		_draw_corner(Vector2(4.0, 4.5), 1.0, 1.0, bronze.lightened(0.12))
+		_draw_corner(Vector2(w - 4.0, 4.5), -1.0, 1.0, bronze.lightened(0.12))
+		_draw_corner(Vector2(4.0, h - 4.5), 1.0, -1.0, bronze.lightened(0.12))
+		_draw_corner(Vector2(w - 4.0, h - 4.5), -1.0, -1.0, bronze.lightened(0.12))
+
+		# 战士背后柔和流派暖光环与脚底石台阴影
+		var hero_c := Vector2(w * 0.5, h * 0.42)
+		for ring_i in range(5):
+			var frac := float(5 - ring_i) / 5.0
+			draw_circle(hero_c, 64.0 * frac, Color(spec_color.r, spec_color.g, spec_color.b, 0.035 * (1.1 - frac * 0.5)))
+		# 脚底椭圆石座
+		var foot_c := Vector2(w * 0.5, h * 0.62)
+		draw_set_transform(foot_c, 0.0, Vector2(1.0, 0.32))
+		draw_circle(Vector2.ZERO, 44.0, Color(0.02, 0.02, 0.04, 0.72))
+		draw_arc(Vector2.ZERO, 44.0, 0.0, TAU, 24, Color(bronze.r, bronze.g, bronze.b, 0.45), 2.2)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+		# 2.5D 战士立绘
+		if warrior_tex != null:
+			var sz := minf(w - 22.0, 118.0)
+			var dst := Rect2(Vector2(w * 0.5 - sz * 0.5, hero_c.y - sz * 0.52), Vector2(sz, sz))
+			draw_texture_rect(warrior_tex, dst, false, Color.WHITE)
+
+		# 底部装备总加成胶囊 & 套装状态
+		var f := font_ref if font_ref != null else ThemeDB.fallback_font
+		if f != null:
+			var stat_r := Rect2(Vector2(8.0, h - 56.0), Vector2(w - 16.0, 22.0))
+			draw_rect(stat_r, Color(0.085, 0.088, 0.125, 0.94))
+			draw_rect(stat_r, Color(0.36, 0.32, 0.24, 0.82), false, 1.1)
+			var s_txt := "+%d攻  +%d血" % [atk_bonus, hp_bonus]
+			draw_string_outline(f, Vector2(stat_r.position.x, stat_r.position.y + 15.0), s_txt, HORIZONTAL_ALIGNMENT_CENTER, stat_r.size.x, 11, 2, Color(0.02, 0.02, 0.04))
+			draw_string(f, Vector2(stat_r.position.x, stat_r.position.y + 15.0), s_txt, HORIZONTAL_ALIGNMENT_CENTER, stat_r.size.x, 11, Color(1.0, 0.90, 0.58))
+
+			if set_lines.is_empty():
+				draw_string(f, Vector2(6.0, h - 16.0), "套装 0/7 · 3/5/7 质变", HORIZONTAL_ALIGNMENT_CENTER, w - 12.0, 10, Color(0.58, 0.60, 0.68))
+			else:
+				var top_set: Dictionary = set_lines[0]
+				var st_col: Color = top_set.get("color", Color(0.24, 0.94, 0.78))
+				draw_string_outline(f, Vector2(6.0, h - 16.0), str(top_set.get("text", "")), HORIZONTAL_ALIGNMENT_CENTER, w - 12.0, 11, 2, Color(0.02, 0.02, 0.04))
+				draw_string(f, Vector2(6.0, h - 16.0), str(top_set.get("text", "")), HORIZONTAL_ALIGNMENT_CENTER, w - 12.0, 11, st_col)
+
+
+class SpecCardButton extends Button:
+	## 战备库顶部 3 系专精锻铁切换卡 (P0 匹配 SpecTreeTabButton): 2.5D 战士头像 + 鎏金激活光底 + 最高层徽标
+	var spec_name: String = "武器战"
+	var sub_text: String = "双手巨剑"
+	var icon_tex: Texture2D = null
+	var accent_color: Color = Color(0.98, 0.72, 0.22)
+	var is_active: bool = false
+	var font_ref: Font = null
+
+	func _init() -> void:
+		flat = true
+		focus_mode = Control.FOCUS_NONE
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		var empty := StyleBoxEmpty.new()
+		add_theme_stylebox_override("normal", empty)
+		add_theme_stylebox_override("hover", empty)
+		add_theme_stylebox_override("pressed", empty)
+		add_theme_stylebox_override("disabled", empty)
+		add_theme_stylebox_override("focus", empty)
+
+	func configure(p_name: String, p_sub: String, p_tex: Texture2D, p_accent: Color, p_font: Font) -> void:
+		spec_name = p_name
+		sub_text = p_sub
+		icon_tex = p_tex
+		accent_color = p_accent
+		font_ref = p_font
+		queue_redraw()
+
+	func set_spec_state(p_sub: String, p_active: bool) -> void:
+		sub_text = p_sub
+		is_active = p_active
+		queue_redraw()
+
+	func _draw() -> void:
+		var w := size.x
+		var h := size.y
+		var rect := Rect2(Vector2(1.0, 1.5), Vector2(w - 2.0, h - 3.0))
+		draw_rect(Rect2(rect.position + Vector2(0.0, 2.5), rect.size), Color(0.01, 0.01, 0.02, 0.58))
+
+		var bg := accent_color.darkened(0.62) if is_active else (accent_color.darkened(0.76) if is_hovered() else Color(0.095, 0.098, 0.135, 0.97))
+		var rim := accent_color.lightened(0.18) if is_active else (accent_color.darkened(0.22) if is_hovered() else Color(0.28, 0.29, 0.36, 0.92))
+		draw_rect(rect, bg)
+		if is_active:
+			draw_rect(Rect2(rect.position + Vector2(1.0, 1.0), Vector2(rect.size.x - 2.0, rect.size.y * 0.42)), Color(1.0, 0.94, 0.78, 0.14))
+			draw_rect(Rect2(Vector2(8.0, h - 4.0), Vector2(w - 16.0, 2.6)), accent_color.lightened(0.22))
+		draw_rect(rect, Color(0.02, 0.02, 0.04, 0.96), false, 2.4)
+		draw_rect(rect.grow(-1.0), rim, false, 1.8 if is_active else 1.3)
+
+		var av := Rect2(Vector2(7.0, (h - 36.0) * 0.5), Vector2(36.0, 36.0))
+		draw_rect(av, Color(0.04, 0.04, 0.06, 0.94))
+		if icon_tex != null:
+			draw_texture_rect(icon_tex, av.grow(-1.5), false, Color.WHITE if is_active else Color(0.76, 0.78, 0.84))
+		draw_rect(av, rim, false, 1.3)
+
+		var f := font_ref if font_ref != null else ThemeDB.fallback_font
+		if f != null:
+			var tx := av.end.x + 7.0
+			var tw := maxf(24.0, w - tx - 5.0)
+			draw_string_outline(f, Vector2(tx, h * 0.5 - 2.5), spec_name, HORIZONTAL_ALIGNMENT_LEFT, tw, 14, 2, Color(0.03, 0.02, 0.05))
+			draw_string(f, Vector2(tx, h * 0.5 - 2.5), spec_name, HORIZONTAL_ALIGNMENT_LEFT, tw, 14, Color(1.0, 0.95, 0.82) if is_active else Color(0.84, 0.84, 0.90))
+			draw_string(f, Vector2(tx, h * 0.5 + 13.0), sub_text, HORIZONTAL_ALIGNMENT_LEFT, tw, 10, accent_color.lightened(0.28) if is_active else Color(0.62, 0.64, 0.72))
+
+
+class GlyphCardButton extends Button:
+	## 铭文页锻铁技能铭文卡 (P0 统一视觉): 左侧技能厚涂图标框 + 锁定暗锁 + 状态胶囊 + 金属进度条
+	var glyph_name: String = ""
+	var glyph_desc: String = ""
+	var cond_text: String = ""
+	var icon_tex: Texture2D = null
+	var accent_color: Color = Color(1.0, 0.78, 0.30)
+	var is_unlocked: bool = false
+	var is_equipped: bool = false
+	var is_new: bool = false
+	var prog_cur: int = 0
+	var prog_target: int = 1
+	var font_ref: Font = null
+
+	func _init() -> void:
+		flat = true
+		focus_mode = Control.FOCUS_NONE
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		var empty := StyleBoxEmpty.new()
+		add_theme_stylebox_override("normal", empty)
+		add_theme_stylebox_override("hover", empty)
+		add_theme_stylebox_override("pressed", empty)
+		add_theme_stylebox_override("disabled", empty)
+		add_theme_stylebox_override("focus", empty)
+
+	func configure(p_name: String, p_desc: String, p_cond: String, p_icon: Texture2D, p_accent: Color, p_unlocked: bool, p_equipped: bool, p_new: bool, p_cur: int, p_target: int, p_font: Font) -> void:
+		glyph_name = p_name
+		glyph_desc = p_desc
+		cond_text = p_cond
+		icon_tex = p_icon
+		accent_color = p_accent
+		is_unlocked = p_unlocked
+		is_equipped = p_equipped
+		is_new = p_new
+		prog_cur = p_cur
+		prog_target = maxi(1, p_target)
+		font_ref = p_font
+		disabled = not p_unlocked
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if p_unlocked else Control.CURSOR_ARROW
+		queue_redraw()
+
+	func _draw_mini_lock(center: Vector2) -> void:
+		draw_arc(center + Vector2(0.0, -3.5), 4.6, PI, TAU, 12, Color(0.03, 0.03, 0.05, 0.95), 3.6)
+		draw_arc(center + Vector2(0.0, -3.5), 4.6, PI, TAU, 12, Color(0.66, 0.68, 0.74, 0.95), 1.8)
+		var b := Rect2(center + Vector2(-6.2, -2.5), Vector2(12.4, 10.0))
+		draw_rect(b.grow(1.0), Color(0.03, 0.03, 0.05, 0.95))
+		draw_rect(b, Color(0.48, 0.50, 0.56, 0.96))
+		draw_rect(b, Color(0.76, 0.78, 0.84, 0.88), false, 1.0)
+		draw_circle(center + Vector2(0.0, 1.6), 1.6, Color(0.07, 0.07, 0.10))
+
+	func _draw() -> void:
+		var w := size.x
+		var h := size.y
+		var rect := Rect2(Vector2(1.0, 1.5), Vector2(w - 2.0, h - 3.0))
+
+		draw_rect(Rect2(rect.position + Vector2(0.0, 2.5), rect.size), Color(0.01, 0.01, 0.02, 0.56))
+		var bg: Color
+		var rim: Color
+		if is_equipped:
+			bg = Color(0.18, 0.14, 0.10, 0.98)
+			rim = accent_color.lightened(0.20)
+		elif is_new:
+			bg = Color(0.11, 0.17, 0.21, 0.98)
+			rim = Color(0.36, 0.94, 1.0)
+		elif is_unlocked:
+			bg = Color(0.145, 0.140, 0.195, 0.97) if is_hovered() else Color(0.102, 0.102, 0.145, 0.97)
+			rim = accent_color.darkened(0.16) if is_hovered() else Color(0.34, 0.34, 0.42, 0.92)
+		else:
+			bg = Color(0.072, 0.074, 0.106, 0.96)
+			rim = Color(0.24, 0.24, 0.30, 0.88)
+
+		draw_rect(rect, bg)
+		if is_equipped or is_new:
+			draw_rect(Rect2(rect.position + Vector2(1.0, 1.0), Vector2(rect.size.x - 2.0, rect.size.y * 0.36)), Color(1.0, 0.94, 0.80, 0.08))
+		draw_rect(Rect2(rect.position + Vector2(1.0, 2.0), Vector2(4.0, rect.size.y - 4.0)), accent_color if is_unlocked else accent_color.darkened(0.55))
+		draw_rect(rect, Color(0.02, 0.02, 0.04, 0.96), false, 2.4)
+		draw_rect(rect.grow(-1.0), rim, false, 1.8 if (is_equipped or is_new) else 1.3)
+
+		# 左侧 46x46 技能图标框
+		var ibox := Rect2(Vector2(11.0, (h - 46.0) * 0.5), Vector2(46.0, 46.0))
+		draw_rect(ibox, Color(0.04, 0.04, 0.06, 0.98))
+		if icon_tex != null:
+			var tint := Color.WHITE if is_unlocked else Color(0.36, 0.38, 0.44, 0.85)
+			draw_texture_rect(icon_tex, ibox.grow(-2.5), false, tint)
+			if not is_unlocked:
+				draw_rect(ibox.grow(-2.5), Color(0.03, 0.03, 0.06, 0.46))
+				_draw_mini_lock(ibox.get_center() + Vector2(0.0, 1.0))
+		draw_rect(ibox.grow(0.8), Color(0.02, 0.02, 0.04, 0.96), false, 2.0)
+		draw_rect(ibox, rim, false, 1.9 if is_equipped else 1.4)
+		if is_equipped:
+			for cpos: Vector2 in [ibox.position, Vector2(ibox.end.x, ibox.position.y), ibox.end, Vector2(ibox.position.x, ibox.end.y)]:
+				draw_colored_polygon(PackedVector2Array([
+					cpos + Vector2(0.0, -2.5), cpos + Vector2(2.5, 0.0), cpos + Vector2(0.0, 2.5), cpos + Vector2(-2.5, 0.0)
+				]), accent_color.lightened(0.28))
+
+		var f := font_ref if font_ref != null else ThemeDB.fallback_font
+		if f == null:
+			return
+		var tx := ibox.end.x + 10.0
+		var right_pad := 10.0
+		var content_w := maxf(80.0, w - tx - right_pad)
+
+		# 右上角状态胶囊（已装配 / 新解锁 / 点击装配 / 进度数字）
+		var badge_txt := ""
+		var badge_bg := Color(0.14, 0.14, 0.20)
+		var badge_bd := Color(0.40, 0.40, 0.48)
+		var badge_fg := Color(0.80, 0.80, 0.88)
+		if is_unlocked:
+			if is_equipped:
+				badge_txt = "已装配"
+				badge_bg = Color(0.36, 0.24, 0.08)
+				badge_bd = Color(1.0, 0.84, 0.32)
+				badge_fg = Color(1.0, 0.92, 0.54)
+			elif is_new:
+				badge_txt = "新解锁"
+				badge_bg = Color(0.10, 0.28, 0.34)
+				badge_bd = Color(0.38, 0.96, 1.0)
+				badge_fg = Color(0.68, 0.98, 1.0)
+			else:
+				badge_txt = "点击装配"
+				badge_bg = Color(0.14, 0.14, 0.20)
+				badge_bd = Color(0.46, 0.44, 0.56)
+				badge_fg = Color(0.84, 0.84, 0.92)
+		else:
+			badge_txt = "%d/%d" % [prog_cur, prog_target]
+			badge_bg = Color(0.10, 0.09, 0.14)
+			badge_bd = Color(0.48, 0.40, 0.26)
+			badge_fg = Color(0.92, 0.78, 0.44)
+
+		var bw := maxf(46.0, f.get_string_size(badge_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x + 14.0)
+		var b_rect := Rect2(Vector2(w - right_pad - bw, 9.0), Vector2(bw, 19.0))
+		draw_rect(b_rect, badge_bg)
+		draw_rect(b_rect, badge_bd, false, 1.2)
+		draw_string(f, Vector2(b_rect.position.x, b_rect.position.y + 13.5), badge_txt, HORIZONTAL_ALIGNMENT_CENTER, bw, 10, badge_fg)
+
+		# 标题
+		var name_col := accent_color.lightened(0.24) if is_equipped else (Color(0.98, 0.95, 0.88) if is_unlocked else Color(0.66, 0.68, 0.74))
+		draw_string_outline(f, Vector2(tx, 22.0), glyph_name, HORIZONTAL_ALIGNMENT_LEFT, content_w - bw - 8.0, 14, 2, Color(0.03, 0.02, 0.05))
+		draw_string(f, Vector2(tx, 22.0), glyph_name, HORIZONTAL_ALIGNMENT_LEFT, content_w - bw - 8.0, 14, name_col)
+
+		# 效果描述（支持 2 行自动换行，杜绝截断）
+		var desc_col := Color(0.90, 0.90, 0.95) if is_unlocked else Color(0.58, 0.60, 0.68)
+		draw_multiline_string(f, Vector2(tx, 39.0), glyph_desc, HORIZONTAL_ALIGNMENT_LEFT, content_w, 11, 2, desc_col)
+
+		# 锁定态金属进度条 + 简洁解锁条件
+		if not is_unlocked:
+			var ratio := clampf(float(prog_cur) / float(prog_target), 0.0, 1.0)
+			var bar_r := Rect2(Vector2(tx, h - 14.0), Vector2(content_w, 7.0))
+			draw_rect(bar_r, Color(0.04, 0.04, 0.06, 0.96))
+			if ratio > 0.01:
+				var fw := (bar_r.size.x - 2.0) * ratio
+				draw_rect(Rect2(bar_r.position + Vector2(1.0, 1.0), Vector2(fw, bar_r.size.y - 2.0)), accent_color.lerp(Color(1.0, 0.82, 0.30), 0.35))
+			draw_rect(bar_r, Color(0.36, 0.32, 0.26, 0.85), false, 1.1)
+			draw_string(f, Vector2(tx, h - 18.0), cond_text, HORIZONTAL_ALIGNMENT_LEFT, content_w, 10, Color(0.86, 0.74, 0.44))
+
+
+
 
 

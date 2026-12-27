@@ -134,7 +134,8 @@ var _armory_anima_header: Label
 var _armory_anima_box: VBoxContainer
 var _armory_spec_desc: Label
 var _armory_spec_btns: Dictionary = {}
-var _armory_spec_tag_lbls: Dictionary = {}
+var _gear_slot_btns: Array[UiWidgets.GearSlotButton] = []
+var _gear_enh_btn: UiWidgets.ForgedActionButton = null
 var _selected_gear_slot: String = "weapon"
 var _gear_bag_show_all: bool = false
 var _armory_gear_root: VBoxContainer
@@ -1071,55 +1072,14 @@ func _build_armory_modal() -> void:
 	spec_row.add_theme_constant_override("separation", 6)
 	loadout_box.add_child(spec_row)
 
-	_armory_spec_tag_lbls.clear()
+	_armory_spec_btns.clear()
 	for s in GameData.SPECS:
 		var sid: String = s["id"]
-		var sb := Button.new()
+		var scol: Color = s["color"]
+		var sb := UiWidgets.SpecCardButton.new()
 		sb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		sb.custom_minimum_size = Vector2(0, 52)
-		sb.focus_mode = Control.FOCUS_NONE
-		sb.text = ""
-		var row_in := HBoxContainer.new()
-		row_in.set_anchors_preset(Control.PRESET_FULL_RECT)
-		row_in.offset_left = 6
-		row_in.offset_top = 4
-		row_in.offset_right = -6
-		row_in.offset_bottom = -4
-		row_in.add_theme_constant_override("separation", 5)
-		row_in.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		sb.add_child(row_in)
-
-		var icon_tr := TextureRect.new()
-		icon_tr.texture = ArtAssets.get_warrior_sprite(sid)
-		icon_tr.custom_minimum_size = Vector2(34, 34)
-		icon_tr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		icon_tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		icon_tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		icon_tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row_in.add_child(icon_tr)
-
-		var txt_v := VBoxContainer.new()
-		txt_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		txt_v.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		txt_v.add_theme_constant_override("separation", 0)
-		txt_v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row_in.add_child(txt_v)
-
-		var name_l := Label.new()
-		name_l.text = str(s["name"])
-		name_l.add_theme_font_size_override("font_size", 14)
-		name_l.add_theme_color_override("font_color", Color(1.0, 0.95, 0.84))
-		name_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		txt_v.add_child(name_l)
-
-		var tag_l := Label.new()
-		tag_l.text = str(s["weapon_tag"])
-		tag_l.add_theme_font_size_override("font_size", 10)
-		tag_l.add_theme_color_override("font_color", Color(0.82, 0.80, 0.88))
-		tag_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		txt_v.add_child(tag_l)
-		_armory_spec_tag_lbls[sid] = tag_l
-
+		sb.custom_minimum_size = Vector2(0, 50)
+		sb.configure(str(s["name"]), str(s["weapon_tag"]), ArtAssets.get_warrior_sprite(sid), scol, _ui_font)
 		sb.pressed.connect(func():
 			SfxManager.play("ui_click", 0.03, -1.0)
 			GameData.selected_spec_id = sid
@@ -1131,11 +1091,26 @@ func _build_armory_modal() -> void:
 		spec_row.add_child(sb)
 		_armory_spec_btns[sid] = sb
 
+	var spec_desc_bar := PanelContainer.new()
+	var sdsb := _make_box_style(Color(0.068, 0.070, 0.100, 0.94), Color(0.34, 0.30, 0.24, 0.78), 7)
+	sdsb.border_width_left = 1
+	sdsb.border_width_right = 1
+	sdsb.border_width_top = 1
+	sdsb.border_width_bottom = 1
+	sdsb.shadow_size = 0
+	sdsb.content_margin_left = 9
+	sdsb.content_margin_right = 9
+	sdsb.content_margin_top = 4
+	sdsb.content_margin_bottom = 4
+	spec_desc_bar.add_theme_stylebox_override("panel", sdsb)
+	loadout_box.add_child(spec_desc_bar)
+
 	_armory_spec_desc = Label.new()
+	_armory_spec_desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_armory_spec_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_armory_spec_desc.add_theme_font_size_override("font_size", 11)
-	_armory_spec_desc.add_theme_color_override("font_color", Color(1.0, 0.90, 0.58))
-	loadout_box.add_child(_armory_spec_desc)
+	_armory_spec_desc.add_theme_color_override("font_color", Color(0.98, 0.88, 0.56))
+	spec_desc_bar.add_child(_armory_spec_desc)
 
 	_armory_gear_root = VBoxContainer.new()
 	_armory_gear_root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1739,14 +1714,11 @@ func _refresh_armory_ui() -> void:
 		_armory_spec_desc.text = str(cur_spec.get("summary", ""))
 		for s in GameData.SPECS:
 			var sid: String = s["id"]
-			var btn: Button = _armory_spec_btns[sid]
+			var btn := _armory_spec_btns[sid] as UiWidgets.SpecCardButton
 			var selected := (sid == GameData.selected_spec_id)
-			var col: Color = s["color"]
-			_apply_btn_style(btn, col.darkened(0.55) if selected else Color(0.14, 0.14, 0.20), col if selected else Color(0.34, 0.34, 0.44), 9)
-			if _armory_spec_tag_lbls.has(sid):
-				var best_k := GameData.get_spec_best_key(sid)
-				var tag_lbl := _armory_spec_tag_lbls[sid] as Label
-				tag_lbl.text = ("%s · M+%d" % [str(s["weapon_tag"]), best_k]) if best_k > 0 else str(s["weapon_tag"])
+			var best_k := GameData.get_spec_best_key(sid)
+			var sub_s := ("%s · M+%d" % [str(s["weapon_tag"]), best_k]) if best_k > 0 else str(s["weapon_tag"])
+			btn.set_spec_state(sub_s, selected)
 		_rebuild_gear_paperdoll_ui()
 	elif is_glyphs:
 		_rebuild_glyphs_and_rating_ui()
@@ -1772,7 +1744,7 @@ func _rebuild_armory_anima_list() -> void:
 		var meta: Dictionary = GameData.ARCHETYPE_META.get(info["archetype"], {"short_label": "战士", "color": Color.WHITE})
 		var col: Color = meta["color"]
 		var card := PanelContainer.new()
-		var csb := _make_box_style(Color(0.12, 0.11, 0.18, 0.94), col.darkened(0.1), 8)
+		var csb := _make_box_style(Color(0.10, 0.10, 0.15, 0.96), col.darkened(0.1), 8)
 		csb.border_width_left = 4
 		csb.content_margin_left = 10
 		csb.content_margin_right = 10
@@ -1787,6 +1759,18 @@ func _rebuild_armory_anima_list() -> void:
 		card.add_child(lbl)
 		_armory_anima_box.add_child(card)
 
+func _get_glyph_slot_icon(slot: String) -> Texture2D:
+	match slot:
+		"charge":
+			return ArtAssets.icon_charge
+		"bladestorm":
+			return ArtAssets.icon_bladestorm
+		"leap":
+			return ArtAssets.icon_leap
+		"reflect":
+			return ArtAssets.icon_reflect
+	return ArtAssets.icon_charge
+
 func _rebuild_glyphs_and_rating_ui() -> void:
 	if _armory_glyphs_box == null:
 		return
@@ -1794,18 +1778,18 @@ func _rebuild_glyphs_and_rating_ui() -> void:
 		_armory_glyphs_box.remove_child(c)
 		c.queue_free()
 
-	# 1. 大秘境评分 & 段位卡（3 专精 × 3 首领独立累加）
+	# 1. 大秘境评分 & 段位锻铁铭牌（带视觉进度条 + 3 系专精头像评分卡）
 	var rank_info := GameData.get_mythic_rank_info()
 	var r_col: Color = rank_info["color"]
 	var r_score := int(rank_info["score"])
 	var next_score := int(rank_info["next_score"])
 	var rating_card := PanelContainer.new()
-	var rsb := _make_box_style(Color(0.10, 0.09, 0.16, 0.97), r_col, 10)
-	rsb.border_width_left = 5
+	var rsb := _make_box_style(Color(0.082, 0.084, 0.122, 0.98), r_col.lerp(Color(0.76, 0.58, 0.28), 0.35), 10)
+	rsb.border_width_left = 4
 	rsb.content_margin_left = 12
 	rsb.content_margin_right = 12
-	rsb.content_margin_top = 9
-	rsb.content_margin_bottom = 9
+	rsb.content_margin_top = 10
+	rsb.content_margin_bottom = 10
 	rating_card.add_theme_stylebox_override("panel", rsb)
 	_armory_glyphs_box.add_child(rating_card)
 
@@ -1814,31 +1798,35 @@ func _rebuild_glyphs_and_rating_ui() -> void:
 	rating_card.add_child(rv)
 
 	var r_top := HBoxContainer.new()
+	r_top.add_theme_constant_override("separation", 8)
 	rv.add_child(r_top)
 
 	var rank_title_l := Label.new()
 	rank_title_l.text = str(rank_info["title"])
-	rank_title_l.add_theme_font_size_override("font_size", 17)
-	rank_title_l.add_theme_color_override("font_color", r_col.lightened(0.12))
+	rank_title_l.add_theme_font_size_override("font_size", 18)
+	rank_title_l.add_theme_color_override("font_color", r_col.lightened(0.18))
+	rank_title_l.add_theme_color_override("font_outline_color", Color(0.03, 0.02, 0.05))
+	rank_title_l.add_theme_constant_override("outline_size", 2)
 	r_top.add_child(rank_title_l)
 
 	var score_l := Label.new()
 	score_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	score_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	score_l.text = "评分 %d" % r_score
-	score_l.add_theme_font_size_override("font_size", 16)
-	score_l.add_theme_color_override("font_color", Color(1.0, 0.88, 0.34))
+	score_l.add_theme_font_size_override("font_size", 17)
+	score_l.add_theme_color_override("font_color", Color(1.0, 0.88, 0.38))
 	r_top.add_child(score_l)
 
-	var r_sub := Label.new()
+	var rank_bar := UiWidgets.TactileBar.new()
+	rank_bar.custom_minimum_size = Vector2(0, 14)
+	rank_bar.show_endcaps = false
+	rank_bar.configure(r_col.lerp(Color(1.0, 0.82, 0.30), 0.25), Color(0.46, 0.38, 0.26), 10, _ui_font)
 	if next_score > 0:
-		r_sub.text = "距【%s】差 %d 分 · 3 专精 × 3 首领计分" % [str(rank_info["next_title"]), next_score - r_score]
+		var prog_r := clampf(float(r_score) / float(next_score), 0.0, 1.0)
+		rank_bar.set_split_state(0.0, prog_r, "下一段位：%s" % str(rank_info["next_title"]), "%d / %d" % [r_score, next_score], "", false)
 	else:
-		r_sub.text = "已登顶钥石英雄"
-	r_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	r_sub.add_theme_font_size_override("font_size", 11)
-	r_sub.add_theme_color_override("font_color", Color(0.80, 0.80, 0.88))
-	rv.add_child(r_sub)
+		rank_bar.set_state(0.0, 1.0, "已登顶钥石英雄", 0.0, false, "crown")
+	rv.add_child(rank_bar)
 
 	var spec_scores_row := HBoxContainer.new()
 	spec_scores_row.add_theme_constant_override("separation", 6)
@@ -1853,39 +1841,90 @@ func _rebuild_glyphs_and_rating_ui() -> void:
 			s_sum += GameData.get_spec_boss_score(sid, str(b["id"]))
 		var pill := PanelContainer.new()
 		pill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var psb := _make_box_style(Color(0.07, 0.06, 0.11, 0.94), scol.darkened(0.25), 7)
+		var psb := _make_box_style(Color(0.058, 0.060, 0.092, 0.96), scol.darkened(0.28), 7)
+		psb.shadow_size = 0
 		psb.content_margin_left = 6
 		psb.content_margin_right = 6
-		psb.content_margin_top = 4
-		psb.content_margin_bottom = 4
+		psb.content_margin_top = 5
+		psb.content_margin_bottom = 5
 		pill.add_theme_stylebox_override("panel", psb)
-		var pl := Label.new()
-		pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		pl.text = "%s\n%s · %d分" % [str(s["name"]), ("M+%d" % s_best) if s_best > 0 else "未通关", s_sum]
-		pl.add_theme_font_size_override("font_size", 11)
-		pl.add_theme_color_override("font_color", scol.lightened(0.20))
-		pill.add_child(pl)
+
+		var pr := HBoxContainer.new()
+		pr.add_theme_constant_override("separation", 6)
+		pill.add_child(pr)
+
+		var pav := TextureRect.new()
+		pav.texture = ArtAssets.get_warrior_sprite(sid)
+		pav.custom_minimum_size = Vector2(28, 28)
+		pav.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		pav.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pav.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		pr.add_child(pav)
+
+		var ptv := VBoxContainer.new()
+		ptv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ptv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		ptv.add_theme_constant_override("separation", 0)
+		pr.add_child(ptv)
+
+		var pnl := Label.new()
+		pnl.text = str(s["name"])
+		pnl.add_theme_font_size_override("font_size", 11)
+		pnl.add_theme_color_override("font_color", scol.lightened(0.24))
+		ptv.add_child(pnl)
+
+		var psl := Label.new()
+		psl.text = "%s · %d分" % [("M+%d" % s_best) if s_best > 0 else "未通关", s_sum]
+		psl.add_theme_font_size_override("font_size", 10)
+		psl.add_theme_color_override("font_color", Color(0.76, 0.76, 0.84))
+		ptv.add_child(psl)
+
 		spec_scores_row.add_child(pill)
 
-	# 2. 4 技能专精铭文槽（每技能 2 枚，操作成就解锁，随时切换）
+	# 2. 4 技能专精铭文槽（锻铁技能图标卡 + 锁定暗锁 + 进度条）
+	var glyph_hdr := HBoxContainer.new()
+	glyph_hdr.add_theme_constant_override("separation", 6)
+	_armory_glyphs_box.add_child(glyph_hdr)
+
 	var glyph_intro := Label.new()
-	glyph_intro.text = "技能铭文 · 已解锁 %d/8" % GameData.unlocked_glyphs.size()
-	glyph_intro.add_theme_font_size_override("font_size", 13)
-	glyph_intro.add_theme_color_override("font_color", Color(1.0, 0.84, 0.36))
-	_armory_glyphs_box.add_child(glyph_intro)
+	glyph_intro.text = "技能专精铭文"
+	glyph_intro.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	glyph_intro.add_theme_font_size_override("font_size", 14)
+	glyph_intro.add_theme_color_override("font_color", Color(1.0, 0.86, 0.38))
+	glyph_hdr.add_child(glyph_intro)
+
+	var glyph_cnt := Label.new()
+	glyph_cnt.text = "已解锁 %d / 8" % GameData.unlocked_glyphs.size()
+	glyph_cnt.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	glyph_cnt.add_theme_font_size_override("font_size", 12)
+	glyph_cnt.add_theme_color_override("font_color", Color(0.80, 0.80, 0.88))
+	glyph_hdr.add_child(glyph_cnt)
 
 	for slot in GameData.GLYPH_SLOTS:
 		var meta: Dictionary = GameData.GLYPH_SLOT_META[slot]
 		var slot_col: Color = meta["color"]
+		var slot_tex := _get_glyph_slot_icon(slot)
 		var eq_id := GameData.get_equipped_glyph(slot)
 		var eq_info := GameData.get_glyph_by_id(eq_id)
 		var eq_name := str(eq_info.get("name", "未装配"))
 
+		var sh_row := HBoxContainer.new()
+		sh_row.add_theme_constant_override("separation", 6)
+		_armory_glyphs_box.add_child(sh_row)
+
 		var sh := Label.new()
-		sh.text = "%s · %s" % [str(meta["label"]), eq_name]
-		sh.add_theme_font_size_override("font_size", 13)
-		sh.add_theme_color_override("font_color", slot_col.lightened(0.14))
-		_armory_glyphs_box.add_child(sh)
+		sh.text = str(meta["label"])
+		sh.add_theme_font_size_override("font_size", 12)
+		sh.add_theme_color_override("font_color", slot_col.lightened(0.18))
+		sh_row.add_child(sh)
+
+		var sh_eq := Label.new()
+		sh_eq.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sh_eq.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		sh_eq.text = eq_name
+		sh_eq.add_theme_font_size_override("font_size", 11)
+		sh_eq.add_theme_color_override("font_color", Color(1.0, 0.88, 0.42) if eq_id != "" else Color(0.56, 0.56, 0.64))
+		sh_row.add_child(sh_eq)
 
 		for g in GameData.get_glyphs_by_slot(slot):
 			var gid := str(g["id"])
@@ -1894,23 +1933,22 @@ func _rebuild_glyphs_and_rating_ui() -> void:
 			var equipped := (gid == eq_id)
 			var is_new := unlocked and GameData.unseen_glyphs.has(gid)
 
-			var gbtn := Button.new()
-			gbtn.custom_minimum_size = Vector2(0, 64 if unlocked else 74)
-			gbtn.focus_mode = Control.FOCUS_NONE
-			gbtn.text = ""
+			var gbtn := UiWidgets.GlyphCardButton.new()
+			gbtn.custom_minimum_size = Vector2(0, 68 if unlocked else 84)
+			gbtn.configure(
+				str(g["name"]),
+				str(g["desc"]),
+				str(g["cond"]),
+				slot_tex,
+				slot_col,
+				unlocked,
+				equipped,
+				is_new,
+				int(prog["current"]),
+				int(prog["target"]),
+				_ui_font
+			)
 			if unlocked:
-				var bg := Color(0.22, 0.16, 0.10, 0.96) if equipped else (Color(0.14, 0.22, 0.26, 0.96) if is_new else Color(0.13, 0.12, 0.19, 0.95))
-				var bd := slot_col.lightened(0.20) if (equipped or is_new) else Color(0.42, 0.38, 0.48)
-				var gsb := _make_box_style(bg, bd, 9)
-				if equipped:
-					gsb.border_width_left = 5
-				var gsb_h := gsb.duplicate() as StyleBoxFlat
-				gsb_h.bg_color = bg.lightened(0.08)
-				var gsb_p := gsb.duplicate() as StyleBoxFlat
-				gsb_p.bg_color = bg.darkened(0.12)
-				gbtn.add_theme_stylebox_override("normal", gsb)
-				gbtn.add_theme_stylebox_override("hover", gsb_h)
-				gbtn.add_theme_stylebox_override("pressed", gsb_p)
 				var slot_cap: String = slot
 				var gid_cap: String = gid
 				var eq_cap: bool = equipped
@@ -1921,67 +1959,6 @@ func _rebuild_glyphs_and_rating_ui() -> void:
 						arena.sync_loadout_preview()
 					_refresh_armory_ui()
 				)
-			else:
-				gbtn.disabled = true
-				_apply_btn_style(gbtn, Color(0.09, 0.09, 0.13, 0.94), Color(0.24, 0.24, 0.30), 9)
-
-			var gv := VBoxContainer.new()
-			gv.set_anchors_preset(Control.PRESET_FULL_RECT)
-			gv.offset_left = 11
-			gv.offset_top = 6
-			gv.offset_right = -10
-			gv.offset_bottom = -6
-			gv.add_theme_constant_override("separation", 3)
-			gv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			gbtn.add_child(gv)
-
-			var gr1 := HBoxContainer.new()
-			gr1.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			gv.add_child(gr1)
-
-			var gname := Label.new()
-			gname.text = str(g["name"])
-			gname.add_theme_font_size_override("font_size", 14)
-			gname.add_theme_color_override("font_color", slot_col.lightened(0.22) if equipped else (Color(0.96, 0.94, 0.88) if unlocked else Color(0.62, 0.62, 0.70)))
-			gname.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			gr1.add_child(gname)
-
-			var gstat := Label.new()
-			gstat.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			gstat.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-			gstat.add_theme_font_size_override("font_size", 11)
-			if unlocked:
-				if equipped:
-					gstat.text = "已装配"
-					gstat.add_theme_color_override("font_color", Color(1.0, 0.88, 0.36))
-				elif is_new:
-					gstat.text = "新解锁"
-					gstat.add_theme_color_override("font_color", Color(0.46, 0.98, 1.0))
-				else:
-					gstat.text = "点击装配"
-					gstat.add_theme_color_override("font_color", Color(0.78, 0.78, 0.86))
-			else:
-				gstat.text = "%d/%d" % [int(prog["current"]), int(prog["target"])]
-				gstat.add_theme_color_override("font_color", Color(0.76, 0.68, 0.44))
-			gstat.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			gr1.add_child(gstat)
-
-			var gdesc := Label.new()
-			gdesc.text = str(g["desc"])
-			gdesc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			gdesc.add_theme_font_size_override("font_size", 12)
-			gdesc.add_theme_color_override("font_color", Color(0.90, 0.90, 0.95) if unlocked else Color(0.56, 0.56, 0.64))
-			gdesc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			gv.add_child(gdesc)
-
-			if not unlocked:
-				var gcond := Label.new()
-				gcond.text = "解锁：%s" % str(g["cond"])
-				gcond.add_theme_font_size_override("font_size", 11)
-				gcond.add_theme_color_override("font_color", Color(0.86, 0.72, 0.40))
-				gcond.mouse_filter = Control.MOUSE_FILTER_IGNORE
-				gv.add_child(gcond)
-
 			_armory_glyphs_box.add_child(gbtn)
 
 func _select_talent_tree(tree_id: String) -> void:
@@ -2322,23 +2299,9 @@ func _get_gear_item_icon(item: Dictionary) -> Texture2D:
 	var lid := str(item.get("legendary_id", ""))
 	if lid != "":
 		return _get_legendary_icon(lid, slot)
-	match slot:
-		"weapon":
-			return ArtAssets.get_weapon_sprite("")
-		"helm":
-			return ArtAssets.get_talent_icon("avatar_extend")
-		"shoulder":
-			return ArtAssets.icon_charge
-		"chest":
-			return ArtAssets.get_talent_icon("toughness")
-		"gloves":
-			return ArtAssets.get_talent_icon("double_time")
-		"legs":
-			return ArtAssets.get_talent_icon("enraged_regen")
-		"boots":
-			return ArtAssets.get_talent_icon("bounding_stride")
-		"trinket":
-			return ArtAssets.get_talent_icon("last_stand")
+	var gtex := ArtAssets.get_gear_icon(slot)
+	if gtex != null:
+		return gtex
 	return ArtAssets.get_weapon_sprite("")
 
 func _format_affix_list(item: Dictionary) -> String:
@@ -2354,128 +2317,38 @@ func _format_affix_list(item: Dictionary) -> String:
 				parts.append("%s +%.1f%%" % [str(meta["name"]), float(af.get("val", 0.0))])
 	return " · ".join(parts)
 
-func _build_gear_slot_tile(slot: String) -> Button:
+func _build_gear_slot_tile(slot: String) -> UiWidgets.GearSlotButton:
 	var item := GameData.get_equipped_item(slot)
 	var meta: Dictionary = GameData.GEAR_SLOT_META[slot]
 	var rarity := str(item.get("rarity", "common"))
 	var r_info := GameData.get_rarity_info(rarity)
 	var r_col: Color = r_info.get("color", Color.WHITE)
+	var r_rank := int(r_info.get("rank", 0))
 	var ilvl := int(item.get("ilvl", 1))
 	var enh_lv := GameData.get_slot_enhance_level(slot)
+	var lid := str(item.get("legendary_id", ""))
+	var l_stars := GameData.get_legendary_stars(lid) if lid != "" else 0
 	var has_upg := GameData.has_upgrade_in_bag_for_slot(slot)
 	var selected := (slot == _selected_gear_slot)
 
-	var btn := Button.new()
-	btn.custom_minimum_size = Vector2(146, 52)
-	btn.focus_mode = Control.FOCUS_NONE
-	btn.text = ""
-
-	var bg := Color(0.22, 0.17, 0.11, 0.98) if selected else Color(0.11, 0.10, 0.16, 0.96)
-	var bd := Color(1.0, 0.86, 0.36) if selected else r_col.darkened(0.12)
-	var sb := _make_box_style(bg, bd, 8)
-	sb.border_width_left = 4 if selected else 2
-	sb.content_margin_left = 4
-	sb.content_margin_right = 4
-	sb.content_margin_top = 3
-	sb.content_margin_bottom = 3
-	var sb_h := sb.duplicate() as StyleBoxFlat
-	sb_h.bg_color = bg.lightened(0.08)
-	var sb_p := sb.duplicate() as StyleBoxFlat
-	sb_p.bg_color = bg.darkened(0.10)
-	btn.add_theme_stylebox_override("normal", sb)
-	btn.add_theme_stylebox_override("hover", sb_h)
-	btn.add_theme_stylebox_override("pressed", sb_p)
-
+	var sub_txt := ("Lv.%d · %d★" % [ilvl, l_stars]) if lid != "" else ("Lv.%d · %s" % [ilvl, str(r_info["name"])])
+	var btn := UiWidgets.GearSlotButton.new()
+	btn.custom_minimum_size = Vector2(154, 56)
+	btn.configure(str(meta["name"]), sub_txt, _get_gear_item_icon(item), r_col, r_rank, enh_lv, l_stars, selected, has_upg, _ui_font)
 	var slot_cap: String = slot
 	btn.pressed.connect(func():
 		SfxManager.play("ui_click", 0.03, -1.5)
 		_selected_gear_slot = slot_cap
 		_refresh_armory_ui()
 	)
-
-	var row := HBoxContainer.new()
-	row.set_anchors_preset(Control.PRESET_FULL_RECT)
-	row.offset_left = 6
-	row.offset_top = 4
-	row.offset_right = -5
-	row.offset_bottom = -4
-	row.add_theme_constant_override("separation", 6)
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	btn.add_child(row)
-
-	var frame := PanelContainer.new()
-	frame.custom_minimum_size = Vector2(36, 36)
-	frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var fsb := _make_box_style(Color(0.06, 0.05, 0.09, 0.96), r_col, 6)
-	fsb.content_margin_left = 3
-	fsb.content_margin_right = 3
-	fsb.content_margin_top = 3
-	fsb.content_margin_bottom = 3
-	frame.add_theme_stylebox_override("panel", fsb)
-	row.add_child(frame)
-
-	var icon_tr := TextureRect.new()
-	icon_tr.texture = _get_gear_item_icon(item)
-	icon_tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	icon_tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	icon_tr.modulate = Color.WHITE if (str(item.get("legendary_id", "")) != "" or rarity == "common") else r_col.lightened(0.32)
-	icon_tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	frame.add_child(icon_tr)
-
-	var tv := VBoxContainer.new()
-	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	tv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	tv.add_theme_constant_override("separation", 1)
-	tv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(tv)
-
-	var r1 := HBoxContainer.new()
-	r1.add_theme_constant_override("separation", 3)
-	r1.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tv.add_child(r1)
-
-	var sn := Label.new()
-	sn.text = str(meta["name"])
-	sn.add_theme_font_size_override("font_size", 12)
-	sn.add_theme_color_override("font_color", Color(0.98, 0.94, 0.84) if selected else Color(0.88, 0.87, 0.94))
-	sn.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	r1.add_child(sn)
-
-	if enh_lv > 0:
-		var el := Label.new()
-		el.text = "+%d" % enh_lv
-		el.add_theme_font_size_override("font_size", 11)
-		el.add_theme_color_override("font_color", Color(1.0, 0.86, 0.28))
-		el.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		r1.add_child(el)
-
-	if has_upg:
-		var ul := Label.new()
-		ul.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		ul.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		ul.text = "▲"
-		ul.add_theme_font_size_override("font_size", 12)
-		ul.add_theme_color_override("font_color", Color(0.34, 1.0, 0.52))
-		ul.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		r1.add_child(ul)
-
-	var r2 := Label.new()
-	var lid := str(item.get("legendary_id", ""))
-	if lid != "":
-		r2.text = "装%d · %d★" % [ilvl, GameData.get_legendary_stars(lid)]
-	else:
-		r2.text = "装%d · %s" % [ilvl, str(r_info["name"])]
-	r2.add_theme_font_size_override("font_size", 10)
-	r2.add_theme_color_override("font_color", r_col)
-	r2.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tv.add_child(r2)
-
+	_gear_slot_btns.append(btn)
 	return btn
 
 func _rebuild_gear_paperdoll_ui() -> void:
 	if _armory_gear_root == null:
 		return
+	_gear_slot_btns.clear()
+	_gear_enh_btn = null
 	for c in _armory_gear_root.get_children():
 		_armory_gear_root.remove_child(c)
 		c.queue_free()
@@ -2487,19 +2360,20 @@ func _rebuild_gear_paperdoll_ui() -> void:
 	var set_counts: Dictionary = bonuses.get("set_counts", {})
 	var has_any_upg := GameData.has_any_gear_upgrade_in_bag()
 
-	# 1. 顶部精简快捷栏（平均装等与金币已在顶栏展示，这里保留一键最优 / 自动拆解 / 拆低装）
+	# 1. 顶部精简锻铁快捷栏（一键最优 / 自动拆解 / 拆低装）
 	var act_row := HBoxContainer.new()
 	act_row.add_theme_constant_override("separation", 6)
 	_armory_gear_root.add_child(act_row)
 
 	var best_btn := Button.new()
 	best_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	best_btn.custom_minimum_size = Vector2(0, 32)
+	best_btn.custom_minimum_size = Vector2(0, 30)
 	best_btn.focus_mode = Control.FOCUS_NONE
 	best_btn.text = "一键最优 ▲" if has_any_upg else "一键最优"
 	best_btn.disabled = not has_any_upg
 	best_btn.add_theme_font_size_override("font_size", 12)
-	_apply_btn_style(best_btn, Color(0.16, 0.44, 0.24) if has_any_upg else Color(0.13, 0.13, 0.18), Color(0.38, 0.98, 0.54) if has_any_upg else Color(0.30, 0.30, 0.38), 7)
+	best_btn.add_theme_color_override("font_color", Color(0.86, 1.0, 0.90) if has_any_upg else Color(0.56, 0.56, 0.64))
+	_apply_btn_style(best_btn, Color(0.14, 0.36, 0.20) if has_any_upg else Color(0.10, 0.10, 0.14), Color(0.36, 0.96, 0.52) if has_any_upg else Color(0.26, 0.27, 0.34), 6)
 	best_btn.pressed.connect(func():
 		var swapped := GameData.auto_equip_best_gear()
 		if swapped > 0:
@@ -2512,11 +2386,12 @@ func _rebuild_gear_paperdoll_ui() -> void:
 
 	var auto_btn := Button.new()
 	auto_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	auto_btn.custom_minimum_size = Vector2(0, 32)
+	auto_btn.custom_minimum_size = Vector2(0, 30)
 	auto_btn.focus_mode = Control.FOCUS_NONE
 	auto_btn.text = GameData.get_auto_salvage_label()
 	auto_btn.add_theme_font_size_override("font_size", 11)
-	_apply_btn_style(auto_btn, Color(0.16, 0.16, 0.24), Color(0.56, 0.52, 0.68), 7)
+	auto_btn.add_theme_color_override("font_color", Color(0.86, 0.86, 0.92))
+	_apply_btn_style(auto_btn, Color(0.11, 0.11, 0.16), Color(0.42, 0.40, 0.52), 6)
 	auto_btn.pressed.connect(func():
 		SfxManager.play("ui_click", 0.03, -2.0)
 		GameData.cycle_auto_salvage_rank()
@@ -2526,12 +2401,13 @@ func _rebuild_gear_paperdoll_ui() -> void:
 
 	var salv_btn := Button.new()
 	salv_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	salv_btn.custom_minimum_size = Vector2(0, 32)
+	salv_btn.custom_minimum_size = Vector2(0, 30)
 	salv_btn.focus_mode = Control.FOCUS_NONE
 	salv_btn.text = "拆低装换金"
 	salv_btn.disabled = GameData.gear_bag.is_empty()
 	salv_btn.add_theme_font_size_override("font_size", 11)
-	_apply_btn_style(salv_btn, Color(0.34, 0.22, 0.12) if not GameData.gear_bag.is_empty() else Color(0.14, 0.13, 0.19), Color(0.96, 0.74, 0.28) if not GameData.gear_bag.is_empty() else Color(0.32, 0.30, 0.40), 7)
+	salv_btn.add_theme_color_override("font_color", Color(1.0, 0.90, 0.64) if not GameData.gear_bag.is_empty() else Color(0.54, 0.54, 0.62))
+	_apply_btn_style(salv_btn, Color(0.24, 0.16, 0.10) if not GameData.gear_bag.is_empty() else Color(0.10, 0.10, 0.14), Color(0.84, 0.64, 0.28) if not GameData.gear_bag.is_empty() else Color(0.26, 0.27, 0.34), 6)
 	salv_btn.pressed.connect(func():
 		var res := GameData.salvage_non_upgrades_in_bag()
 		if int(res["count"]) > 0:
@@ -2542,76 +2418,51 @@ func _rebuild_gear_paperdoll_ui() -> void:
 	)
 	act_row.add_child(salv_btn)
 
-	# 2. 8 槽位纸娃娃面板（左 4 槽 | 中央战士立绘 & 3/5/7 套装总览 | 右 4 槽）
+	# 2. 8 槽位暗黑锻铁纸娃娃（左 4 槽 | 中央战士描金神龛台座 | 右 4 槽）
 	var doll_row := HBoxContainer.new()
 	doll_row.add_theme_constant_override("separation", 6)
 	_armory_gear_root.add_child(doll_row)
 
 	var left_col := VBoxContainer.new()
-	left_col.custom_minimum_size = Vector2(148, 0)
+	left_col.custom_minimum_size = Vector2(154, 0)
 	left_col.add_theme_constant_override("separation", 5)
 	doll_row.add_child(left_col)
 	for sl: String in ["weapon", "helm", "shoulder", "chest"]:
 		left_col.add_child(_build_gear_slot_tile(sl))
 
-	var mid_card := PanelContainer.new()
-	mid_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var msb := _make_box_style(Color(0.07, 0.06, 0.11, 0.95), Color(0.46, 0.38, 0.26, 0.85), 9)
-	msb.content_margin_left = 6
-	msb.content_margin_right = 6
-	msb.content_margin_top = 6
-	msb.content_margin_bottom = 6
-	mid_card.add_theme_stylebox_override("panel", msb)
-	doll_row.add_child(mid_card)
+	var cur_spec := GameData.get_spec_by_id(GameData.selected_spec_id)
+	var spec_col: Color = cur_spec.get("color", Color(0.98, 0.72, 0.22))
+	var set_entries: Array[Dictionary] = []
+	for sid_k in set_counts.keys():
+		var sm: Dictionary = GameData.GEAR_SETS[sid_k]
+		var cnt := int(set_counts[sid_k])
+		var scol: Color = sm["color"]
+		set_entries.append({
+			"text": "%s %d/7" % [str(sm["name"]), cnt],
+			"color": scol if cnt >= 3 else scol.darkened(0.22),
+		})
 
-	var mid_v := VBoxContainer.new()
-	mid_v.alignment = BoxContainer.ALIGNMENT_CENTER
-	mid_v.add_theme_constant_override("separation", 4)
-	mid_card.add_child(mid_v)
-
-	var hero_tr := TextureRect.new()
-	hero_tr.texture = ArtAssets.get_warrior_sprite(GameData.selected_spec_id)
-	hero_tr.custom_minimum_size = Vector2(88, 88)
-	hero_tr.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	hero_tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	hero_tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	mid_v.add_child(hero_tr)
-
-	var gear_sum_l := Label.new()
-	gear_sum_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	gear_sum_l.text = "装备 +%d攻\n+%d血" % [int(round(float(bonuses["atk"]))), int(round(float(bonuses["hp"])))]
-	gear_sum_l.add_theme_font_size_override("font_size", 11)
-	gear_sum_l.add_theme_color_override("font_color", Color(0.95, 0.90, 0.72))
-	mid_v.add_child(gear_sum_l)
-
-	if set_counts.is_empty():
-		var no_set_l := Label.new()
-		no_set_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		no_set_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		no_set_l.text = "套装 0/7\n3·5·7件质变"
-		no_set_l.add_theme_font_size_override("font_size", 10)
-		no_set_l.add_theme_color_override("font_color", Color(0.62, 0.64, 0.72))
-		mid_v.add_child(no_set_l)
-	else:
-		for sid in set_counts.keys():
-			var sm: Dictionary = GameData.GEAR_SETS[sid]
-			var cnt := int(set_counts[sid])
-			var slbl := Label.new()
-			slbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			slbl.text = "%s %d/7" % [str(sm["name"]), cnt]
-			slbl.add_theme_font_size_override("font_size", 10)
-			var scol: Color = sm["color"]
-			slbl.add_theme_color_override("font_color", scol if cnt >= 3 else scol.darkened(0.25))
-			mid_v.add_child(slbl)
+	var pedestal := UiWidgets.HeroPedestalCard.new()
+	pedestal.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pedestal.custom_minimum_size = Vector2(0, 239)
+	pedestal.configure(
+		ArtAssets.get_warrior_sprite(GameData.selected_spec_id),
+		spec_col,
+		int(round(float(bonuses["atk"]))),
+		int(round(float(bonuses["hp"]))),
+		set_entries,
+		_ui_font
+	)
+	doll_row.add_child(pedestal)
 
 	var right_col := VBoxContainer.new()
-	right_col.custom_minimum_size = Vector2(148, 0)
+	right_col.custom_minimum_size = Vector2(154, 0)
 	right_col.add_theme_constant_override("separation", 5)
 	doll_row.add_child(right_col)
 	for sl: String in ["gloves", "legs", "boots", "trinket"]:
 		right_col.add_child(_build_gear_slot_tile(sl))
 
-	# 3. 选中槽位详情 + 无损继承金币线性强化卡
+	# 3. 选中槽位暗黑锻铁详情 + 炽金强化卡（对齐 Demo 3 底部详情卡质感）
 	var eq_item := GameData.get_equipped_item(_selected_gear_slot)
 	var slot_meta: Dictionary = GameData.GEAR_SLOT_META[_selected_gear_slot]
 	var eq_rarity := str(eq_item.get("rarity", "common"))
@@ -2621,10 +2472,11 @@ func _rebuild_gear_paperdoll_ui() -> void:
 	var eq_enh := GameData.get_slot_enhance_level(_selected_gear_slot)
 	var enh_cost := GameData.get_slot_enhance_cost(_selected_gear_slot)
 	var can_enh := GameData.can_enhance_slot(_selected_gear_slot)
+	var lid := str(eq_item.get("legendary_id", ""))
 
 	var insp_card := PanelContainer.new()
-	var isb := _make_box_style(Color(0.11, 0.10, 0.17, 0.98), eq_col, 10)
-	isb.border_width_left = 5
+	var isb := _make_box_style(Color(0.086, 0.088, 0.126, 0.985), eq_col.lerp(Color(0.76, 0.58, 0.28), 0.30), 10)
+	isb.border_width_left = 4
 	isb.content_margin_left = 10
 	isb.content_margin_right = 10
 	isb.content_margin_top = 8
@@ -2633,25 +2485,74 @@ func _rebuild_gear_paperdoll_ui() -> void:
 	_armory_gear_root.add_child(insp_card)
 
 	var iv := VBoxContainer.new()
-	iv.add_theme_constant_override("separation", 4)
+	iv.add_theme_constant_override("separation", 6)
 	insp_card.add_child(iv)
+
+	var head_row := HBoxContainer.new()
+	head_row.add_theme_constant_override("separation", 10)
+	iv.add_child(head_row)
+
+	var insp_icon_frame := PanelContainer.new()
+	insp_icon_frame.custom_minimum_size = Vector2(50, 50)
+	insp_icon_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var iisb := _make_box_style(Color(0.04, 0.04, 0.07, 0.98), eq_col, 7)
+	iisb.shadow_size = 0
+	iisb.content_margin_left = 2
+	iisb.content_margin_right = 2
+	iisb.content_margin_top = 2
+	iisb.content_margin_bottom = 2
+	insp_icon_frame.add_theme_stylebox_override("panel", iisb)
+	head_row.add_child(insp_icon_frame)
+
+	var insp_ic := TextureRect.new()
+	insp_ic.texture = _get_gear_item_icon(eq_item)
+	insp_ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	insp_ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	insp_ic.modulate = Color.WHITE if (lid != "" or eq_rarity == "common") else Color.WHITE.lerp(eq_col.lightened(0.42), 0.12)
+	insp_icon_frame.add_child(insp_ic)
+
+	var info_col := VBoxContainer.new()
+	info_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info_col.alignment = BoxContainer.ALIGNMENT_CENTER
+	info_col.add_theme_constant_override("separation", 2)
+	head_row.add_child(info_col)
 
 	var ih := HBoxContainer.new()
 	ih.add_theme_constant_override("separation", 6)
-	iv.add_child(ih)
+	info_col.add_child(ih)
 
 	var iname := Label.new()
-	var lid := str(eq_item.get("legendary_id", ""))
 	var star_suffix := (" %d★" % GameData.get_legendary_stars(lid)) if lid != "" else ""
-	iname.text = "[%s] %s%s" % [str(eq_r_info["name"]), str(eq_item["name"]), star_suffix]
-	iname.add_theme_font_size_override("font_size", 14)
-	iname.add_theme_color_override("font_color", eq_col.lightened(0.10))
+	iname.text = "%s%s" % [str(eq_item["name"]), star_suffix]
+	iname.add_theme_font_size_override("font_size", 15)
+	iname.add_theme_color_override("font_color", eq_col.lightened(0.14))
 	ih.add_child(iname)
+
+	var rar_pill := PanelContainer.new()
+	rar_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var rpsb := _make_box_style(eq_col.darkened(0.76), eq_col.darkened(0.18), 6)
+	rpsb.border_width_left = 1
+	rpsb.border_width_right = 1
+	rpsb.border_width_top = 1
+	rpsb.border_width_bottom = 1
+	rpsb.shadow_size = 0
+	rpsb.content_margin_left = 6
+	rpsb.content_margin_right = 6
+	rpsb.content_margin_top = 0
+	rpsb.content_margin_bottom = 0
+	rar_pill.add_theme_stylebox_override("panel", rpsb)
+	ih.add_child(rar_pill)
+
+	var rar_lbl := Label.new()
+	rar_lbl.text = str(eq_r_info["name"])
+	rar_lbl.add_theme_font_size_override("font_size", 10)
+	rar_lbl.add_theme_color_override("font_color", eq_col.lightened(0.24))
+	rar_pill.add_child(rar_lbl)
 
 	var ilv_tag := Label.new()
 	ilv_tag.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ilv_tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	ilv_tag.text = ("装等 %d · 槽位 +%d" % [int(eq_stats["ilvl"]), eq_enh]) if eq_enh > 0 else ("装等 %d · %s位" % [int(eq_stats["ilvl"]), str(slot_meta["name"])])
+	ilv_tag.text = ("Lv.%d · +%d" % [int(eq_stats["ilvl"]), eq_enh]) if eq_enh > 0 else ("Lv.%d · %s位" % [int(eq_stats["ilvl"]), str(slot_meta["name"])])
 	ilv_tag.add_theme_font_size_override("font_size", 12)
 	ilv_tag.add_theme_color_override("font_color", Color(1.0, 0.88, 0.42))
 	ih.add_child(ilv_tag)
@@ -2666,17 +2567,17 @@ func _rebuild_gear_paperdoll_ui() -> void:
 	base_l.text = "%s%s" % [" · ".join(stat_parts), enh_note]
 	base_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	base_l.add_theme_font_size_override("font_size", 12)
-	base_l.add_theme_color_override("font_color", Color(0.94, 0.92, 0.86))
-	iv.add_child(base_l)
+	base_l.add_theme_color_override("font_color", Color(0.95, 0.93, 0.86))
+	info_col.add_child(base_l)
 
 	var af_txt := _format_affix_list(eq_item)
 	if af_txt != "":
 		var afl := Label.new()
-		afl.text = "词条：%s" % af_txt
+		afl.text = af_txt
 		afl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		afl.add_theme_font_size_override("font_size", 11)
 		afl.add_theme_color_override("font_color", Color(0.50, 0.92, 1.0))
-		iv.add_child(afl)
+		info_col.add_child(afl)
 
 	var sid := str(eq_item.get("set_id", ""))
 	if sid != "" and GameData.GEAR_SETS.has(sid):
@@ -2721,23 +2622,17 @@ func _rebuild_gear_paperdoll_ui() -> void:
 			s5_l.add_theme_color_override("font_color", Color(1.0, 0.84, 0.34) if l_stars >= 5 else Color(0.58, 0.58, 0.66))
 			iv.add_child(s5_l)
 
-	# 底部行动行：线性强化槽位按钮（+ 可选传奇升星按钮）
+	# 底部行动行：锻铁炽金强化按钮（+ 可选传奇升星按钮）
 	var enh_row := HBoxContainer.new()
 	enh_row.add_theme_constant_override("separation", 6)
 	iv.add_child(enh_row)
 
-	var enh_btn := Button.new()
+	var enh_btn := UiWidgets.ForgedActionButton.new()
 	enh_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	enh_btn.custom_minimum_size = Vector2(0, 36)
-	enh_btn.focus_mode = Control.FOCUS_NONE
+	enh_btn.custom_minimum_size = Vector2(0, 38)
 	enh_btn.disabled = not can_enh
-	enh_btn.add_theme_font_size_override("font_size", 13)
-	if can_enh:
-		enh_btn.text = "强化%s +%d · %d金" % [str(slot_meta["name"]), eq_enh + 1, enh_cost]
-		_apply_btn_style(enh_btn, Color(0.74, 0.38, 0.10), Color(1.0, 0.84, 0.30), 8)
-	else:
-		enh_btn.text = "强化%s +%d · 需 %d金" % [str(slot_meta["name"]), eq_enh + 1, enh_cost]
-		_apply_btn_style(enh_btn, Color(0.14, 0.13, 0.19), Color(0.34, 0.32, 0.42), 8)
+	var enh_lbl := ("强化%s +%d · %d金" % [str(slot_meta["name"]), eq_enh + 1, enh_cost]) if can_enh else ("强化%s +%d · 需 %d金" % [str(slot_meta["name"]), eq_enh + 1, enh_cost])
+	enh_btn.configure("compact_primary" if can_enh else "secondary", "", enh_lbl, _ui_font, 13, false)
 	var enh_slot_cap: String = _selected_gear_slot
 	enh_btn.pressed.connect(func():
 		if GameData.try_enhance_slot(enh_slot_cap):
@@ -2747,6 +2642,7 @@ func _rebuild_gear_paperdoll_ui() -> void:
 			_refresh_armory_ui()
 	)
 	enh_row.add_child(enh_btn)
+	_gear_enh_btn = enh_btn
 
 	if lid != "":
 		var req := GameData.get_legendary_star_req(lid)
@@ -2755,12 +2651,12 @@ func _rebuild_gear_paperdoll_ui() -> void:
 			var l_stars := GameData.get_legendary_stars(lid)
 			var l_shards := GameData.get_legendary_shards(lid)
 			var star_btn := Button.new()
-			star_btn.custom_minimum_size = Vector2(126, 36)
+			star_btn.custom_minimum_size = Vector2(126, 38)
 			star_btn.focus_mode = Control.FOCUS_NONE
 			star_btn.disabled = not can_up
 			star_btn.add_theme_font_size_override("font_size", 11)
 			star_btn.text = "升%d★ 碎%d/%d %d点" % [l_stars + 1, l_shards, int(req["shards"]), int(req["valor"])]
-			_apply_btn_style(star_btn, Color(0.56, 0.24, 0.62) if can_up else Color(0.15, 0.14, 0.20), Color(1.0, 0.72, 0.96) if can_up else Color(0.36, 0.34, 0.44), 8)
+			_apply_btn_style(star_btn, Color(0.56, 0.24, 0.62) if can_up else Color(0.12, 0.12, 0.17), Color(1.0, 0.72, 0.96) if can_up else Color(0.32, 0.30, 0.40), 7)
 			var lid_cap: String = lid
 			star_btn.pressed.connect(func():
 				if GameData.try_star_up_legendary(lid_cap):
@@ -2771,7 +2667,7 @@ func _rebuild_gear_paperdoll_ui() -> void:
 			)
 			enh_row.add_child(star_btn)
 
-	# 4. 背包装备过滤头 + 装备卡片列表
+	# 4. 背包装备过滤头 + 锻铁装备对比卡列表
 	var slot_bag_count := 0
 	for it in GameData.gear_bag:
 		if str(it.get("slot", "")) == _selected_gear_slot:
@@ -2787,7 +2683,8 @@ func _rebuild_gear_paperdoll_ui() -> void:
 	f_slot_btn.focus_mode = Control.FOCUS_NONE
 	f_slot_btn.text = "%s位 (%d)" % [str(slot_meta["name"]), slot_bag_count]
 	f_slot_btn.add_theme_font_size_override("font_size", 12)
-	_apply_btn_style(f_slot_btn, Color(0.32, 0.22, 0.12) if not _gear_bag_show_all else Color(0.14, 0.13, 0.20), Color(0.96, 0.76, 0.30) if not _gear_bag_show_all else Color(0.34, 0.34, 0.44), 7)
+	f_slot_btn.add_theme_color_override("font_color", Color(1.0, 0.92, 0.64) if not _gear_bag_show_all else Color(0.74, 0.74, 0.82))
+	_apply_btn_style(f_slot_btn, Color(0.24, 0.18, 0.11) if not _gear_bag_show_all else Color(0.10, 0.10, 0.15), Color(0.92, 0.74, 0.32) if not _gear_bag_show_all else Color(0.28, 0.29, 0.38), 6)
 	f_slot_btn.pressed.connect(func():
 		SfxManager.play("ui_click", 0.03, -2.0)
 		_gear_bag_show_all = false
@@ -2801,7 +2698,8 @@ func _rebuild_gear_paperdoll_ui() -> void:
 	f_all_btn.focus_mode = Control.FOCUS_NONE
 	f_all_btn.text = "全部背包 (%d/%d)" % [GameData.gear_bag.size(), GameData.GEAR_BAG_MAX]
 	f_all_btn.add_theme_font_size_override("font_size", 12)
-	_apply_btn_style(f_all_btn, Color(0.32, 0.22, 0.12) if _gear_bag_show_all else Color(0.14, 0.13, 0.20), Color(0.96, 0.76, 0.30) if _gear_bag_show_all else Color(0.34, 0.34, 0.44), 7)
+	f_all_btn.add_theme_color_override("font_color", Color(1.0, 0.92, 0.64) if _gear_bag_show_all else Color(0.74, 0.74, 0.82))
+	_apply_btn_style(f_all_btn, Color(0.24, 0.18, 0.11) if _gear_bag_show_all else Color(0.10, 0.10, 0.15), Color(0.92, 0.74, 0.32) if _gear_bag_show_all else Color(0.28, 0.29, 0.38), 6)
 	f_all_btn.pressed.connect(func():
 		SfxManager.play("ui_click", 0.03, -2.0)
 		_gear_bag_show_all = true
@@ -2823,7 +2721,7 @@ func _rebuild_gear_paperdoll_ui() -> void:
 		empty_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		empty_l.text = "暂无备选装备 · 击败首领与精英掉落"
 		empty_l.add_theme_font_size_override("font_size", 11)
-		empty_l.add_theme_color_override("font_color", Color(0.64, 0.64, 0.74))
+		empty_l.add_theme_color_override("font_color", Color(0.60, 0.62, 0.70))
 		_armory_gear_root.add_child(empty_l)
 		return
 
@@ -2842,7 +2740,7 @@ func _rebuild_gear_paperdoll_ui() -> void:
 		var salv_g := GameData.get_item_salvage_gold(b_it)
 
 		var b_card := PanelContainer.new()
-		var b_sb := _make_box_style(Color(0.12, 0.14, 0.18, 0.96) if is_upg else Color(0.10, 0.09, 0.15, 0.95), b_col, 9)
+		var b_sb := _make_box_style(Color(0.098, 0.125, 0.135, 0.97) if is_upg else Color(0.084, 0.086, 0.122, 0.96), Color(0.36, 0.96, 0.54, 0.85) if is_upg else b_col.darkened(0.22), 8)
 		b_sb.border_width_left = 4
 		b_sb.content_margin_left = 8
 		b_sb.content_margin_right = 8
@@ -2856,13 +2754,14 @@ func _rebuild_gear_paperdoll_ui() -> void:
 		b_card.add_child(b_row)
 
 		var b_frame := PanelContainer.new()
-		b_frame.custom_minimum_size = Vector2(40, 40)
+		b_frame.custom_minimum_size = Vector2(44, 44)
 		b_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		var bfsb := _make_box_style(Color(0.06, 0.05, 0.09, 0.96), b_col, 6)
-		bfsb.content_margin_left = 3
-		bfsb.content_margin_right = 3
-		bfsb.content_margin_top = 3
-		bfsb.content_margin_bottom = 3
+		var bfsb := _make_box_style(Color(0.04, 0.04, 0.07, 0.98), b_col, 6)
+		bfsb.shadow_size = 0
+		bfsb.content_margin_left = 2
+		bfsb.content_margin_right = 2
+		bfsb.content_margin_top = 2
+		bfsb.content_margin_bottom = 2
 		b_frame.add_theme_stylebox_override("panel", bfsb)
 		b_row.add_child(b_frame)
 
@@ -2870,34 +2769,52 @@ func _rebuild_gear_paperdoll_ui() -> void:
 		b_ic.texture = _get_gear_item_icon(b_it)
 		b_ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		b_ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		b_ic.modulate = Color.WHITE if (str(b_it.get("legendary_id", "")) != "" or b_rar == "common") else b_col.lightened(0.32)
+		b_ic.modulate = Color.WHITE if (str(b_it.get("legendary_id", "")) != "" or b_rar == "common") else Color.WHITE.lerp(b_col.lightened(0.42), 0.12)
 		b_frame.add_child(b_ic)
 
 		var b_info := VBoxContainer.new()
 		b_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b_info.alignment = BoxContainer.ALIGNMENT_CENTER
 		b_info.add_theme_constant_override("separation", 2)
 		b_row.add_child(b_info)
 
 		var b_r1 := HBoxContainer.new()
-		b_r1.add_theme_constant_override("separation", 5)
+		b_r1.add_theme_constant_override("separation", 6)
 		b_info.add_child(b_r1)
 
 		var b_nl := Label.new()
-		b_nl.text = "[%s] %s" % [str(b_rinfo["name"]), str(b_it["name"])]
+		b_nl.text = str(b_it["name"])
 		b_nl.add_theme_font_size_override("font_size", 13)
-		b_nl.add_theme_color_override("font_color", b_col.lightened(0.08))
+		b_nl.add_theme_color_override("font_color", b_col.lightened(0.14))
 		b_r1.add_child(b_nl)
 
-		var diff_str := ""
-		if is_upg:
-			diff_str = (" ▲+%d" % ilvl_diff) if ilvl_diff > 0 else " ▲提升"
-		elif ilvl_diff < 0:
-			diff_str = " ▼%d" % ilvl_diff
 		var b_lv := Label.new()
-		b_lv.text = "%s · 装%d%s" % [str(b_smeta["name"]), b_ilvl, diff_str]
+		b_lv.text = "%s · Lv.%d" % [str(b_smeta["name"]), b_ilvl]
 		b_lv.add_theme_font_size_override("font_size", 11)
-		b_lv.add_theme_color_override("font_color", Color(0.36, 1.0, 0.54) if is_upg else Color(0.76, 0.76, 0.84))
+		b_lv.add_theme_color_override("font_color", Color(0.76, 0.76, 0.84))
 		b_r1.add_child(b_lv)
+
+		if is_upg or ilvl_diff < 0:
+			var d_pill := PanelContainer.new()
+			d_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			var d_col := Color(0.32, 0.98, 0.54) if is_upg else Color(0.96, 0.44, 0.42)
+			var dpsb := _make_box_style(d_col.darkened(0.78), d_col.darkened(0.24), 5)
+			dpsb.border_width_left = 1
+			dpsb.border_width_right = 1
+			dpsb.border_width_top = 1
+			dpsb.border_width_bottom = 1
+			dpsb.shadow_size = 0
+			dpsb.content_margin_left = 5
+			dpsb.content_margin_right = 5
+			dpsb.content_margin_top = 0
+			dpsb.content_margin_bottom = 0
+			d_pill.add_theme_stylebox_override("panel", dpsb)
+			var dl := Label.new()
+			dl.text = ("▲+%d" % ilvl_diff) if (is_upg and ilvl_diff > 0) else ("▲升" if is_upg else ("▼%d" % ilvl_diff))
+			dl.add_theme_font_size_override("font_size", 10)
+			dl.add_theme_color_override("font_color", d_col.lightened(0.18))
+			d_pill.add_child(dl)
+			b_r1.add_child(d_pill)
 
 		var bp_parts: Array[String] = []
 		if float(b_stats["atk"]) > 0.1:
@@ -2906,7 +2823,7 @@ func _rebuild_gear_paperdoll_ui() -> void:
 			bp_parts.append("血+%d" % int(round(float(b_stats["hp"]))))
 		var b_af := _format_affix_list(b_it)
 		var b_sub := Label.new()
-		b_sub.text = ("%s | %s" % [" ".join(bp_parts), b_af]) if b_af != "" else " ".join(bp_parts)
+		b_sub.text = ("%s · %s" % [" ".join(bp_parts), b_af]) if b_af != "" else " ".join(bp_parts)
 		b_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		b_sub.add_theme_font_size_override("font_size", 10)
 		b_sub.add_theme_color_override("font_color", Color(0.84, 0.88, 0.96))
@@ -2918,11 +2835,12 @@ func _rebuild_gear_paperdoll_ui() -> void:
 		b_row.add_child(b_btns)
 
 		var eq_btn := Button.new()
-		eq_btn.custom_minimum_size = Vector2(76, 26)
+		eq_btn.custom_minimum_size = Vector2(72, 26)
 		eq_btn.focus_mode = Control.FOCUS_NONE
-		eq_btn.text = "★ 装备" if is_upg else "装备"
+		eq_btn.text = "装备 ▲" if is_upg else "装备"
 		eq_btn.add_theme_font_size_override("font_size", 11)
-		_apply_btn_style(eq_btn, Color(0.18, 0.46, 0.24) if is_upg else Color(0.20, 0.20, 0.30), Color(0.42, 0.98, 0.58) if is_upg else Color(0.54, 0.54, 0.68), 6)
+		eq_btn.add_theme_color_override("font_color", Color(0.90, 1.0, 0.92) if is_upg else Color(0.88, 0.88, 0.94))
+		_apply_btn_style(eq_btn, Color(0.16, 0.44, 0.24) if is_upg else Color(0.16, 0.16, 0.24), Color(0.40, 0.98, 0.56) if is_upg else Color(0.46, 0.46, 0.58), 6)
 		var uid_eq: String = b_uid
 		var sl_eq: String = b_slot
 		eq_btn.pressed.connect(func():
@@ -2936,11 +2854,12 @@ func _rebuild_gear_paperdoll_ui() -> void:
 		b_btns.add_child(eq_btn)
 
 		var sal_btn := Button.new()
-		sal_btn.custom_minimum_size = Vector2(76, 24)
+		sal_btn.custom_minimum_size = Vector2(72, 22)
 		sal_btn.focus_mode = Control.FOCUS_NONE
 		sal_btn.text = "拆 +%d金" % salv_g
 		sal_btn.add_theme_font_size_override("font_size", 10)
-		_apply_btn_style(sal_btn, Color(0.28, 0.16, 0.14), Color(0.82, 0.54, 0.32), 6)
+		sal_btn.add_theme_color_override("font_color", Color(0.96, 0.82, 0.56))
+		_apply_btn_style(sal_btn, Color(0.20, 0.13, 0.11), Color(0.68, 0.48, 0.26), 5)
 		var uid_sal: String = b_uid
 		sal_btn.pressed.connect(func():
 			if GameData.salvage_bag_item(uid_sal) > 0:
@@ -3833,6 +3752,12 @@ func _process(delta: float) -> void:
 					if tb.visible:
 						tb.tick_pulse(delta)
 				_talent_upgrade_btn.tick(delta)
+		elif _armory_tab == "loadout":
+			for gb in _gear_slot_btns:
+				if is_instance_valid(gb):
+					gb.tick(delta)
+			if _gear_enh_btn != null and is_instance_valid(_gear_enh_btn):
+				_gear_enh_btn.tick(delta)
 
 	if _result_panel != null and _result_panel.visible:
 		_result_primary_btn.tick(delta)
