@@ -2174,9 +2174,9 @@ func update_leap_aim_offset(screen_drag_delta: Vector2, is_in_cancel_zone: bool 
 	leap_aim_canceled = is_in_cancel_zone
 	if leap_aim_canceled:
 		return
-	# 向上拖时自动保留防拇指遮挡上移；向下拖时允许自由向身后/下方撤退躲圈
-	var up_bias := clampf(-screen_drag_delta.y / 64.0, 0.0, 1.0) * -42.0
-	var world_offset := screen_drag_delta * 1.55 + Vector2(0.0, up_bias)
+	# 单手拇指全向微操：1.65x 阻尼映射让单手轻松覆满最大射程；上推保留防遮挡偏移，下拉自由后撤躲圈
+	var up_bias := clampf(-screen_drag_delta.y / 58.0, 0.0, 1.0) * -44.0
+	var world_offset := screen_drag_delta * 1.65 + Vector2(0.0, up_bias)
 	if world_offset.length() > GameData.LEAP_MAX_RANGE:
 		world_offset = world_offset.normalized() * GameData.LEAP_MAX_RANGE
 	var candidate := warrior.pos + world_offset

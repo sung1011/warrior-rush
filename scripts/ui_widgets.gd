@@ -1677,12 +1677,12 @@ class ForgedActionButton extends Button:
 			draw_string_outline(f, Vector2(tx, ty), label_text, HORIZONTAL_ALIGNMENT_LEFT, tw + 16.0, font_size, 4, Color(0.08, 0.03, 0.02, 0.96))
 			draw_string(f, Vector2(tx, ty), label_text, HORIZONTAL_ALIGNMENT_LEFT, tw + 16.0, font_size, tcol)
 
-		# 右上角脉冲红点/金点角标（新装备/可强化/可点天赋）
+		# 右上角脉冲红点/金点角标（新装备/可强化/可点天赋，内收至边框内侧防裁切）
 		if badge_visible:
-			var bp := Vector2(w - 8.0, 8.0)
-			draw_circle(bp, 8.2 + pulse * 1.6, Color(badge_color.r, badge_color.g, badge_color.b, 0.28 + pulse * 0.16))
-			draw_circle(bp, 5.8, Color(0.05, 0.04, 0.07, 0.96))
-			draw_circle(bp, 4.4, badge_color.lightened(0.14 * pulse))
+			var bp := Vector2(w - 13.0, 13.0)
+			draw_circle(bp, 6.8 + pulse * 1.2, Color(badge_color.r, badge_color.g, badge_color.b, 0.28 + pulse * 0.16))
+			draw_circle(bp, 5.0, Color(0.05, 0.04, 0.07, 0.96))
+			draw_circle(bp, 3.8, badge_color.lightened(0.14 * pulse))
 
 
 class RewardChipWidget extends Control:
@@ -2572,6 +2572,28 @@ class GlyphCardButton extends Button:
 			draw_string(f, Vector2(tx, h - 18.0), cond_text, HORIZONTAL_ALIGNMENT_LEFT, content_w, 10, Color(0.86, 0.74, 0.44))
 
 
+class UprightMiniPortrait extends Control:
+	## 紧凑正姿战士微立绘（规避容器内 TextureRect.rotation 布局失效问题）
+	var tex: Texture2D = null
+	var rim_color: Color = Color(0.84, 0.68, 0.34)
 
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
+	func configure(p_tex: Texture2D, p_rim: Color) -> void:
+		tex = p_tex
+		rim_color = p_rim
+		queue_redraw()
 
+	func _draw() -> void:
+		var r := Rect2(Vector2.ZERO, size)
+		var c := size * 0.5
+		var rad := minf(size.x, size.y) * 0.48
+		draw_circle(c, rad, Color(0.04, 0.04, 0.07, 0.96))
+		if tex != null:
+			var s := minf(size.x, size.y) * 0.86
+			draw_set_transform(c, -PI * 0.5, Vector2.ONE)
+			draw_texture_rect(tex, Rect2(Vector2(-s * 0.5, -s * 0.5), Vector2(s, s)), false, Color.WHITE)
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		draw_arc(c, rad, 0.0, TAU, 20, rim_color.darkened(0.10), 1.4)
+		var _unused := r

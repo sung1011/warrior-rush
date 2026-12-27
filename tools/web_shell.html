@@ -129,6 +129,59 @@ body {
 	text-align: center;
 	font-size: 13px;
 }
+
+#wr-update-toast {
+	position: fixed;
+	top: calc(env(safe-area-inset-top, 0px) + 12px);
+	left: 50%;
+	transform: translate(-50%, -18px);
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 7px 10px 7px 14px;
+	border-radius: 999px;
+	background: linear-gradient(180deg, rgba(30, 26, 40, 0.96), rgba(16, 14, 24, 0.96));
+	border: 1.5px solid rgba(232, 184, 78, 0.88);
+	box-shadow: 0 8px 24px rgba(0, 0, 0, 0.72), 0 0 18px rgba(240, 174, 52, 0.22);
+	color: #f9eed2;
+	font-size: 12px;
+	font-weight: 600;
+	letter-spacing: 0.4px;
+	z-index: 30;
+	opacity: 0;
+	pointer-events: none;
+	transition: opacity 0.22s ease, transform 0.24s cubic-bezier(0.2, 0.9, 0.3, 1);
+	white-space: nowrap;
+}
+
+#wr-update-toast.visible {
+	opacity: 1;
+	pointer-events: auto;
+	transform: translate(-50%, 0);
+}
+
+#wr-update-btn {
+	appearance: none;
+	border: 1px solid rgba(255, 220, 120, 0.92);
+	border-radius: 999px;
+	background: linear-gradient(180deg, #d87a1c 0%, #9b430c 100%);
+	color: #fff8e6;
+	font-size: 12px;
+	font-weight: 700;
+	padding: 4px 11px;
+	cursor: pointer;
+}
+
+#wr-update-close {
+	appearance: none;
+	border: 0;
+	background: transparent;
+	color: #b7b0c4;
+	font-size: 15px;
+	line-height: 1;
+	padding: 2px 5px;
+	cursor: pointer;
+}
 		</style>
 		$GODOT_HEAD_INCLUDE
 	</head>
@@ -140,6 +193,12 @@ body {
 		<noscript>
 			请启用 JavaScript 以运行 Warrior Rush。
 		</noscript>
+
+		<div id="wr-update-toast" role="status" aria-live="polite">
+			<span>✦ 发现新版本</span>
+			<button id="wr-update-btn" type="button">立即刷新</button>
+			<button id="wr-update-close" type="button" aria-label="稍后">×</button>
+		</div>
 
 		<div id="status">
 			<img class="wr-app-icon" src="index.180x180.png" width="96" height="96" alt="Warrior Rush">
@@ -165,23 +224,87 @@ const engine = new Engine(GODOT_CONFIG);
 	const statusBarFill = document.getElementById('status-bar-fill');
 	const statusText = document.getElementById('status-text');
 	const statusNotice = document.getElementById('status-notice');
+	const updateToast = document.getElementById('wr-update-toast');
+	const updateBtn = document.getElementById('wr-update-btn');
+	const updateClose = document.getElementById('wr-update-close');
+
+	let initializing = true;
+	let swRegistration = null;
+	let lastUpdateCheckMs = 0;
+
+	function showUpdateToast() {
+		if (updateToast) updateToast.classList.add('visible');
+	}
+
+	if (updateBtn) {
+		updateBtn.addEventListener('click', () => {
+			if (swRegistration && swRegistration.waiting) {
+				swRegistration.waiting.postMessage({ type: 'SKIP_WAITING' });
+			}
+			window.location.reload();
+		});
+	}
+	if (updateClose) {
+		updateClose.addEventListener('click', () => {
+			if (updateToast) updateToast.classList.remove('visible');
+		});
+	}
+
+	function handleSwActivated(cacheTag) {
+		if (initializing) {
+			// 开屏装载期无缝切换至最新版本，并以版本号防循环（不锁死后续新版本）
+			const guardKey = 'wr_sw_reloaded_tag';
+			const tag = cacheTag || 'updated';
+			try {
+				if (sessionStorage.getItem(guardKey) === tag) return;
+				sessionStorage.setItem(guardKey, tag);
+			} catch (_e) {}
+			window.location.reload();
+		} else {
+			// 已进入战场时不强刷打断，弹出暗金轻浮条供玩家随时一键刷新
+			showUpdateToast();
+		}
+	}
 
 	if ('serviceWorker' in navigator && GODOT_CONFIG['serviceWorker']) {
 		const hadController = !!navigator.serviceWorker.controller;
 		navigator.serviceWorker.addEventListener('controllerchange', () => {
 			if (!hadController) return;
-			try {
-				if (sessionStorage.getItem('wr_sw_reloaded') === '1') return;
-				sessionStorage.setItem('wr_sw_reloaded', '1');
-			} catch (_e) {}
-			window.location.reload();
+			handleSwActivated('ctrl_' + String(Math.floor(Date.now() / 10000)));
+		});
+		navigator.serviceWorker.addEventListener('message', (event) => {
+			if (event.data && event.data.type === 'WR_SW_UPDATED') {
+				if (!hadController) return;
+				handleSwActivated(String(event.data.appCache || ''));
+			}
 		});
 		navigator.serviceWorker.register(GODOT_CONFIG['serviceWorker'], { updateViaCache: 'none' })
-			.then((reg) => { reg.update().catch(() => {}); })
+			.then((reg) => {
+				swRegistration = reg;
+				if (reg.waiting && hadController) {
+					handleSwActivated('waiting');
+				}
+				reg.addEventListener('updatefound', () => {
+					const nw = reg.installing;
+					if (!nw) return;
+					nw.addEventListener('statechange', () => {
+						if (nw.state === 'installed' && navigator.serviceWorker.controller) {
+							nw.postMessage({ type: 'SKIP_WAITING' });
+						}
+					});
+				});
+				lastUpdateCheckMs = Date.now();
+				reg.update().catch(() => {});
+			})
 			.catch(() => {});
-	}
 
-	let initializing = true;
+		document.addEventListener('visibilitychange', () => {
+			if (document.visibilityState === 'visible' && swRegistration && (Date.now() - lastUpdateCheckMs) > 30000) {
+				lastUpdateCheckMs = Date.now();
+				swRegistration.update().catch(() => {});
+			}
+		});
+	}
 
 	function hideOverlay() {
 		if (!initializing) return;

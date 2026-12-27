@@ -19,6 +19,7 @@ var _combat_hud_root: Control
 # 实机动态标题覆盖层 (Demo 1 极简暗黑锻铁版)
 var _title_overlay: Control
 var _title_crest: UiWidgets.TitleLogoCrest
+var _title_top_veil: TextureRect
 var _title_bot_veil: TextureRect
 var _title_dock_root: Control
 var _title_currency_strip: UiWidgets.CurrencyStripWidget
@@ -624,12 +625,12 @@ func _build_title_overlay(root: Control) -> void:
 	root.add_child(_title_overlay)
 
 	# 顶部/底部柔和暗角幕布，中央 y=230..636 完全留给实机火把地牢与战士立姿
-	var top_veil := TextureRect.new()
-	top_veil.position = Vector2(0, 0)
-	top_veil.size = Vector2(540, 232)
-	top_veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top_veil.texture = _make_vertical_gradient(Color(0.025, 0.02, 0.04, 0.88), Color(0.025, 0.02, 0.04, 0.0))
-	_title_overlay.add_child(top_veil)
+	_title_top_veil = TextureRect.new()
+	_title_top_veil.position = Vector2(0, 0)
+	_title_top_veil.size = Vector2(540, 232)
+	_title_top_veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_title_top_veil.texture = _make_vertical_gradient(Color(0.025, 0.02, 0.04, 0.88), Color(0.025, 0.02, 0.04, 0.0))
+	_title_overlay.add_child(_title_top_veil)
 
 	_title_bot_veil = TextureRect.new()
 	_title_bot_veil.position = Vector2(0, 560)
@@ -1855,14 +1856,10 @@ func _rebuild_glyphs_and_rating_ui() -> void:
 		pr.add_theme_constant_override("separation", 6)
 		pill.add_child(pr)
 
-		var pav := TextureRect.new()
-		pav.texture = ArtAssets.get_warrior_sprite(sid)
+		var pav := UiWidgets.UprightMiniPortrait.new()
 		pav.custom_minimum_size = Vector2(28, 28)
-		pav.pivot_offset = Vector2(14, 14)
-		pav.rotation = -PI * 0.5
 		pav.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		pav.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		pav.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		pav.configure(ArtAssets.get_warrior_sprite(sid), scol)
 		pr.add_child(pav)
 
 		var ptv := VBoxContainer.new()
@@ -2927,18 +2924,22 @@ func _apply_viewport_layout() -> void:
 	var top_in := _safe_top_inset
 	var bot_in := _safe_bot_inset
 	var extra_h := maxf(0.0, vp_h - GameData.VIEWPORT_HEIGHT) - bot_in
+	var crest_extra := clampf(extra_h * 0.22, 0.0, 52.0)
 
-	# 0. 顶部刘海/灵动岛安全区适配
+	# 0. 顶部刘海/灵动岛安全区与全面屏黄金比例适配 (16:9 / 19.5:9 / 20:9)
 	if _top_grad != null:
 		_top_grad.position = Vector2(0.0, 0.0)
 		_top_grad.size = Vector2(540.0, 112.0 + top_in)
+	if _title_top_veil != null:
+		_title_top_veil.position = Vector2(0.0, 0.0)
+		_title_top_veil.size = Vector2(540.0, 232.0 + top_in + crest_extra)
 	if _anima_strip != null:
 		_anima_strip.position = Vector2(18.0, 82.0 + top_in)
 	if _boss_box != null:
 		var has_anima := _anima_strip != null and _anima_strip.get_child_count() > 0
 		_boss_box.position = Vector2(24.0, (110.0 if has_anima else 86.0) + top_in)
 	if _title_crest != null:
-		_title_crest.position = Vector2(36.0, 64.0 + top_in)
+		_title_crest.position = Vector2(36.0, 64.0 + top_in + crest_extra)
 
 	# 1. 底部战斗热区紧贴屏幕底边（兼顾安全区，全面屏单手拇指自然落位，彻底消除底栏穿帮）
 	if _bottom_grad != null:
@@ -2963,16 +2964,18 @@ func _apply_viewport_layout() -> void:
 	if _title_dock_root != null:
 		_title_dock_root.position = Vector2(0.0, 636.0 + extra_h)
 
-	# 3. 战备库、心能 3 选 1、GM 面板与结算弹窗按当前视口高度自适应居中
+	# 3. 战备库、心能 3 选 1、GM 面板与结算弹窗按当前视口高度自适应居中且永不越界
 	if _armory_panel != null:
 		var arm_h := clampf(vp_h - top_in - bot_in - 32.0, 720.0, 912.0)
 		_armory_panel.size = Vector2(516.0, arm_h)
 		_armory_panel.position = Vector2(12.0, maxf(16.0 + top_in, (vp_h - arm_h) * 0.5))
 	_position_anima_panel()
 	if _result_panel != null:
-		_result_panel.position = Vector2(32.0, maxf(36.0 + top_in, (vp_h - _result_panel.size.y) * 0.5))
+		var max_res_y := maxf(24.0 + top_in, vp_h - bot_in - _result_panel.size.y - 20.0)
+		_result_panel.position = Vector2(32.0, clampf((vp_h - _result_panel.size.y) * 0.5, 24.0 + top_in, max_res_y))
 	if _gm_panel != null:
-		_gm_panel.position = Vector2(36.0, maxf(80.0 + top_in, (vp_h - _gm_panel.size.y) * 0.5))
+		var max_gm_y := maxf(64.0 + top_in, vp_h - bot_in - _gm_panel.size.y - 24.0)
+		_gm_panel.position = Vector2(36.0, clampf((vp_h - _gm_panel.size.y) * 0.5, 64.0 + top_in, max_gm_y))
 
 func _layout_skill_arc() -> void:
 	var top_in := _safe_top_inset
@@ -3082,6 +3085,20 @@ func _reset_leap_pointer() -> void:
 	if arena != null:
 		arena.cancel_leap_aim()
 
+func _update_leap_drag_pos(global_pos: Vector2) -> void:
+	if not _leap_pointer_down or arena == null:
+		return
+	var delta := global_pos - _leap_press_pos
+	if delta.length() >= 44.0:
+		_leap_moved_far = true
+	if not _leap_drag_active and delta.length() >= 10.0:
+		_leap_drag_active = true
+		arena.begin_leap_aim()
+	if _leap_drag_active:
+		var over_cancel_badge := _leap_cancel_badge != null and _leap_cancel_badge.visible and _leap_cancel_badge.get_global_rect().grow(24.0).has_point(global_pos)
+		_leap_in_cancel = (_leap_moved_far and delta.length() < 34.0) or over_cancel_badge
+		arena.update_leap_aim_offset(delta, _leap_in_cancel)
+
 func _on_leap_button_input(event: InputEvent) -> void:
 	if arena == null:
 		return
@@ -3102,17 +3119,7 @@ func _on_leap_button_input(event: InputEvent) -> void:
 			if _leap_pointer_down:
 				_finish_leap_pointer()
 	elif event is InputEventMouseMotion and _leap_pointer_down:
-		var mm := event as InputEventMouseMotion
-		var delta := mm.global_position - _leap_press_pos
-		if delta.length() >= 48.0:
-			_leap_moved_far = true
-		if not _leap_drag_active and delta.length() >= 16.0:
-			_leap_drag_active = true
-			arena.begin_leap_aim()
-		if _leap_drag_active:
-			var over_cancel_badge := _leap_cancel_badge != null and _leap_cancel_badge.visible and _leap_cancel_badge.get_global_rect().grow(14.0).has_point(mm.global_position)
-			_leap_in_cancel = (_leap_moved_far and delta.length() < 36.0) or over_cancel_badge
-			arena.update_leap_aim_offset(delta, _leap_in_cancel)
+		_update_leap_drag_pos((event as InputEventMouseMotion).global_position)
 
 func _finish_leap_pointer() -> void:
 	_leap_pointer_down = false
@@ -3126,9 +3133,19 @@ func _finish_leap_pointer() -> void:
 		arena.commit_leap(was_drag)
 
 func _input(event: InputEvent) -> void:
-	if _leap_pointer_down and event is InputEventMouseButton:
+	if not _leap_pointer_down:
+		return
+	if event is InputEventMouseMotion:
+		_update_leap_drag_pos((event as InputEventMouseMotion).global_position)
+	elif event is InputEventScreenDrag:
+		_update_leap_drag_pos((event as InputEventScreenDrag).position)
+	elif event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_LEFT and not mb.pressed:
+			_finish_leap_pointer()
+	elif event is InputEventScreenTouch:
+		var st := event as InputEventScreenTouch
+		if not st.pressed:
 			_finish_leap_pointer()
 
 # ======================== 弹窗展示 ========================
@@ -3399,7 +3416,9 @@ func show_branch_choices(options: Array, next_room_idx: int) -> void:
 		)
 		_gate_cards_box.add_child(card_btn)
 
-	var target_y := _get_vp_h() - _safe_bot_inset - 384.0
+	_gate_panel.reset_size()
+	var gate_h := maxf(126.0, _gate_panel.size.y)
+	var target_y := _get_vp_h() - _safe_bot_inset - (gate_h + 252.0)
 	_gate_panel.visible = true
 	_gate_panel.position = Vector2(14.0, target_y + 12.0)
 	_gate_panel.modulate = Color(1.0, 1.0, 1.0, 0.0)
@@ -3495,7 +3514,9 @@ func show_altar_pacts(pacts: Array) -> void:
 		)
 		_pact_cards_box.add_child(card_btn)
 
-	var target_y := _get_vp_h() - _safe_bot_inset - 398.0
+	_pact_panel.reset_size()
+	var pact_h := maxf(148.0, _pact_panel.size.y)
+	var target_y := _get_vp_h() - _safe_bot_inset - (pact_h + 252.0)
 	_pact_panel.visible = true
 	_pact_panel.position = Vector2(14.0, target_y + 12.0)
 	_pact_panel.modulate = Color(1.0, 1.0, 1.0, 0.0)
@@ -3515,8 +3536,8 @@ func _add_result_drop_chip(left_txt: String, right_txt: String, accent: Color) -
 	sb.border_width_left = 4
 	sb.content_margin_left = 10
 	sb.content_margin_right = 10
-	sb.content_margin_top = 5
-	sb.content_margin_bottom = 5
+	sb.content_margin_top = 4
+	sb.content_margin_bottom = 4
 	row.add_theme_stylebox_override("panel", sb)
 
 	var hb := HBoxContainer.new()
@@ -3546,7 +3567,8 @@ func _center_result_panel() -> void:
 		return
 	_result_panel.reset_size()
 	var vp_h := _get_vp_h()
-	_result_panel.position = Vector2(32.0, maxf(36.0 + _safe_top_inset, (vp_h - _result_panel.size.y) * 0.5))
+	var max_res_y := maxf(24.0 + _safe_top_inset, vp_h - _safe_bot_inset - _result_panel.size.y - 20.0)
+	_result_panel.position = Vector2(32.0, clampf((vp_h - _result_panel.size.y) * 0.5, 24.0 + _safe_top_inset, max_res_y))
 
 func _populate_result_common(summary: Dictionary) -> void:
 	for c in _result_drops_box.get_children():
@@ -3820,7 +3842,7 @@ func _process(delta: float) -> void:
 
 	if _leap_pointer_down and not _leap_drag_active:
 		_leap_press_elapsed += delta
-		if _leap_press_elapsed >= 0.14 and arena.can_use_leap():
+		if _leap_press_elapsed >= 0.11 and arena.can_use_leap():
 			_leap_drag_active = true
 			arena.begin_leap_aim()
 
@@ -3981,7 +4003,7 @@ func _process(delta: float) -> void:
 
 	# 分岔双门拇指选路条（仅 GATE_SELECT 阶段显示，不暂停世界，8.5s 自动进左门保流畅）
 	if _gate_active and _gate_panel != null:
-		var gate_y := _get_vp_h() - _safe_bot_inset - 384.0
+		var gate_y := _get_vp_h() - _safe_bot_inset - (maxf(126.0, _gate_panel.size.y) + 252.0)
 		_gate_panel.position.y = lerpf(_gate_panel.position.y, gate_y, clampf(delta * 12.0, 0.0, 1.0))
 		if not arena.paused_by_menu and arena.phase == CombatArena.RunPhase.GATE_SELECT:
 			_gate_timer -= delta
@@ -3995,7 +4017,7 @@ func _process(delta: float) -> void:
 
 	# 暗影血契坛拇指三选一卡条（10s 自动选择安全【圣光休整】防挂机卡住）
 	if _pact_active and _pact_panel != null:
-		var pact_y := _get_vp_h() - _safe_bot_inset - 398.0
+		var pact_y := _get_vp_h() - _safe_bot_inset - (maxf(148.0, _pact_panel.size.y) + 252.0)
 		_pact_panel.position.y = lerpf(_pact_panel.position.y, pact_y, clampf(delta * 12.0, 0.0, 1.0))
 		if not arena.paused_by_menu and arena.phase == CombatArena.RunPhase.FIGHTING and arena.altar_waiting:
 			_pact_timer -= delta

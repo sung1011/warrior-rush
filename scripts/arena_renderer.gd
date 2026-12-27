@@ -922,21 +922,47 @@ static func _draw_leap_aim_guide(arena: CombatArena, c: CanvasItem, z: float) ->
 	var p0 := arena._world_to_screen(arena.warrior.pos)
 	var p1 := arena._world_to_screen(arena.leap_aim_world_pos)
 	var r := GameData.LEAP_RADIUS * z
+	var max_r := GameData.LEAP_MAX_RANGE * z
 	var col := Color(0.72, 0.74, 0.80, 0.85) if arena.leap_aim_canceled else Color(0.38, 1.0, 0.58, 0.95)
-	var fill_col := Color(0.45, 0.45, 0.52, 0.18) if arena.leap_aim_canceled else Color(0.28, 0.95, 0.52, 0.18)
+	var fill_col := Color(0.45, 0.45, 0.52, 0.16) if arena.leap_aim_canceled else Color(0.28, 0.95, 0.52, 0.20)
 
+	# 1. 柔和最大跳跃射程边界虚线环（单手拖拽一眼感知最远落点）
+	var seg_cnt := 28
+	var range_col := Color(col.r, col.g, col.b, 0.26)
+	for s_i in range(seg_cnt):
+		var a0 := float(s_i) / float(seg_cnt) * TAU
+		var a1 := (float(s_i) + 0.52) / float(seg_cnt) * TAU
+		c.draw_arc(p0, max_r, a0, a1, 4, range_col, 1.8)
+
+	# 2. 落点冲击波范围内的敌军脚底高亮锁敌环
+	if not arena.leap_aim_canceled:
+		var pulse := 0.5 + 0.5 * sin(arena._torch_phase * 2.4)
+		for e in arena.enemies:
+			if e.hp <= 0.0:
+				continue
+			if e.pos.distance_to(arena.leap_aim_world_pos) <= GameData.LEAP_RADIUS + e.radius:
+				var esp := arena._world_to_screen(e.pos)
+				var er := (e.radius + 7.0 + pulse * 3.0) * z
+				c.draw_arc(esp, er, 0.0, TAU, 20, Color(1.0, 0.88, 0.34, 0.85), 2.6)
+
+	# 3. 抛物线起跳轨迹（柔和底光 + 亮心虚弧）
 	var prev := p0
 	for i in range(1, 15):
 		var t := float(i) / 14.0
 		var pt := p0.lerp(p1, t) + Vector2(0.0, -sin(t * PI) * 90.0 * z)
-		c.draw_line(prev, pt, col, 3.2)
+		c.draw_line(prev, pt, Color(col.r, col.g, col.b, 0.34), 6.2)
+		c.draw_line(prev, pt, col, 3.0)
 		prev = pt
 
+	# 4. 落点冲击环 + 旋转符文 + 十字准星刻度
 	c.draw_circle(p1, r, fill_col)
 	if ArtAssets.tex_rune_ring != null:
 		_draw_tex_centered(c, ArtAssets.tex_rune_ring, p1, r * 2.02, arena._torch_phase * 0.45, Color(col.r, col.g, col.b, 0.78))
 	c.draw_arc(p1, r, 0.0, TAU, 36, col, 3.4)
-	c.draw_circle(p1, 6.0, col)
+	for ang in [0.0, PI * 0.5, PI, PI * 1.5]:
+		var dir := Vector2(cos(ang), sin(ang))
+		c.draw_line(p1 + dir * (r - 9.0), p1 + dir * (r + 5.0), col, 2.4)
+	c.draw_circle(p1, 5.8, col)
 	if arena.leap_aim_canceled and arena._default_font != null:
 		c.draw_string_outline(arena._default_font, p1 + Vector2(-74, 6), "松手取消大跳", HORIZONTAL_ALIGNMENT_CENTER, 148.0, 16, 4, Color(0.05, 0.04, 0.06))
 		c.draw_string(arena._default_font, p1 + Vector2(-74, 6), "松手取消大跳", HORIZONTAL_ALIGNMENT_CENTER, 148.0, 16, Color(0.98, 0.96, 0.96))

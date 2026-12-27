@@ -15,19 +15,65 @@ var muted := false
 var _streams: Dictionary = {}
 var _bgm_streams: Dictionary = {}
 var _players: Array[AudioStreamPlayer] = []
+var _player_priority: PackedInt32Array = PackedInt32Array()
+var _last_play_ms: Dictionary = {}
 var _bgm_player: AudioStreamPlayer
 var _current_bgm: String = ""
+var _bgm_duck_db: float = 0.0
 var _next_player := 0
 
 const PLAYER_POOL_SIZE := 12
 const SAMPLE_RATE := 22050
 
+# 高频事件防削波节流（毫秒）：防止大风车/多球拾取/连击齐发导致移动端扬声器爆音
+const SFX_MIN_INTERVAL_MS := {
+	"slash": 45,
+	"whirlwind": 70,
+	"orb_pickup": 55,
+	"hurt": 90,
+	"shield_block": 75,
+	"break": 65,
+	"lightning": 75,
+	"heal": 110,
+	"ui_click": 40,
+}
+
+# 声道优先级（0=低频背景/高频连击，1=中级技能，2=高光核心不可被抢占）
+const SFX_PRIORITY := {
+	"execute": 2,
+	"reflect_perfect": 2,
+	"parry_cue": 2,
+	"boss_horn": 2,
+	"avatar": 2,
+	"legendary_drop": 2,
+	"guard_break": 2,
+	"interrupt": 2,
+	"rank_up": 2,
+	"leap_land": 1,
+	"charge_hit": 1,
+	"cleave": 1,
+	"shadow_burst": 1,
+	"anima": 1,
+}
+
+# 高光时刻 BGM 闪避（dB）：让斩杀/精准盾反/Boss 号角/天神下凡瞬间穿透混音
+const SFX_BGM_DUCK_DB := {
+	"boss_horn": -7.2,
+	"execute": -5.5,
+	"legendary_drop": -5.2,
+	"avatar": -4.8,
+	"reflect_perfect": -4.5,
+	"guard_break": -3.5,
+}
+
 func _ready() -> void:
+	_player_priority.resize(PLAYER_POOL_SIZE)
 	for i in range(PLAYER_POOL_SIZE):
 		var p := AudioStreamPlayer.new()
 		p.volume_db = -6.0
 		add_child(p)
 		_players.append(p)
+		_player_priority[i] = 0
 
 	_bgm_player = AudioStreamPlayer.new()
 	_bgm_player.volume_db = -14.0
@@ -35,6 +81,12 @@ func _ready() -> void:
 
 	# 启动零阻塞：BGM 走预烘焙轻量 OGG 按需加载，短音效按首次触发即时合成并缓存
 	apply_saved_audio_mode(GameData.audio_mode)
+
+func _process(delta: float) -> void:
+	if _bgm_duck_db < -0.05:
+		_bgm_duck_db = minf(0.0, _bgm_duck_db + delta * 13.5)
+		if _current_bgm != "" and _bgm_player.playing:
+			_bgm_player.volume_db = _get_bgm_volume_db(_current_bgm) + _bgm_duck_db
 
 func _get_bgm_volume_db(track_name: String) -> float:
 	var base_db := -12.5 if track_name == "boss" else -14.5
@@ -66,7 +118,7 @@ func cycle_audio_mode() -> String:
 			audio_mode = AudioMode.LOW_BGM
 			muted = false
 			if _current_bgm != "":
-				_bgm_player.volume_db = _get_bgm_volume_db(_current_bgm)
+				_bgm_player.volume_db = _get_bgm_volume_db(_current_bgm) + _bgm_duck_db
 				if not _bgm_player.playing:
 					play_bgm(_current_bgm)
 			label = "轻乐"
@@ -130,7 +182,7 @@ func play_bgm(track_name: String) -> void:
 		_bgm_player.stop()
 		return
 	if _current_bgm == track_name and _bgm_player.playing:
-		_bgm_player.volume_db = _get_bgm_volume_db(track_name)
+		_bgm_player.volume_db = _get_bgm_volume_db(track_name) + _bgm_duck_db
 		return
 	_current_bgm = track_name
 	if audio_mode != AudioMode.ALL and audio_mode != AudioMode.LOW_BGM:
@@ -139,7 +191,7 @@ func play_bgm(track_name: String) -> void:
 	var stream := _get_bgm_stream(track_name)
 	if stream != null:
 		_bgm_player.stream = stream
-		_bgm_player.volume_db = _get_bgm_volume_db(track_name)
+		_bgm_player.volume_db = _get_bgm_volume_db(track_name) + _bgm_duck_db
 		_bgm_player.play()
 
 func _get_sfx_stream(sfx_name: String) -> AudioStream:
@@ -177,18 +229,62 @@ func _get_sfx_stream(sfx_name: String) -> AudioStream:
 		_streams[sfx_name] = s
 	return s
 
+func _pick_sfx_slot(prio: int) -> int:
+	# 1. 优先分配空闲声道
+	for step in range(PLAYER_POOL_SIZE):
+		var idx := (_next_player + step) % PLAYER_POOL_SIZE
+		if not _players[idx].playing:
+			_next_player = (idx + 1) % PLAYER_POOL_SIZE
+			return idx
+	# 2. 若满载，仅抢占优先级 <= 当前音效的声道，绝不打断斩杀/弹反/Boss 号角
+	for step in range(PLAYER_POOL_SIZE):
+		var idx := (_next_player + step) % PLAYER_POOL_SIZE
+		if _player_priority[idx] <= prio:
+			_next_player = (idx + 1) % PLAYER_POOL_SIZE
+			return idx
+	return -1
+
 func play(sfx_name: String, pitch_jitter: float = 0.08, volume_offset_db: float = 0.0) -> void:
 	if muted or audio_mode == AudioMode.MUTE_ALL:
 		return
+	var now_ms := Time.get_ticks_msec()
+	var min_gap := int(SFX_MIN_INTERVAL_MS.get(sfx_name, 0))
+	if min_gap > 0:
+		var last_ms := int(_last_play_ms.get(sfx_name, -99999))
+		if now_ms - last_ms < min_gap:
+			return
+	_last_play_ms[sfx_name] = now_ms
+
 	var stream := _get_sfx_stream(sfx_name)
 	if stream == null:
 		return
-	var p := _players[_next_player]
-	_next_player = (_next_player + 1) % PLAYER_POOL_SIZE
+
+	var prio := int(SFX_PRIORITY.get(sfx_name, 0))
+	var slot_idx := _pick_sfx_slot(prio)
+	if slot_idx < 0:
+		return
+
+	# 统计并发活跃声道，对低/中优先级音效动态压低余量防爆音，同时保持高光技能满额冲击力
+	var active_cnt := 0
+	for pl in _players:
+		if pl.playing:
+			active_cnt += 1
+	var crowd_atten := 0.0
+	if prio < 2 and active_cnt >= 3:
+		crowd_atten = -minf(4.5, float(active_cnt - 2) * 0.65)
+
+	var p := _players[slot_idx]
+	_player_priority[slot_idx] = prio
 	p.stream = stream
 	p.pitch_scale = randf_range(1.0 - pitch_jitter, 1.0 + pitch_jitter)
-	p.volume_db = -6.5 + volume_offset_db
+	p.volume_db = -6.5 + volume_offset_db + crowd_atten
 	p.play()
+
+	var duck := float(SFX_BGM_DUCK_DB.get(sfx_name, 0.0))
+	if duck < _bgm_duck_db:
+		_bgm_duck_db = duck
+		if _current_bgm != "" and _bgm_player.playing:
+			_bgm_player.volume_db = _get_bgm_volume_db(_current_bgm) + _bgm_duck_db
 
 func _make_bgm_loop(bpm: float, beats: int, intense: bool) -> AudioStreamWAV:
 	var sec_per_beat := 60.0 / bpm
