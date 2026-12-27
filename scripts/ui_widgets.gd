@@ -1053,9 +1053,12 @@ class TitleLogoCrest extends Control:
 		var cx := w * 0.5
 		var glow := 0.5 + 0.5 * sin(_t)
 
-		# 柔和暖琥珀背光，让主徽标在暗黑地牢中立体浮现
-		draw_circle(Vector2(cx, 74.0), 118.0, Color(0.95, 0.48, 0.14, 0.07 + glow * 0.04))
-		draw_circle(Vector2(cx, 74.0), 76.0, Color(1.0, 0.70, 0.24, 0.08 + glow * 0.05))
+		# 柔和多层渐隐暖琥珀背光，避免硬圆形边缘
+		for gi in range(7):
+			var frac := float(gi + 1) / 7.0
+			var rad := lerpf(42.0, 138.0, frac)
+			var a := (1.0 - frac) * (1.0 - frac) * (0.08 + glow * 0.04)
+			draw_circle(Vector2(cx, 74.0), rad, Color(1.0, 0.62, 0.20, a))
 
 		# 暗黑奇幻尖翼金属盾匾外轮廓
 		var top_y := 22.0
@@ -1124,7 +1127,7 @@ class TitleLogoCrest extends Control:
 		for sx in [22.0, w - 22.0]:
 			draw_circle(Vector2(sx, mid_y), 3.6, Color(0.96, 0.76, 0.34))
 
-		# 浮雕双行大标题 WARRIOR / RUSH + 底部极简副标
+		# 浮雕双行大标题 WARRIOR / RUSH + 底部极简副标（带柔和深色衬带确保对比度）
 		var f := font_ref if font_ref != null else ThemeDB.fallback_font
 		if f != null:
 			draw_string_outline(f, Vector2(0.0, 74.0), "WARRIOR", HORIZONTAL_ALIGNMENT_CENTER, w, 46, 9, Color(0.07, 0.03, 0.02, 0.98))
@@ -1135,8 +1138,17 @@ class TitleLogoCrest extends Control:
 			draw_string(f, Vector2(0.0, 122.0), "RUSH", HORIZONTAL_ALIGNMENT_CENTER, w, 42, Color(0.54, 0.30, 0.08, 0.90))
 			draw_string(f, Vector2(0.0, 120.0), "RUSH", HORIZONTAL_ALIGNMENT_CENTER, w, 42, Color(0.98, 0.78, 0.30))
 
-			draw_string_outline(f, Vector2(0.0, 162.0), "DARK ACTION ROGUELITE", HORIZONTAL_ALIGNMENT_CENTER, w, 12, 3, Color(0.02, 0.02, 0.04, 0.94))
-			draw_string(f, Vector2(0.0, 162.0), "DARK ACTION ROGUELITE", HORIZONTAL_ALIGNMENT_CENTER, w, 12, Color(0.84, 0.79, 0.70, 0.92))
+			var sub_pill := PackedVector2Array([
+				Vector2(cx - 102.0, 150.0),
+				Vector2(cx + 102.0, 150.0),
+				Vector2(cx + 114.0, 158.0),
+				Vector2(cx + 102.0, 166.0),
+				Vector2(cx - 102.0, 166.0),
+				Vector2(cx - 114.0, 158.0),
+			])
+			draw_colored_polygon(sub_pill, Color(0.04, 0.03, 0.06, 0.72))
+			draw_string_outline(f, Vector2(0.0, 162.5), "DARK ACTION ROGUELITE", HORIZONTAL_ALIGNMENT_CENTER, w, 12, 4, Color(0.02, 0.02, 0.04, 0.98))
+			draw_string(f, Vector2(0.0, 162.5), "DARK ACTION ROGUELITE", HORIZONTAL_ALIGNMENT_CENTER, w, 12, Color(0.88, 0.83, 0.74, 0.96))
 
 
 class CurrencyStripWidget extends Control:
